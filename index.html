@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Papiers & Démarches – Accompagnement administratif</title>
+  <meta name="description" content="Service privé d'accompagnement administratif : titres de séjour, naturalisation, regroupement familial, courriers recommandés, rendez-vous avec un conseiller.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icons/icon-512.png" type="image/png">
+  <link rel="apple-touch-icon" href="assets/icons/icon-512.png">
+  <meta name="apple-mobile-web-app-title" content="Papiers">
+  <link rel="preload" href="assets/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="disclaimer-bar">
+    Service privé d'accompagnement, <strong>non affilié à l'administration</strong>. Les démarches officielles peuvent être faites gratuitement sur les sites publics, dont nous indiquons toujours le lien.
+  </div>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a href="#/" class="logo" aria-label="Papiers & Démarches, accueil">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0b6b61"/><path d="M10 16.5l4 4 8-9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="logo-text">Papiers &amp; Démarches</span>
+      </a>
+      <a href="#/rdv" class="btn btn-primary btn-sm header-call"><i data-lucide="phone"></i> Être appelé</a>
+      <button class="burger" id="burger" aria-label="Menu" aria-expanded="false" aria-controls="mainNav"><i data-lucide="menu"></i></button>
+      <nav class="main-nav" id="mainNav" aria-label="Navigation principale">
+        <a href="#/demarches">Démarches</a>
+        <a href="#/outils">Outils gratuits</a>
+        <a href="#/courrier">Courriers</a>
+        <a href="#/entreprises">Entreprises</a>
+        <a href="#/tarifs">Tarifs</a>
+        <a href="#/admin" id="navAdmin" class="nav-admin" hidden><i data-lucide="layout-dashboard"></i> Back-office</a>
+        <a href="#/compte" class="nav-account"><i data-lucide="user-round"></i><span id="navAccount">Mon espace</span></a>
+        <a href="#/panier" class="nav-cart" aria-label="Panier"><i data-lucide="shopping-bag"></i><span id="cartCount">0</span></a>
+        <a href="#/rdv" class="nav-cta"><i data-lucide="phone"></i> Être appelé</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="app" class="wrap" tabindex="-1"></main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div>
+        <div class="logo"><span class="logo-text">Papiers &amp; Démarches</span></div>
+        <p class="muted" id="footBrand"></p>
+      </div>
+      <div>
+        <h4>Services</h4>
+        <a href="#/demarches">Toutes les démarches</a>
+        <a href="#/courrier">Courriers à l'administration</a>
+        <a href="#/rdv">Être appelé par un conseiller</a>
+        <a href="#/entreprises">Offre entreprises</a>
+      </div>
+      <div>
+        <h4>Informations</h4>
+        <a href="#/mentions">Mentions légales &amp; CGV</a>
+        <a href="#/mentions">Confidentialité (RGPD)</a>
+      </div>
+      <div>
+        <h4>Nous joindre</h4>
+        <p class="muted" id="footContact"></p>
+      </div>
+    </div>
+    <div class="wrap foot-legal muted">
+      Entreprise privée indépendante. Nous ne sommes ni un service de l'État ni un cabinet d'avocats : nous vous aidons à constituer et suivre vos dossiers. Les décisions relèvent exclusivement de l'administration compétente.
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/illustrations.js"></script>
+  <script src="js/views.js"></script>
+  <script src="js/letters.js"></script>
+  <script src="js/account.js"></script>
+  <script src="js/admin.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

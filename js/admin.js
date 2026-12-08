@@ -1,0 +1,233 @@
+/* =========================================================
+   Back-office de l'agence : notifications, dossiers, rendez-vous,
+   courriers, commandes, clients, tarifs.
+   Accès réservé aux comptes de l'équipe (rôle conseiller ou gérant),
+   contrôlé aussi côté base par ses règles de sécurité.
+   ========================================================= */
+Views.admin = (el, [tab]) => {
+  const me = Store.me();
+  if (!me) {
+    el.innerHTML = pageHead({ title: "Back-office" }) + `<div class="page-body"><div class="card stack" style="max-width:440px">
+      <h3>${ico("lock")} Espace réservé à l'équipe</h3>
+      <p class="muted">Connectez-vous avec votre compte de l'agence pour accéder au back-office.</p>
+      <a class="btn btn-primary" href="#/compte?next=admin">${ico("log-in")} Se connecter</a></div></div>`;
+    return;
+  }
+  if (!Store.isStaff()) {
+    el.innerHTML = pageHead({ title: "Back-office" }) + `<div class="page-body"><div class="card stack" style="max-width:440px">
+      <h3>${ico("lock")} Accès réservé à l'équipe</h3>
+      <p class="muted">Cet espace est réservé aux membres de l'agence.</p>
+      <a class="btn btn-ghost" href="#/">${ico("house")} Retour à l'accueil</a></div></div>`;
+    return;
+  }
+
+  tab = tab || "dashboard";
+  const S = Store.s;
+  const cli = (id) => S.users.find(u => u.id === id);
+  const unread = S.notifications.filter(n => !n.read);
+  const tabs = {
+    dashboard: ico("layout-dashboard") + " Tableau de bord",
+    notifications: ico("bell") + " Notifications" + (unread.length ? ` <span class="badge accent">${unread.length}</span>` : ""),
+    dossiers: ico("folder") + " Dossiers", rdv: ico("calendar-days") + " Rendez-vous", courriers: ico("mail") + " Courriers",
+    commandes: ico("credit-card") + " Commandes", clients: ico("users") + " Clients", tarifs: ico("tag") + " Tarifs",
+  };
+  el.innerHTML = pageHead({ title: "Back-office" }) + `<div class="page-body"><div class="with-side">
+    <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<button data-out>${ico("arrow-left")} Retour au site</button></nav>
+    <section id="pane"></section></div></div>`;
+  el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => location.hash = "#/admin/" + b.dataset.tab);
+  el.querySelector("[data-out]").onclick = () => { location.hash = "#/"; };
+  const pane = el.querySelector("#pane");
+  const refresh = () => Views.admin(el, [tab]);
+  const sel = (opts, cur, attr) => `<select ${attr} style="width:auto;padding:6px 8px">${opts.map(o => `<option ${o === cur ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+  /* Écriture en base : message d'erreur en cas d'échec, puis réaffichage */
+  const run = async (fn, ok) => {
+    try { await fn(); if (ok) toast(ok); } catch (e) { toast(e.message); }
+    refresh();
+  };
+  const when = (iso) => fdate(iso, { day: "numeric", month: "short" }) + " à " + new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const notifItem = (n) => `<li style="padding:10px 4px;${n.read ? "" : "background:var(--accent-soft);border-radius:8px;"}">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+        <span>${n.read ? "" : '<span class="badge accent">non lue</span> '}<strong>${esc(n.title)}</strong>${n.body ? `<br><span class="small">${esc(n.body)}</span>` : ""}<br><span class="small muted">${when(n.created_at)}</span></span>
+        ${n.link ? `<a class="btn btn-ghost btn-sm" href="${esc(n.link)}">${ico("eye")} Voir</a>` : ""}
+      </div></li>`;
+
+  if (tab === "dashboard") {
+    const now = new Date(), month = S.orders.filter(o => new Date(o.date).getMonth() === now.getMonth() && new Date(o.date).getFullYear() === now.getFullYear());
+    const upcoming = S.rdvs.filter(r => r.status === "confirmé" && new Date(r.date + "T" + r.time) >= now).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    const open = S.dossiers.filter(d => d.status !== "terminé");
+    const toSend = S.letters.filter(l => l.status === "à expédier");
+    // CA par type de prestation
+    const byKind = {}; S.orders.forEach(o => o.items.forEach(i => byKind[i.kind] = (byKind[i.kind] || 0) + (i.price || 0)));
+    const kindL = { demarche: "Démarches", rdv: "Rendez-vous", letter: "Courriers", abonnement: "Abonnements" };
+    const maxK = Math.max(1, ...Object.values(byKind));
+    pane.innerHTML = `${unread.length ? `<div class="card" style="margin-bottom:20px"><div class="card-head"><h3 style="margin:0">${ico("bell")} Nouveautés (${unread.length})</h3><a class="small" href="#/admin/notifications">Toutes les notifications</a></div>
+        <ul style="list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px">${unread.slice(0, 5).map(notifItem).join("")}</ul></div>` : ""}
+    <div class="grid-4">
+      <div class="card"><div class="muted small">CA du mois</div><div class="kpi">${month.reduce((t, o) => t + o.total, 0).toLocaleString("fr-FR", { style: "currency", currency: "EUR" })}</div></div>
+      <div class="card"><div class="muted small">Dossiers ouverts</div><div class="kpi">${open.length}</div></div>
+      <div class="card"><div class="muted small">RDV à venir</div><div class="kpi">${upcoming.length}</div></div>
+      <div class="card"><div class="muted small">Courriers à expédier</div><div class="kpi">${toSend.length}</div></div></div>
+    <div class="grid-2" style="margin-top:20px">
+      <div class="card"><h3>Prochains rendez-vous</h3>${upcoming.slice(0, 6).map(r => `<div style="padding:8px 0;border-bottom:1px dashed var(--line)"><strong>${fdate(r.date + "T12:00", { weekday: "short", day: "numeric", month: "short" })} ${esc(r.time)}</strong> – ${esc(r.name)}<br><span class="small muted">${rdvType(r.type).label} · ${esc(ADVISORS.find(a => a.id === r.advisor)?.name)}</span></div>`).join("") || `<p class="muted">Aucun.</p>`}</div>
+      <div class="card"><h3>Chiffre d'affaires par activité</h3>${Object.keys(byKind).length ? Object.entries(byKind).map(([k, v]) => `<div style="margin:10px 0"><div class="small" style="display:flex;justify-content:space-between"><span>${esc(kindL[k] || k)}</span><strong>${euro(v)}</strong></div>
+        <div style="height:8px;background:var(--soft-2);border-radius:4px"><div style="height:8px;width:${(v / maxK) * 100}%;background:var(--accent);border-radius:4px"></div></div></div>`).join("") : `<p class="muted">Pas encore de ventes.</p>`}</div></div>
+    ${(() => { const withNew = S.dossiers.filter(d => d.files.some(x => x.seen === false)).length, fresh = S.dossiers.filter(d => d.status === "nouveau").length;
+      return (fresh || withNew) ? `<div class="notice" style="margin-top:20px">${ico("bell")}<p>${fresh ? `<strong>${fresh} nouveau${fresh > 1 ? "x" : ""} dossier${fresh > 1 ? "s" : ""}</strong> à attribuer. ` : ""}${withNew ? `<strong>${withNew} dossier${withNew > 1 ? "s" : ""}</strong> avec de nouvelles pièces. ` : ""}<a href="#/admin/dossiers">Voir les dossiers</a></p></div>` : ""; })()}
+    <div class="card" style="margin-top:20px"><div class="card-head"><h3 style="margin:0">Derniers dossiers</h3><a class="small" href="#/admin/dossiers">Tous les dossiers</a></div>
+      ${S.dossiers.length ? `<ul class="adm-recent">${S.dossiers.slice().sort((x, y) => (y.updated || y.created).localeCompare(x.updated || x.created)).slice(0, 6).map(d => `<li><a href="#/admin/dossiers"><span><strong>${esc(d.title)}</strong><br><span class="small muted">${esc(cli(d.client)?.name || "—")} · ${fdate(d.updated || d.created)}</span></span><span>${d.files.some(x => x.seen === false) ? '<span class="badge accent">nouvelles pièces</span> ' : ""}${badge(d.status)}</span></a></li>`).join("")}</ul>` : `<p class="muted" style="margin:10px 0 0">Aucun dossier pour l'instant.</p>`}
+    </div>
+    ${(() => { /* QR code : ouvrir le site sur un téléphone, puis l'ajouter à l'écran d'accueil */
+      if (!window.qrcode || typeof SITE_URL === "undefined") return "";
+      const qr = qrcode(0, "M"); qr.addData(SITE_URL); qr.make();
+      return `<div class="card adm-qr" style="margin-top:20px">
+        <div class="adm-qr-code">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
+        <div><h3>${ico("smartphone")} L'appli sur votre téléphone</h3>
+          <p>Scannez ce code avec l'appareil photo du téléphone : le site s'ouvre. Pour l'avoir comme une appli, avec son icône :</p>
+          <ul class="small" style="margin:0 0 10px;padding-left:18px"><li><strong>iPhone</strong> (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».</li><li><strong>Android</strong> (Chrome) : menu ⋮, puis « Ajouter à l'écran d'accueil ».</li></ul>
+          <p class="small muted" style="margin:0">Adresse : <a href="${esc(SITE_URL)}">${esc(SITE_URL)}</a></p></div></div>`; })()}`;
+  }
+
+  if (tab === "notifications") {
+    const ns = S.notifications;
+    pane.innerHTML = `<div class="card">
+      <div class="card-head"><h3 style="margin:0">Notifications${unread.length ? ` (${unread.length} non lue${unread.length > 1 ? "s" : ""})` : ""}</h3>
+        ${unread.length ? `<button class="btn btn-ghost btn-sm" id="readall">${ico("check-check")} Tout marquer comme lu</button>` : ""}</div>
+      ${ns.length ? `<ul style="list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px">${ns.map(notifItem).join("")}</ul>` : `<p class="muted" style="margin:10px 0 0">Aucune notification pour l'instant.</p>`}
+    </div>`;
+    const ra = pane.querySelector("#readall");
+    if (ra) ra.onclick = () => { ra.disabled = true; run(() => Store.markNotificationsRead(), "Notifications marquées comme lues"); };
+  }
+
+  if (tab === "dossiers") {
+    const STATUSES = ["nouveau", "en cours", "pièces manquantes", "déposé", "terminé"];
+    const f = sessionStorage.getItem("pd_dfilter") || "tous", q = (sessionStorage.getItem("pd_dsearch") || "").toLowerCase();
+    const last = (d) => d.updated || d.created;
+    const unseen = (d) => d.files.filter(x => x.seen === false).length;
+    const list = S.dossiers.filter(d => (f === "tous" || (f === "nouvelles" ? unseen(d) : d.status === f)) &&
+      (!q || ((cli(d.client)?.name || "") + " " + (cli(d.client)?.email || "") + " " + d.title + " " + (d.ref || "")).toLowerCase().includes(q)))
+      .sort((x, y) => last(y).localeCompare(last(x)));
+    const count = (k) => k === "tous" ? S.dossiers.length : k === "nouvelles" ? S.dossiers.filter(unseen).length : S.dossiers.filter(d => d.status === k).length;
+    const size = (n) => n > 1048576 ? (n / 1048576).toFixed(1).replace(".", ",") + " Mo" : Math.round((n || 0) / 1024) + " Ko";
+    pane.innerHTML = `<div class="adm-filters">
+        ${["tous", "nouvelles", ...STATUSES].map(k => `<button class="chip ${f === k ? "on" : ""}" data-f="${k}">${k === "tous" ? "Tous" : k === "nouvelles" ? "Nouvelles pièces" : k[0].toUpperCase() + k.slice(1)} <span class="n">${count(k)}</span></button>`).join("")}
+      </div>
+      <div class="search-box" style="margin:12px 0 16px;box-shadow:none">${ico("search")}<label for="dq" class="sr-only">Rechercher un client ou un dossier</label><input id="dq" placeholder="Nom du client, e-mail, n° de dossier…" value="${esc(q)}"></div>
+      ${list.length ? list.map(d => {
+        const c = cli(d.client), msgs = d.messages.filter(m => m.from === "conseiller"), nu = unseen(d);
+        return `<article class="card adm-dossier">
+          <div class="adm-head"><div><h3>${esc(d.title)}</h3><span class="small muted">${esc(d.ref)} · ouvert le ${fdate(d.created)}${d.updated ? " · dernière activité le " + fdate(d.updated) : ""}</span></div>
+            <div>${nu ? `<span class="badge accent">${nu} nouvelle${nu > 1 ? "s" : ""} pièce${nu > 1 ? "s" : ""}</span> ` : ""}${badge(d.status)}</div></div>
+          <div class="adm-grid">
+            <div><span class="adm-label">Client</span>${c ? `<strong>${esc(c.name)}</strong><br><span class="small">${esc(c.email)}${c.phone ? " · " + esc(c.phone) : ""}</span>` : "—"}</div>
+            <div><span class="adm-label">Pièces reçues (${d.files.length})</span>${d.files.length ? `<ul class="adm-files">${d.files.map((x, j) => `<li><span class="adm-fname">${ico(x.type?.startsWith("image/") ? "image" : "file-text")} ${esc(x.name)} <span class="muted">${size(x.size)}</span>${x.seen === false ? ` <span class="badge accent" data-new="${x.id}">nouveau</span>` : ""}</span><span class="adm-fbtns"><button class="btn btn-ghost btn-sm" data-view="${d.id}|${j}">${ico("eye")} Voir</button><button class="btn btn-ghost btn-sm" data-dl="${d.id}|${j}">${ico("download")} Télécharger</button></span></li>`).join("")}</ul><div class="adm-viewer" id="v_${d.id}" hidden></div>` : `<p class="small muted" style="margin:0">Aucune pour l'instant.</p>`}</div>
+          </div>
+          <div class="adm-actions">
+            <label class="small">Statut ${sel(STATUSES, d.status, `data-ds="${d.id}"`)}</label>
+            <div class="adm-msg"><input data-note="${d.id}" placeholder="Message au client : merci d'envoyer…" aria-label="Message au client"><button class="btn btn-primary btn-sm" data-send="${d.id}">${ico("send")} Envoyer</button></div>
+          </div>
+          ${msgs.length ? `<p class="small muted" style="margin:10px 0 0">Dernier message envoyé${msgs[msgs.length - 1].at ? " le " + fdate(msgs[msgs.length - 1].at) : ""} : « ${esc(msgs[msgs.length - 1].text)} »</p>` : ""}
+        </article>`;
+      }).join("") : `<div class="card empty">${S.dossiers.length ? "Aucun dossier ne correspond." : "Aucun dossier pour l'instant. Un dossier est créé quand un client paie une vérification ou une prise en charge."}</div>`}`;
+    pane.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { sessionStorage.setItem("pd_dfilter", b.dataset.f); refresh(); });
+    const dq = pane.querySelector("#dq"); let t; dq.oninput = () => { clearTimeout(t); t = setTimeout(() => { sessionStorage.setItem("pd_dsearch", dq.value); refresh(); const v = pane.querySelector("#dq"); if (v) { v.focus(); v.setSelectionRange(v.value.length, v.value.length); } }, 300); };
+    const pick = (key) => { const [id, j] = key.split("|"); const d = S.dossiers.find(x => x.id === id); return { d, x: d.files[+j] }; };
+    // Pièce consultée : on la note comme vue, sans fermer l'aperçu
+    const markSeen = (x) => { if (x.seen !== false) return; pane.querySelector(`[data-new="${x.id}"]`)?.remove(); Store.markSeen(x.id).catch(e => console.error(e)); };
+    const getBlob = async (b, x) => {
+      b.disabled = true;
+      try { const blob = await Store.fileBlob(x); if (!blob) toast("Fichier introuvable, réessayez ou demandez au client de le renvoyer"); return blob; }
+      catch (e) { toast(e.message); return null; }
+      finally { b.disabled = false; }
+    };
+    pane.querySelectorAll("[data-view]").forEach(b => b.onclick = async () => {
+      const { d, x } = pick(b.dataset.view), box = pane.querySelector(`#v_${d.id}`);
+      const blob = await getBlob(b, x);
+      if (!blob) return;
+      if (box.dataset.url) URL.revokeObjectURL(box.dataset.url);
+      const type = x.type || blob.type || "";
+      const url = URL.createObjectURL(type && blob.type !== type ? new Blob([blob], { type }) : blob);
+      box.dataset.url = url; box.hidden = false;
+      box.innerHTML = `<div class="adm-viewer-bar"><strong>${esc(x.name)}</strong><span><a class="btn btn-ghost btn-sm" href="${url}" target="_blank" rel="noopener">${ico("external-link")} Ouvrir dans un onglet</a> <button class="btn btn-ghost btn-sm" data-close>${ico("x")} Fermer</button></span></div>
+        ${type.startsWith("image/") ? `<img src="${url}" alt="${esc(x.name)}">` : type === "application/pdf" || /\.pdf$/i.test(x.name) ? `<iframe src="${url}" title="${esc(x.name)}"></iframe>` : `<p class="muted">Aperçu impossible pour ce type de fichier : utilisez « Télécharger ».</p>`}`;
+      box.querySelector("[data-close]").onclick = () => { URL.revokeObjectURL(url); box.hidden = true; box.innerHTML = ""; delete box.dataset.url; };
+      if (window.lucide) lucide.createIcons();
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      markSeen(x);
+    });
+    pane.querySelectorAll("[data-dl]").forEach(b => b.onclick = async () => {
+      const { x } = pick(b.dataset.dl), blob = await getBlob(b, x);
+      if (!blob) return;
+      const url = URL.createObjectURL(blob), link = Object.assign(document.createElement("a"), { href: url, download: x.name });
+      document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+      markSeen(x); toast("Téléchargement lancé");
+    });
+    pane.querySelectorAll("[data-ds]").forEach(s => s.onchange = () => { s.disabled = true; run(() => Store.setDossierStatus(s.dataset.ds, s.value), "Statut mis à jour"); });
+    pane.querySelectorAll("[data-send]").forEach(b => b.onclick = () => {
+      const i = pane.querySelector(`[data-note="${b.dataset.send}"]`), text = i.value.trim();
+      if (!text) return toast("Écrivez d'abord le message");
+      b.disabled = true;
+      run(() => Store.addMessage(b.dataset.send, text), "Message envoyé au client");
+    });
+  }
+
+  if (tab === "rdv") {
+    const rs = S.rdvs.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    pane.innerHTML = rs.length ? `<div class="card table-wrap" style="padding:0"><table><thead><tr><th>Date</th><th>Client</th><th>Type</th><th>Conseiller</th><th>Sujet</th><th>Statut</th></tr></thead><tbody>
+      ${rs.map(r => `<tr><td><strong>${fdate(r.date + "T12:00", { day: "numeric", month: "short" })} ${esc(r.time)}</strong></td>
+        <td class="small">${esc(r.name)}<br>${esc(r.phone)}<br>${esc(r.email)}</td>
+        <td class="small">${rdvType(r.type).label}<br>${esc(r.dur)} min</td>
+        <td>${sel(ADVISORS.map(a => a.name), ADVISORS.find(a => a.id === r.advisor)?.name, `data-ra="${r.id}"`)}</td>
+        <td class="small">${esc(demOf(r.demarche)?.title || "—")}${r.msg ? `<br><span class="muted">${esc(r.msg)}</span>` : ""}</td>
+        <td>${sel(["en attente de paiement", "confirmé", "réalisé", "annulé"], r.status, `data-rs="${r.id}"`)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card empty">Aucun rendez-vous.</div>`;
+    pane.querySelectorAll("[data-rs]").forEach(s => s.onchange = () => { s.disabled = true; run(() => Store.setRdv(s.dataset.rs, { status: s.value }), "Mis à jour"); });
+    pane.querySelectorAll("[data-ra]").forEach(s => s.onchange = () => { s.disabled = true; run(() => Store.setRdv(s.dataset.ra, { advisor: ADVISORS.find(a => a.name === s.value).id }), "Conseiller réattribué"); });
+  }
+
+  if (tab === "courriers") {
+    const RED_STATUSES = ["demande de rédaction", "en rédaction", "envoyée par e-mail", "à expédier", "expédiée"];
+    const ls = S.letters.filter(l => l.status !== "en attente de paiement").slice().reverse();
+    pane.innerHTML = ls.length ? `<div class="card table-wrap" style="padding:0"><table><thead><tr><th>Date</th><th>Expéditeur / Destinataire</th><th>Envoi</th><th>Statut / suivi</th><th></th></tr></thead><tbody>
+      ${ls.map(l => `<tr><td class="small">${fdate(l.created)}</td><td class="small"><strong>${esc(l.sender?.name || cli(l.client)?.name || "—")}</strong><br>${ico("corner-down-right")} ${esc(l.dest?.nom || "—")}</td>
+        <td class="small">${l.kind === "redaction" ? "<span class='badge accent'>Rédaction demandée</span><br>" : ""}${l.mode ? esc(letterMode(l.mode)?.label || l.mode) : "—"}</td>
+        <td>${l.kind === "redaction" ? sel(RED_STATUSES.includes(l.status) ? RED_STATUSES : [l.status, ...RED_STATUSES], l.status, `data-ls="${l.id}" aria-label="Statut de la demande"`) : badge(l.status)}${l.mode !== "pdf" && l.status === "à expédier" ? `<div style="display:flex;gap:6px;margin-top:6px"><input data-trk="${l.id}" placeholder="N° de suivi / recommandé" aria-label="Numéro de suivi" style="padding:6px 8px"><button class="btn btn-primary btn-sm" data-ship="${l.id}">Expédiée</button></div>` : l.tracking ? `<br><span class="small">${esc(l.tracking)}</span>` : ""}</td>
+        <td>${l.html ? `<button class="btn btn-ghost btn-sm" data-view="${l.id}">${l.kind === "redaction" ? "Voir la demande" : "Imprimer"}</button>` : ""}</td></tr>`).join("")}</tbody></table></div><div id="lv" style="margin-top:20px"></div>` : `<div class="card empty">Aucun courrier ni demande de rédaction.</div>`;
+    pane.querySelectorAll("[data-ship]").forEach(b => b.onclick = () => {
+      const tracking = pane.querySelector(`[data-trk="${b.dataset.ship}"]`).value.trim();
+      b.disabled = true;
+      run(() => Store.setLetter(b.dataset.ship, { tracking, status: "expédiée" }), "Courrier marqué comme expédié");
+    });
+    pane.querySelectorAll("[data-ls]").forEach(s => s.onchange = () => { s.disabled = true; run(() => Store.setLetter(s.dataset.ls, { status: s.value }), "Statut mis à jour"); });
+    // Le HTML du courrier est produit par le site lui-même (modèle de lettre)
+    pane.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { const l = S.letters.find(x => x.id === b.dataset.view); pane.querySelector("#lv").innerHTML = l.html || ""; if (l.kind !== "redaction") setTimeout(() => window.print(), 50); });
+  }
+
+  if (tab === "commandes") {
+    const ref = (o) => String(o.id).slice(0, 8).toUpperCase();
+    pane.innerHTML = S.orders.length ? `<div class="card table-wrap" style="padding:0"><table><thead><tr><th>Réf.</th><th>Date</th><th>Client</th><th>Prestations</th><th>Paiement</th><th>Total</th></tr></thead><tbody>
+      ${S.orders.slice().reverse().map(o => `<tr><td class="small">${esc(ref(o))}</td><td class="small">${fdate(o.date)}</td><td class="small">${esc(cli(o.client)?.name || "")}</td><td class="small">${o.items.map(i => esc(i.title)).join("<br>")}</td><td class="small">${esc(o.payment)}</td><td><strong>${euro(o.total)}</strong></td></tr>`).join("")}
+      <tr class="total-row"><td colspan="5">Total encaissé</td><td>${euro(S.orders.reduce((t, o) => t + o.total, 0))}</td></tr></tbody></table></div>` : `<div class="card empty">Aucune commande.</div>`;
+  }
+
+  if (tab === "clients") {
+    const ROLE = { client: "client", conseiller: "conseiller", gerant: "gérant" };
+    pane.innerHTML = S.users.length ? `<div class="card table-wrap" style="padding:0"><table><thead><tr><th>Client</th><th>Type</th><th>Rôle</th><th>Inscrit le</th><th>Dossiers</th><th>CA</th></tr></thead><tbody>
+      ${S.users.map(u => `<tr><td><strong>${esc(u.name)}</strong>${u.birth ? ` <span class="small muted">· né(e) le ${fdate(u.birth + "T12:00")}</span>` : ""}<br><span class="small muted">${esc(u.email)} ${esc(u.phone)}</span>${u.homonym ? `<br><span class="badge warn" title="Même prénom et même nom qu'un autre compte, date de naissance différente">homonyme à vérifier</span>` : ""}</td><td>${esc(u.type || "—")}</td>
+        <td>${u.role && u.role !== "client" ? `<span class="badge accent">${esc(ROLE[u.role] || u.role)}</span>` : "client"}</td><td class="small">${u.created ? fdate(u.created) : "—"}</td>
+        <td>${S.dossiers.filter(d => d.client === u.id).length}</td><td>${euro(S.orders.filter(o => o.client === u.id).reduce((t, o) => t + o.total, 0))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card empty">Aucun client.</div>`;
+  }
+
+  if (tab === "tarifs") {
+    const num = (v, attr) => `<input type="number" min="0" step="1" value="${v ?? ""}" ${attr} style="width:90px;padding:6px 8px">`;
+    pane.innerHTML = `<div class="notice info" style="margin-bottom:16px">Les prix modifiés ici s'appliquent immédiatement sur tout le site. 0 = formule masquée.</div>
+      <div class="card table-wrap" style="padding:0"><table><thead><tr><th>Démarche</th><th>Vérification (€)</th><th>Prise en charge (€)</th></tr></thead><tbody>
+      ${DEMARCHES.map(d => `<tr><td>${esc(d.title)}</td><td>${num(Store.demPrice(d, "verif"), `data-p="${d.id}" data-f="verif" aria-label="Vérification"`)}</td><td>${num(Store.demPrice(d, "complet"), `data-p="${d.id}" data-f="complet" aria-label="Prise en charge"`)}</td></tr>`).join("")}</tbody></table></div>
+      <div class="grid-2" style="margin-top:20px">
+        <div class="card"><h3>Courriers</h3><p class="small muted">Laissez vide pour afficher « à définir ». Le tarif La Poste s'ajoute aux envois par courrier.</p>${[["service", LETTER_SERVICE.label, Store.letterServicePrice()], ...Object.entries(LETTER_TARIFS).filter(([, t]) => t.postal).map(([k, t]) => [k, "Supplément " + t.label.toLowerCase(), Store.letterPrice(k)])].map(([k, label, p]) => `<div class="field" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="small">${esc(label)}</span><input type="number" min="0" step="0.1" value="${p ?? ""}" placeholder="à définir" data-l="${k}" aria-label="${esc(label)}" style="width:110px;padding:6px 8px"></div>`).join("")}</div>
+        <div class="card"><h3>Rendez-vous</h3>${RDV_DURATIONS.map(r => `<div class="field" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="small">${esc(r.label)}</span>${num(Store.rdvPrice(r.id), `data-r="${r.id}" aria-label="${esc(r.label)}"`)}</div>`).join("")}</div></div>`;
+    const v = (i) => Math.max(0, parseFloat(i.value) || 0);
+    const save = (key, value) => run(() => Store.setPrice(key, value), "Tarif enregistré");
+    pane.querySelectorAll("[data-p]").forEach(i => i.onchange = () => save(`dem:${i.dataset.p}:${i.dataset.f}`, v(i)));
+    pane.querySelectorAll("[data-l]").forEach(i => i.onchange = () => save(`letter:${i.dataset.l}`, i.value.trim() === "" ? null : v(i)));
+    pane.querySelectorAll("[data-r]").forEach(i => i.onchange = () => save(`rdv:${i.dataset.r}`, v(i)));
+  }
+};

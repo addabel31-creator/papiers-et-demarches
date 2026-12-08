@@ -1,0 +1,12 @@
+{
+  "name": "Papiers & Démarches",
+  "short_name": "Papiers",
+  "description": "Votre conseiller pour toutes vos démarches administratives",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0b6b61",
+  "lang": "fr",
+  "icons": [{ "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+}
