@@ -20,6 +20,9 @@
   const isIOS = /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
   const isIOSNotSafari = isIOS && /crios|fxios|edgios|gsa\//i.test(ua);
   const fromQR = /[?&]installer\b/.test(location.search);
+  // Ordinateur (souris, pas d'écran tactile) : on montre un QR code à scanner avec le téléphone
+  const isDesktop = !isIOS && !/android|mobile/i.test(ua) && matchMedia("(pointer: fine)").matches;
+  const APP_URL = (typeof SITE_URL !== "undefined" ? SITE_URL : location.origin + "/") + (STAFF ? "conseiller/" : "") + "?installer";
   const KEY = "pd_install_later_" + ESPACE;
   let deferred = null;
 
@@ -52,7 +55,34 @@
     ov.onclick = (e) => { if (e.target === ov) close(); };
   }
 
+  function qrSheet() {
+    let qr = "";
+    if (window.qrcode) { const q = qrcode(0, "M"); q.addData(APP_URL); q.make(); qr = q.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); }
+    const ov = document.createElement("div");
+    ov.className = "install-sheet install-sheet-qr"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "Mettre l'appli sur votre téléphone");
+    ov.innerHTML = `<div class="install-card install-card-qr">
+        <button type="button" class="install-x" aria-label="Fermer">${ico("x")}</button>
+        <h2>Mettre l'appli sur votre téléphone</h2>
+        <p>Ouvrez l'<strong>appareil photo</strong> de votre téléphone et visez ce code. Touchez le lien qui apparaît, puis <strong>Installer</strong>.</p>
+        <div class="install-qr">${qr || `<a href="${APP_URL}">${APP_URL}</a>`}</div>
+        <p class="small muted">L'icône ${STAFF ? "foncée « P&amp;D Conseiller »" : "verte « Papiers &amp; Démarches »"} arrive ensuite sur l'écran d'accueil du téléphone.</p>
+        ${deferred ? `<button type="button" class="btn btn-ghost btn-sm" data-pc>${ico("monitor")} L'installer aussi sur cet ordinateur</button>` : ""}
+        <button type="button" class="btn btn-primary" data-ok>Fermer</button></div>`;
+    document.body.appendChild(ov);
+    const close = () => ov.remove();
+    ov.querySelector(".install-x").onclick = close; ov.querySelector("[data-ok]").onclick = close;
+    ov.onclick = (e) => { if (e.target === ov) close(); };
+    const pc = ov.querySelector("[data-pc]"); if (pc) pc.onclick = () => { close(); installHere(); };
+    const esc = (e) => { if (e.key === "Escape") { close(); document.removeEventListener("keydown", esc); } };
+    document.addEventListener("keydown", esc);
+    ov.querySelector("[data-ok]").focus();
+  }
+
   async function install() {
+    if (isDesktop) { qrSheet(); return; }
+    return installHere();
+  }
+  async function installHere() {
     if (deferred) {
       deferred.prompt();
       const { outcome } = await deferred.userChoice.catch(() => ({}));
@@ -68,12 +98,12 @@
   function showBar() {
     if (bar || installed()) return;
     if (!fromQR && later()) return;
-    if (!deferred && !isIOS && !fromQR) return; // rien à proposer sur ce navigateur
+    if (!deferred && !isIOS && !fromQR && !isDesktop) return; // rien à proposer sur ce navigateur
     bar = document.createElement("div");
     bar.className = "install-bar";
     bar.innerHTML = `<img src="${ICON}" alt="" width="40" height="40">
       <span><strong>${NAME}</strong><span>Mettre l'appli sur mon téléphone</span></span>
-      <button type="button" class="btn btn-primary btn-sm" data-install>Installer</button>
+      <button type="button" class="btn btn-primary btn-sm" data-install>${isDesktop ? ico("qr-code") + " QR code" : "Installer"}</button>
       <button type="button" class="install-later" aria-label="Plus tard">${ico("x")}</button>`;
     document.body.appendChild(bar); document.body.classList.add("has-install-bar");
     bar.querySelector("[data-install]").onclick = install;
@@ -85,10 +115,10 @@
 
   // Lien « Installer l'appli » du menu (caché une fois l'appli installée)
   const link = document.getElementById("navInstall");
-  if (link) { link.hidden = installed(); link.onclick = (e) => { e.preventDefault(); document.getElementById("mainNav").classList.remove("open"); install(); }; }
+  if (link) { link.hidden = installed(); if (isDesktop) link.innerHTML = `${ico("qr-code")} L'appli sur mon téléphone`; link.onclick = (e) => { e.preventDefault(); document.getElementById("mainNav").classList.remove("open"); install(); }; }
 
   // iPhone, ou arrivée par le QR code : on propose tout de suite
-  if (isIOS || fromQR) setTimeout(showBar, 1200);
+  if (isIOS || fromQR || isDesktop) setTimeout(showBar, 1200);
   // On retire ?installer de l'adresse (sans recharger)
   if (fromQR) history.replaceState(null, "", location.pathname + location.hash);
 })();

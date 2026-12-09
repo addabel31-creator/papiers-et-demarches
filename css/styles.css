@@ -1124,3 +1124,10 @@ a.inbox-item:hover { background: var(--soft); color: var(--ink); }
 .pw-eye .lucide { width: 20px; height: 20px; }
 /* Edge ajoute son propre œil (qui ne marche pas sur un mot de passe pré-rempli) : on garde seulement le nôtre */
 input::-ms-reveal, input::-ms-clear { display: none; }
+
+/* ---------- Ordinateur : QR code pour mettre l'appli sur le téléphone ---------- */
+.install-sheet-qr { align-items: center; }
+.install-card-qr { justify-items: center; text-align: center; }
+.install-qr { width: 220px; height: 220px; padding: 8px; border: 1px solid var(--rule); border-radius: 14px; background: #fff; }
+.install-qr svg { width: 100%; height: 100%; display: block; }
+.install-card-qr .btn-primary { justify-self: stretch; }
