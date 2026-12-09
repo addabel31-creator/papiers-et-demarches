@@ -109,7 +109,13 @@
     b.onclick = () => { set(i.type === "password"); i.focus(); };
     set(false); w.appendChild(b);
   });
-  const icons = () => { raf = 0; eyes(); if (window.lucide) lucide.createIcons({ attrs: { "aria-hidden": "true" } }); };
+  // Seulement les nouvelles icônes <i data-lucide> ; on retire ensuite la marque des SVG créés,
+  // sinon lucide les recrée à chaque passage (boucle sans fin qui fait perdre des clics).
+  const icons = () => {
+    raf = 0; eyes();
+    if (window.lucide && document.querySelector("i[data-lucide]")) lucide.createIcons({ attrs: { "aria-hidden": "true" } });
+    document.querySelectorAll("svg[data-lucide]").forEach(s => s.removeAttribute("data-lucide"));
+  };
   new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(icons); }).observe(document.body, { childList: true, subtree: true });
   icons();
 
