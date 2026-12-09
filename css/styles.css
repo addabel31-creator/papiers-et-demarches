@@ -859,8 +859,13 @@ a.tile, a.tile:hover { text-decoration: none; color: var(--ink); }
   .chat-admin.has-open .chat-side, .chat-admin:not(.has-open) .chat-main { display: none; }
   .chat-back { display: inline-flex; }
 }
+/* Téléphone et tablette : la conversation n'a pas son propre défilement,
+   c'est la page entière qui défile (sinon le doigt se « coince » dans les messages) */
+@media (max-width: 900px) {
+  .chat-thread { max-height: none; overflow: visible; overscroll-behavior: auto; }
+}
 @media (max-width: 600px) {
-  .chat-thread { max-height: none; padding: 6px 12px; }
+  .chat-thread { padding: 6px 12px; }
   .chat-head { padding: 14px 14px 10px; }
   .chat-box > .notice, .chat-box > .btn, .chat-box > .chat-hint, .chat-actions { margin: 0 12px; }
   .msg { max-width: 88%; }
