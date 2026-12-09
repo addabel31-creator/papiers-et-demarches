@@ -10,7 +10,7 @@
 const Scan = (() => {
   const DBG = {}; // pour les tests uniquement
   const WORK = 2000;   // taille max de travail (côté long, en pixels)
-  const OUT = 1800;    // taille max du document final (lisible, et léger à envoyer)
+  const OUT = 2400;    // taille max du document final (côté long ≈ A4 à 200 dpi : net et lisible)
   const later = (fn) => new Promise(ok => requestAnimationFrame(() => setTimeout(() => ok(fn()), 20))); // laisse l'écran s'afficher avant un calcul
 
   const loadImage = (file) => new Promise((ok, ko) => {
@@ -448,11 +448,11 @@ const Scan = (() => {
     // 2. Netteté légère (texte plus franc), sur une copie floutée de la luminosité
     const L = new Float32Array(W * H);
     for (let i = 0; i < W * H; i++) L[i] = d[i * 4] * .299 + d[i * 4 + 1] * .587 + d[i * 4 + 2] * .114;
-    const Lb = boxBlur(L, W, H, 2);
+    const Lb = boxBlur(L, W, H, Math.max(1, Math.round(Math.max(W, H) / 1200)));
     // 3. Courbes : le papier devient blanc franc, l'encre noire, les traits fins (crayon) restent visibles
     const ink = (n) => { const t = Math.min(1, Math.max(0, (n - .18) / .7)); return Math.pow(t, 1.5); };
     for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
-      const p = y * W + xx, i = p * 4, sharp = (L[p] - Lb[p]) * .6;
+      const p = y * W + xx, i = p * 4, sharp = (L[p] - Lb[p]) * 1.1;
       const r0 = at(sm[0], xx, y), g0 = at(sm[1], xx, y), b0 = at(sm[2], xx, y);
       if (mode === "nb") {
         const n = (L[p] + sharp) / (r0 * .299 + g0 * .587 + b0 * .114);
@@ -507,6 +507,15 @@ const Scan = (() => {
     const src = canvasOf(Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k));
     const found = await later(() => { src.getContext("2d").drawImage(img, 0, 0, src.width, src.height); return detect(src); });
     let q = found.q, mode = "nb", flat = null, auto = found.ok;
+    // Redressement à partir de la photo d'origine (pas de la copie réduite) : texte bien net.
+    // On réduit d'abord la photo juste à la taille utile, avec un lissage de qualité.
+    const warpHi = () => {
+      const docLong = Math.max(dist(q[0], q[1]), dist(q[3], q[2]), dist(q[0], q[3]), dist(q[1], q[2])) / k; // en pixels d'origine
+      const kh = Math.min(1, OUT * 1.1 / docLong);
+      const hi = canvasOf(Math.round(img.naturalWidth * kh), Math.round(img.naturalHeight * kh)), hx = hi.getContext("2d");
+      hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = "high"; hx.drawImage(img, 0, 0, hi.width, hi.height);
+      return warp(hi, q.map(([a, b]) => [a / k * kh, b / k * kh]));
+    };
 
     return new Promise(async (resolve) => {
       const close = (v) => { ov.remove(); document.body.classList.remove("no-scroll"); resolve(v); };
@@ -541,7 +550,7 @@ const Scan = (() => {
         ov.querySelector("[data-x]").onclick = () => close(null);
         ov.querySelector("[data-ok]").onclick = (e) => {
           wait("Redressement de la feuille…");
-          later(() => { flat = warp(src, q); cache = {}; }).then(stepResult);
+          later(() => { flat = warpHi(); cache = {}; }).then(stepResult);
         };
       }
 
@@ -563,12 +572,12 @@ const Scan = (() => {
         ov.querySelector("[data-x]").onclick = () => close(null);
         ov.querySelector("[data-send]").onclick = (e) => {
           e.currentTarget.disabled = true; wait("Création du PDF…");
-          later(async () => ({ pdf: await toPdf(out, mode === "nb" ? .8 : .85), thumb: await thumbOf(out) })).then(close);
+          later(async () => ({ pdf: await toPdf(out, .86), thumb: await thumbOf(out) })).then(close);
         };
       }
       let cache = {};
       // Feuille trouvée avec certitude : on cadre tout seul et on montre directement le résultat
-      if (auto) { wait("Redressement de la feuille…"); await later(() => { flat = warp(src, q); }); stepResult(); }
+      if (auto) { wait("Redressement de la feuille…"); await later(() => { flat = warpHi(); }); stepResult(); }
       else stepCorners();
     });
   }
