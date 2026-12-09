@@ -311,6 +311,7 @@ async function teamPane(pane) {
       <p class="small muted" style="margin:0 0 10px">Télécharge tous les dossiers dans un seul fichier .zip, rangés par client : conversations lisibles et imprimables, documents et paiements. Rangez-le sur votre ordinateur, une clé USB ou un Drive.</p>
       <button class="btn btn-primary btn-sm" id="saveAll">${ico("download")} Tout sauvegarder</button>
       <span class="small muted" id="saveStep" aria-live="polite"></span>
+      <div class="autosave" id="autoBox"></div>
     </div>
     <div class="card team-card">
       <h3 style="margin-top:0">${ico("users-round")} L'équipe (${people.filter(p => p.active).length})</h3>
@@ -347,6 +348,31 @@ async function teamPane(pane) {
     } catch (e) { toast(e.message); step.textContent = ""; }
     b.disabled = false;
   };
+  // Sauvegarde automatique dans un dossier de cet ordinateur
+  const autoBox = $("#autoBox");
+  const drawAuto = async () => {
+    const A = Sauvegarde.auto, st = await A.status();
+    if (!st.supported) { autoBox.innerHTML = `<h4>${ico("calendar-clock")} Sauvegarde automatique</h4><p class="small muted">Disponible avec Chrome ou Edge sur un ordinateur.</p>`; return; }
+    const last = st.last ? new Date(st.last).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : null;
+    autoBox.innerHTML = `<h4>${ico("calendar-clock")} Sauvegarde automatique</h4>${st.dir
+      ? `<p class="small"><span class="badge ok">Activée</span> Chaque jour, dans le dossier <strong>« ${esc(st.dir)} »</strong> de cet ordinateur, quand l'espace conseiller est ouvert. Les 30 dernières sont gardées.</p>
+         <p class="small muted">${last ? "Dernière sauvegarde : " + esc(last) + "." : "Pas encore de sauvegarde."}</p>
+         <div class="btn-row"><button class="btn btn-ghost btn-sm" data-auto="now">${ico("refresh-cw")} Sauvegarder maintenant</button>
+           <button class="btn btn-ghost btn-sm" data-auto="pick">${ico("folder-cog")} Changer de dossier</button>
+           <button class="btn btn-ghost btn-sm" data-auto="off">${ico("x")} Arrêter</button></div>`
+      : `<p class="small muted">Choisissez un dossier de cet ordinateur (par exemple « Documents\\Sauvegardes P&amp;D ») : une sauvegarde complète s'y rangera chaque jour, tant que l'espace conseiller est ouvert sur cet ordinateur.</p>
+         <button class="btn btn-primary btn-sm" data-auto="pick">${ico("folder-plus")} Choisir le dossier</button>`}`;
+    autoBox.querySelectorAll("[data-auto]").forEach(b => b.onclick = async () => {
+      const k = b.dataset.auto; b.disabled = true;
+      try {
+        if (k === "pick") { await A.chooseDir(); toast("Dossier choisi : première sauvegarde en cours…"); await A.runNow(true, (i, n) => { $("#saveStep").textContent = ` Sauvegarde : dossier ${i} sur ${n}…`; }); $("#saveStep").textContent = ""; toast("Sauvegarde faite dans le dossier choisi"); }
+        if (k === "now") { await A.runNow(true, (i, n) => { $("#saveStep").textContent = ` Sauvegarde : dossier ${i} sur ${n}…`; }); $("#saveStep").textContent = ""; toast("Sauvegarde faite"); }
+        if (k === "off" && confirm("Arrêter la sauvegarde automatique ? Les sauvegardes déjà faites restent dans le dossier.")) { await A.off(); toast("Sauvegarde automatique arrêtée"); }
+      } catch (e) { if (e.name !== "AbortError") toast(e.message); $("#saveStep").textContent = ""; }
+      drawAuto();
+    });
+  };
+  drawAuto();
   let loginTouched = false;
   $("#tLogin").oninput = () => { loginTouched = true; };
   $("#tFirst").oninput = () => { if (!loginTouched) $("#tLogin").value = loginFrom($("#tFirst").value); };

@@ -1134,3 +1134,9 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 
 /* ---------- Sauvegarde (onglet Équipe) ---------- */
 .save-card #saveStep { margin-left: 10px; }
+.autosave { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.autosave h4 { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
+.autosave p { margin: 0 0 8px; }
+.autosave-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 8px 28px rgba(10, 20, 18, .16); padding: 10px 12px; max-width: calc(100% - 24px); }
+.autosave-bar > .lucide { color: var(--accent); flex: none; }
+.autosave-bar span { font-size: .92rem; font-weight: 600; }

@@ -132,5 +132,94 @@ ${missing.length ? `<p class="muted">Fichiers introuvables au moment de la sauve
     return { blob, name: `Sauvegarde Papiers et Démarches - ${today()}.zip`, count: chats.length, miss };
   }
 
-  return { dossier, tout, save };
+  /* ---------------------------------------------------------
+     Sauvegarde automatique dans un dossier de l'ordinateur
+     (Chrome / Edge sur ordinateur). Le gérant choisit le dossier
+     une fois ; ensuite, une sauvegarde par jour s'y range quand
+     l'espace conseiller est ouvert. On garde les 30 dernières.
+     --------------------------------------------------------- */
+  const KEEP = 30, EVERY = 20 * 3600 * 1000; // au plus une par jour (20 h d'écart)
+  const PREFIX = "Sauvegarde Papiers et Démarches - ";
+  const LAST = "pd_autosave_last";
+  const supported = () => "showDirectoryPicker" in window;
+  // Petit coffre IndexedDB : le « dossier choisi » ne peut pas aller dans localStorage
+  const idb = (mode, fn) => new Promise((ok, ko) => {
+    const r = indexedDB.open("pd-sauvegarde", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onerror = () => ko(r.error);
+    r.onsuccess = () => { const tx = r.result.transaction("kv", mode), st = tx.objectStore("kv"), q = fn(st); tx.oncomplete = () => ok(q?.result); tx.onerror = () => ko(tx.error); };
+  });
+  const getDir = () => idb("readonly", st => st.get("dir")).catch(() => null);
+  const setDir = (h) => idb("readwrite", st => h ? st.put(h, "dir") : st.delete("dir"));
+  const lastAt = () => +localStorage.getItem(LAST) || 0;
+
+  async function chooseDir() {
+    const h = await window.showDirectoryPicker({ id: "pd-sauvegarde", mode: "readwrite", startIn: "documents" });
+    await setDir(h);
+    return h;
+  }
+  async function allowed(h, ask) {
+    const o = { mode: "readwrite" };
+    if (await h.queryPermission(o) === "granted") return true;
+    return ask ? (await h.requestPermission(o)) === "granted" : false;
+  }
+  async function writeTo(h, onStep) {
+    const r = await tout(onStep);
+    const fh = await h.getFileHandle(r.name, { create: true });
+    const w = await fh.createWritable(); await w.write(r.blob); await w.close();
+    // On ne garde que les 30 sauvegardes les plus récentes (le nom contient la date)
+    const old = [];
+    for await (const [name, e] of h.entries()) if (e.kind === "file" && name.startsWith(PREFIX) && name.endsWith(".zip")) old.push(name);
+    old.sort().reverse().slice(KEEP).forEach(n => h.removeEntry(n).catch(() => {}));
+    localStorage.setItem(LAST, Date.now());
+    return r;
+  }
+  async function status() {
+    if (!supported()) return { supported: false };
+    const h = await getDir();
+    return { supported: true, dir: h?.name || null, last: lastAt() || null };
+  }
+  async function runNow(ask, onStep) {
+    const h = await getDir(); if (!h) throw new Error("Choisissez d'abord le dossier de sauvegarde");
+    if (!(await allowed(h, ask))) throw new Error("Autorisez l'accès au dossier de sauvegarde");
+    return writeTo(h, onStep);
+  }
+
+  // Bandeau discret quand Chrome redemande l'autorisation (il faut un clic)
+  function askBar(h) {
+    if (document.querySelector(".autosave-bar")) return;
+    const bar = document.createElement("div");
+    bar.className = "autosave-bar"; bar.setAttribute("role", "status");
+    bar.innerHTML = `${ico("hard-drive-download")}<span>Sauvegarde du jour dans « ${esc(h.name)} »</span>
+      <button type="button" class="btn btn-primary btn-sm">Sauvegarder</button>
+      <button type="button" class="install-later" aria-label="Plus tard">${ico("x")}</button>`;
+    document.body.appendChild(bar);
+    const [go, later] = bar.querySelectorAll("button");
+    later.onclick = () => bar.remove();
+    go.onclick = async () => {
+      go.disabled = true;
+      try {
+        if (!(await allowed(h, true))) { toast("Accès au dossier refusé : sauvegarde non faite"); bar.remove(); return; }
+        const r = await writeTo(h, (i, n) => { bar.querySelector("span").textContent = `Sauvegarde : dossier ${i} sur ${n}…`; });
+        toast(`Sauvegarde faite : ${r.count} dossier${r.count > 1 ? "s" : ""}`);
+      } catch (e) { toast("Sauvegarde non faite : " + e.message); }
+      bar.remove();
+    };
+  }
+
+  let busy = false;
+  async function tick() {
+    if (busy || !supported() || Store.me()?.role !== "gerant" || Date.now() - lastAt() < EVERY) return;
+    const h = await getDir(); if (!h) return;
+    busy = true;
+    try {
+      if (await allowed(h, false)) { const r = await writeTo(h); toast(`Sauvegarde du jour faite : ${r.count} dossier${r.count > 1 ? "s" : ""}`); }
+      else askBar(h);
+    } catch (e) { console.error("sauvegarde auto", e); }
+    busy = false;
+  }
+  // Première vérification 30 s après l'ouverture, puis toutes les 30 minutes
+  if (typeof ESPACE !== "undefined" && ESPACE === "conseiller") { setTimeout(tick, 30000); setInterval(tick, 30 * 60000); }
+
+  return { dossier, tout, save, auto: { supported, status, chooseDir, runNow, off: () => setDir(null) } };
 })();
