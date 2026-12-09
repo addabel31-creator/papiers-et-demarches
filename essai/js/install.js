@@ -1,0 +1,95 @@
+/* =========================================================
+   « Installer l'appli » : mettre l'appli web sur l'écran
+   d'accueil du téléphone, avec son icône.
+   - Android (Chrome…) : un bouton ouvre directement la fenêtre
+     d'installation du téléphone.
+   - iPhone (Safari) : Apple n'autorise pas de bouton ; on montre
+     les 3 gestes à faire, avec des dessins.
+   Le QR code ouvre le site avec ?installer : le bandeau s'affiche
+   tout de suite.
+   ========================================================= */
+(function () {
+  // Version d'essai du gérant : un petit bandeau pour ne pas la confondre avec le site des clients
+  if (document.querySelector('meta[name="edition"]')?.content === "essai") {
+    const b = document.createElement("div"); b.className = "essai-flag"; b.textContent = "Version d'essai";
+    document.body.appendChild(b);
+  }
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+  const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const ua = navigator.userAgent;
+  const isIOS = /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+  const isIOSNotSafari = isIOS && /crios|fxios|edgios|gsa\//i.test(ua);
+  const fromQR = /[?&]installer\b/.test(location.search);
+  const KEY = "pd_install_later";
+  let deferred = null;
+
+  const later = () => { try { return Date.now() < +localStorage.getItem(KEY); } catch { return false; } };
+
+  function sheet() {
+    const ov = document.createElement("div");
+    ov.className = "install-sheet"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "Installer l'appli");
+    const share = `<span class="ik"><svg width="18" height="20" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 12v8h14v-8"/></svg></span>`;
+    const dots = `<span class="ik"><svg width="8" height="20" viewBox="0 0 8 24" fill="currentColor"><circle cx="4" cy="5" r="2.3"/><circle cx="4" cy="12" r="2.3"/><circle cx="4" cy="19" r="2.3"/></svg></span>`;
+    const steps = isIOS
+      ? (isIOSNotSafari
+        ? `<p>Sur iPhone, l'icône s'ajoute depuis <strong>Safari</strong>. Copiez l'adresse du site, ouvrez-la dans Safari, puis revenez sur ce bouton.</p>`
+        : `<ol><li>Touchez ${share} <strong>Partager</strong>, en bas de l'écran.</li>
+            <li>Descendez et touchez <strong>Sur l'écran d'accueil</strong>.</li>
+            <li>Touchez <strong>Ajouter</strong>, en haut à droite.</li></ol>`)
+      : `<ol><li>Touchez ${dots} <strong>les 3 points du navigateur</strong>, tout en haut à droite, à côté de l'adresse du site.</li>
+          <li>Touchez <strong>Ajouter à l'écran d'accueil</strong> ou <strong>Installer l'application</strong>.</li>
+          <li>Confirmez avec <strong>Installer</strong>.</li></ol>`;
+    ov.innerHTML = `<div class="install-card">
+        <button type="button" class="install-x" aria-label="Fermer">${ico("x")}</button>
+        <img src="assets/icons/icon-192.png" alt="" width="64" height="64">
+        <h2>Mettre l'appli sur votre téléphone</h2>
+        ${steps}
+        <p class="small muted">L'icône verte apparaît ensuite sur votre écran d'accueil.</p>
+        <button type="button" class="btn btn-primary" data-ok>J'ai compris</button></div>`;
+    document.body.appendChild(ov);
+    const close = () => ov.remove();
+    ov.querySelector(".install-x").onclick = close; ov.querySelector("[data-ok]").onclick = close;
+    ov.onclick = (e) => { if (e.target === ov) close(); };
+  }
+
+  async function install() {
+    if (deferred) {
+      deferred.prompt();
+      const { outcome } = await deferred.userChoice.catch(() => ({}));
+      deferred = null;
+      if (outcome === "accepted") { hideBar(); toast("L'appli s'installe : l'icône arrive sur votre écran d'accueil"); }
+      return;
+    }
+    sheet();
+  }
+
+  let bar = null;
+  function hideBar() { bar?.remove(); bar = null; document.body.classList.remove("has-install-bar"); }
+  function showBar() {
+    if (bar || installed()) return;
+    if (!fromQR && later()) return;
+    if (!deferred && !isIOS && !fromQR) return; // rien à proposer sur ce navigateur
+    bar = document.createElement("div");
+    bar.className = "install-bar";
+    bar.innerHTML = `<img src="assets/icons/icon-192.png" alt="" width="40" height="40">
+      <span><strong>Papiers &amp; Démarches</strong><span>Mettre l'appli sur mon téléphone</span></span>
+      <button type="button" class="btn btn-primary btn-sm" data-install>Installer</button>
+      <button type="button" class="install-later" aria-label="Plus tard">${ico("x")}</button>`;
+    document.body.appendChild(bar); document.body.classList.add("has-install-bar");
+    bar.querySelector("[data-install]").onclick = install;
+    bar.querySelector(".install-later").onclick = () => { try { localStorage.setItem(KEY, Date.now() + 14 * 864e5); } catch {} hideBar(); };
+  }
+
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; showBar(); });
+  window.addEventListener("appinstalled", () => { deferred = null; hideBar(); });
+
+  // Lien « Installer l'appli » du menu (caché une fois l'appli installée)
+  const link = document.getElementById("navInstall");
+  if (link) { link.hidden = installed(); link.onclick = (e) => { e.preventDefault(); document.getElementById("mainNav").classList.remove("open"); install(); }; }
+
+  // iPhone, ou arrivée par le QR code : on propose tout de suite
+  if (isIOS || fromQR) setTimeout(showBar, 1200);
+  // On retire ?installer de l'adresse (sans recharger)
+  if (fromQR) history.replaceState(null, "", location.pathname + location.hash);
+})();

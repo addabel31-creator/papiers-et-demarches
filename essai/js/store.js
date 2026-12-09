@@ -1,0 +1,238 @@
+/* =========================================================
+   Données du site : base Supabase (en ligne, partagée entre
+   tous les appareils). Seul le panier reste dans le navigateur.
+   Les vues lisent un cache (Store.s) rechargé après chaque
+   connexion ou modification ; les écritures passent par la base,
+   protégée par ses règles (chacun ne voit que ses données).
+   ========================================================= */
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" },
+});
+
+const Store = (() => {
+  const CART_KEY = "pd_cart_v2";
+  const blank = () => ({ user: null, me: null, users: [], orders: [], dossiers: [], rdvs: [], letters: [], notifications: [] });
+  let state = { ...blank(), cart: [], prices: {}, letterPrices: {}, rdvPrices: {}, ready: false };
+  try { state.cart = JSON.parse(localStorage.getItem(CART_KEY) || "[]"); } catch {}
+
+  const emit = () => document.dispatchEvent(new CustomEvent("store:change"));
+  const saveCart = () => { try { localStorage.setItem(CART_KEY, JSON.stringify(state.cart)); } catch {} emit(); };
+  const uid = (p) => p + "-" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+  const fail = (error, msg) => { if (error) { console.error(error); throw new Error(msg || error.message); } };
+
+  /* ---- Conversion des lignes de la base vers les objets utilisés par les pages ---- */
+  const mapProfile = (p) => ({
+    id: p.id, email: p.email, first: p.first_name, last: p.last_name,
+    name: `${p.first_name || ""} ${p.last_name || ""}`.trim() || p.email,
+    birth: p.birth_date, phone: p.phone || "", address: p.address || {}, type: p.account_type,
+    role: p.role, homonym: p.homonym, created: p.created_at, verified: true,
+  });
+  const mapFile = (f) => ({ id: f.id, dossier: f.dossier_id, name: f.name, size: f.size, type: f.mime, path: f.path, seen: f.seen, date: f.created_at });
+  const mapDossier = (d, files) => ({
+    id: d.id, ref: d.ref, client: d.client, order: d.order_id, demarche: d.demarche, formula: d.formula, title: d.title,
+    status: d.status, messages: d.messages || [], created: d.created_at, updated: d.updated_at,
+    files: files.filter(f => f.dossier === d.id).sort((a, b) => a.date.localeCompare(b.date)),
+  });
+  const mapRdv = (r) => ({ id: r.id, client: r.client, type: "tel", dur: r.dur, advisor: r.advisor, demarche: r.demarche, date: r.day, time: r.slot, name: r.name, email: r.email, phone: r.phone, msg: r.msg, status: r.status, created: r.created_at });
+  const mapOrder = (o) => ({ id: o.id, client: o.client, items: o.items || [], total: Number(o.total), payment: o.payment, status: o.status, date: o.created_at });
+  const mapLetter = (l) => ({ ...l, created: l.created_at });
+
+  /* Tarifs : clés « dem:<id>:verif », « letter:<mode> », « rdv:<durée> » */
+  function applyPrices(rows) {
+    state.prices = {}; state.letterPrices = {}; state.rdvPrices = {};
+    for (const { key, value } of rows || []) {
+      const v = value == null ? null : Number(value), [kind, a, b] = key.split(":");
+      if (kind === "dem") (state.prices[a] ??= {})[b] = v;
+      else if (kind === "letter") state.letterPrices[a] = v;
+      else if (kind === "rdv" && v != null) state.rdvPrices[a] = v;
+    }
+  }
+
+  let channel = null;
+  async function load() {
+    const { data: pr } = await sb.from("prices").select("key,value");
+    applyPrices(pr);
+    const { data: { session } } = await sb.auth.getSession();
+    Object.assign(state, blank());
+    if (session) {
+      const uidAuth = session.user.id;
+      const { data: prof } = await sb.from("profiles").select("*").eq("id", uidAuth).maybeSingle();
+      state.user = uidAuth;
+      state.me = prof ? mapProfile(prof) : { id: uidAuth, email: session.user.email, name: session.user.email, role: "client", address: {}, verified: true };
+      const staff = ["conseiller", "gerant"].includes(state.me.role);
+      const [ds, fs, os, rs, ls, us, ns] = await Promise.all([
+        sb.from("dossiers").select("*").order("created_at"),
+        sb.from("dossier_files").select("*"),
+        sb.from("orders").select("*").order("created_at"),
+        sb.from("rdvs").select("*").order("created_at"),
+        sb.from("letters").select("*").order("created_at"),
+        staff ? sb.from("profiles").select("*").order("created_at") : Promise.resolve({ data: prof ? [prof] : [] }),
+        staff ? sb.from("notifications").select("*").order("created_at", { ascending: false }).limit(100) : Promise.resolve({ data: [] }),
+      ]);
+      const files = (fs.data || []).map(mapFile);
+      state.dossiers = (ds.data || []).map(d => mapDossier(d, files));
+      state.orders = (os.data || []).map(mapOrder);
+      state.rdvs = (rs.data || []).map(mapRdv);
+      state.letters = (ls.data || []).map(mapLetter);
+      state.users = (us.data || []).map(mapProfile);
+      state.notifications = ns.data || [];
+      if (staff && !channel) {
+        // Back-office ouvert : chaque nouvelle notification arrive en direct
+        channel = sb.channel("notifs").on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications" }, async (p) => {
+          toast(p.new.title + " — " + (p.new.body || ""));
+          await load();
+        }).subscribe();
+      }
+    } else if (channel) { sb.removeChannel(channel); channel = null; }
+    state.ready = true;
+    emit();
+  }
+
+  return {
+    get s() { return state; },
+    uid, load,
+    save: saveCart,
+    me() { return state.me; },
+    isStaff() { return ["conseiller", "gerant"].includes(state.me?.role); },
+
+    /* ---- Tarifs ---- */
+    demPrice(d, formula) { const o = state.prices[d.id]; return o && o[formula] != null ? o[formula] : d.price[formula]; },
+    letterPrice(k) { return k in state.letterPrices ? state.letterPrices[k] : (LETTER_TARIFS[k]?.fee ?? null); },
+    letterServicePrice() { return "service" in state.letterPrices ? state.letterPrices.service : LETTER_SERVICE.price; },
+    rdvPrice(id) { return state.rdvPrices[id] ?? RDV_DURATIONS.find(x => x.id === id).price; },
+    /* value : nombre, null (« à définir ») ou undefined (revenir au prix par défaut) */
+    async setPrice(key, value) {
+      const q = value === undefined ? sb.from("prices").delete().eq("key", key) : sb.from("prices").upsert({ key, value });
+      const { error } = await q; fail(error, "Tarif non enregistré"); await load();
+    },
+
+    /* ---- Panier (navigateur) ---- */
+    addToCart(item) { state.cart.push({ id: uid("L"), ...item }); saveCart(); },
+    removeFromCart(id) { state.cart = state.cart.filter(i => i.id !== id); saveCart(); },
+    cartTotal() { return state.cart.reduce((t, i) => t + i.price, 0); },
+
+    /* ---- Comptes ---- */
+    normPhone(s) { let d = (s || "").replace(/\D/g, ""); if (d.startsWith("33") && d.length === 11) d = "0" + d.slice(2); return d; },
+    async checkDuplicate({ email, phone, first, last, birth }) {
+      const { data, error } = await sb.rpc("check_duplicate", { p_email: email, p_phone: phone, p_first: first, p_last: last, p_birth: birth });
+      fail(error, "Vérification impossible, réessayez"); return data; // 'email' | 'phone' | 'identity' | null
+    },
+    async signUp({ first, last, birth, email, phone, pw }) {
+      const { data, error } = await sb.auth.signUp({ email, password: pw, options: {
+        data: { first_name: first, last_name: last, birth_date: birth, phone },
+        emailRedirectTo: location.origin + location.pathname } });
+      if (error) return { ok: false, error };
+      // Adresse déjà inscrite : Supabase renvoie un compte sans identité
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) return { ok: false, duplicate: "email" };
+      return { ok: true };
+    },
+    async signIn(email, pw) {
+      const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+      if (error) return { ok: false, reason: /confirm/i.test(error.message) ? "unverified" : "bad" };
+      await load(); return { ok: true, user: state.me };
+    },
+    async verifyCode(email, token) { const { error } = await sb.auth.verifyOtp({ email, token: token.trim(), type: "signup" }); if (error) return false; await load(); return true; },
+    async resendConfirmation(email) { const { error } = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: location.origin + location.pathname } }); return !error; },
+    async sendReset(email) { await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); },
+    async setPassword(pw) { const { error } = await sb.auth.updateUser({ password: pw }); return !error; },
+    async logout() { await sb.auth.signOut(); await load(); },
+    async updateMe(patch) {
+      const row = {};
+      if ("phone" in patch) row.phone = patch.phone;
+      if ("address" in patch) row.address = patch.address;
+      if ("type" in patch) row.account_type = patch.type;
+      const { error } = await sb.from("profiles").update(row).eq("id", state.user);
+      if (error && /phone_uniq|duplicate/i.test(error.message)) throw new Error("Ce numéro est déjà utilisé par un autre compte");
+      fail(error, "Profil non enregistré"); await load();
+    },
+
+    /* ---- Commande : le panier devient dossiers et rendez-vous en base ---- */
+    async checkout(payment) {
+      const items = state.cart.slice(), total = this.cartTotal();
+      const { data: order, error } = await sb.from("orders").insert({ client: state.user, items, total, payment }).select().single();
+      fail(error, "La commande n'a pas pu être enregistrée");
+      for (const it of items) {
+        if (it.kind === "demarche") {
+          const { error: e } = await sb.from("dossiers").insert({ client: state.user, order_id: order.id, demarche: it.ref, formula: it.formula, title: it.title });
+          fail(e, "Dossier non créé");
+        }
+        if (it.kind === "rdv" && it.rdv) {
+          const r = it.rdv;
+          const { data: row, error: e } = await sb.from("rdvs").insert({ client: state.user, dur: r.dur, advisor: r.advisor, demarche: r.demarche || null, day: r.date, slot: r.time, name: r.name, email: r.email, phone: r.phone, msg: r.msg }).select().single();
+          fail(e, "Rendez-vous non enregistré");
+          await sb.from("rdvs").update({ status: "confirmé" }).eq("id", row.id); // déclenche la notification à l'équipe
+        }
+      }
+      state.cart = []; saveCart(); await load();
+      return mapOrder(order);
+    },
+
+    /* ---- Pièces jointes (stockage privé « pieces ») ---- */
+    MAX_FILE: 15 * 1024 * 1024,
+    async uploadFiles(dossierId, files) {
+      const refused = [];
+      for (const f of files) {
+        if (f.size > this.MAX_FILE) { refused.push(f.name); continue; }
+        const safe = f.name.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w.\-]+/g, "_").slice(-80);
+        const path = `${dossierId}/${crypto.randomUUID()}-${safe}`;
+        const up = await sb.storage.from("pieces").upload(path, f, { contentType: f.type || undefined, upsert: false });
+        if (up.error) { console.error(up.error); refused.push(f.name); continue; }
+        const { error } = await sb.from("dossier_files").insert({ dossier_id: dossierId, name: f.name, size: f.size, mime: f.type || null, path });
+        if (error) { console.error(error); refused.push(f.name); }
+      }
+      await load(); return refused;
+    },
+    async fileBlob(f) { const { data, error } = await sb.storage.from("pieces").download(f.path); if (error) { console.error(error); return null; } return data; },
+    async markSeen(fileId) { await sb.from("dossier_files").update({ seen: true }).eq("id", fileId); await load(); },
+
+    /* ---- Équipe : dossiers, rendez-vous, courriers, notifications ---- */
+    async setDossierStatus(id, status) { const { error } = await sb.from("dossiers").update({ status }).eq("id", id); fail(error, "Statut non enregistré"); await load(); },
+    async addMessage(id, text) {
+      const d = state.dossiers.find(x => x.id === id);
+      const messages = [...(d?.messages || []), { at: new Date().toISOString(), from: "conseiller", text }];
+      const { error } = await sb.from("dossiers").update({ messages }).eq("id", id); fail(error, "Message non envoyé"); await load();
+    },
+    async setRdv(id, patch) {
+      const row = {}; if ("status" in patch) row.status = patch.status; if ("advisor" in patch) row.advisor = patch.advisor;
+      const { error } = await sb.from("rdvs").update(row).eq("id", id); fail(error, "Rendez-vous non modifié"); await load();
+    },
+    async createLetter(row) { const { error } = await sb.from("letters").insert({ ...row, client: state.user }); fail(error, "Demande non envoyée"); await load(); },
+    async setLetter(id, patch) { const { error } = await sb.from("letters").update(patch).eq("id", id); fail(error, "Courrier non modifié"); await load(); },
+    async markNotificationsRead() { await sb.from("notifications").update({ read: true }).eq("read", false); await load(); },
+    async takenSlots(from, to) { const { data } = await sb.rpc("taken_slots", { p_from: from, p_to: to }); return data || []; },
+  };
+})();
+
+/* Connexion / déconnexion / lien de l'e-mail : on recharge les données */
+sb.auth.onAuthStateChange((event) => {
+  if (event === "PASSWORD_RECOVERY") { sessionStorage.setItem("pd_recovery", "1"); setTimeout(() => { location.hash = "#/compte/nouveau-mdp"; }, 0); }
+  if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") setTimeout(() => Store.load(), 0);
+});
+
+/* ---- Helpers globaux ---- */
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const euro = (n) => n === 0 ? "Gratuit" : n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+const fdate = (iso, opts) => new Date(iso).toLocaleDateString("fr-FR", opts || { day: "numeric", month: "long", year: "numeric" });
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2600);
+}
+const STATUS_BADGE = {
+  "nouveau": "accent", "en cours": "", "pièces manquantes": "warn", "déposé": "", "terminé": "ok",
+  "confirmé": "ok", "en attente de paiement": "warn", "annulé": "grey", "réalisé": "ok",
+  "brouillon": "grey", "à expédier": "warn", "expédiée": "ok", "téléchargée": "ok", "payée": "ok",
+  "demande de rédaction": "accent", "en rédaction": "", "envoyée par e-mail": "ok",
+};
+const badge = (s) => `<span class="badge ${STATUS_BADGE[s] ?? ""}">${esc(s)}</span>`;
+
+/* Icônes Lucide : <i data-lucide> remplacé par le SVG après chaque rendu */
+const ico = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;
+/* En-tête de page : fil d'Ariane, titre, sous-titre.
+   (c et tab sont acceptés pour compatibilité mais ne s'affichent plus.) */
+function pageHead({ title, sub = "", crumbs = "" }) {
+  return `<header class="page-head">
+    ${crumbs ? `<nav class="crumbs" aria-label="Fil d'Ariane">${crumbs.replaceAll(" › ", ` ${ico("chevron-right")} `)}</nav>` : ""}
+    <h1>${title}</h1>${sub ? `<p>${sub}</p>` : ""}</header>`;
+}
+
