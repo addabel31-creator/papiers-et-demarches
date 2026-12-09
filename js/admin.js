@@ -81,11 +81,11 @@ Views.admin = (el, [tab, sub]) => {
     </div>
     ${(() => { /* QR code : ouvrir le site sur un téléphone, puis l'ajouter à l'écran d'accueil */
       if (!window.qrcode || typeof SITE_URL === "undefined") return "";
-      const qr = qrcode(0, "M"); qr.addData(SITE_URL); qr.make();
+      const qr = qrcode(0, "M"); qr.addData(SITE_URL + "?installer"); qr.make();
       return `<div class="card adm-qr" style="margin-top:20px">
         <div class="adm-qr-code">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
         <div><h3>${ico("smartphone")} L'appli sur votre téléphone</h3>
-          <p>Scannez ce code avec l'appareil photo du téléphone : le site s'ouvre. Pour l'avoir comme une appli, avec son icône :</p>
+          <p>Scannez ce code avec l'appareil photo du téléphone. Le site s'ouvre avec un bandeau <strong>« Installer »</strong> en bas : touchez-le, et l'icône arrive sur l'écran d'accueil. Si le bandeau ne vient pas :</p>
           <ul class="small" style="margin:0 0 10px;padding-left:18px"><li><strong>iPhone</strong> (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».</li><li><strong>Android</strong> (Chrome) : menu ⋮, puis « Ajouter à l'écran d'accueil ».</li></ul>
           <p class="small muted" style="margin:0">Adresse : <a href="${esc(SITE_URL)}">${esc(SITE_URL)}</a></p></div></div>`; })()}`;
   }

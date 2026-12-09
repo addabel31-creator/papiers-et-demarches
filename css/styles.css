@@ -895,3 +895,20 @@ body.no-scroll { overflow: hidden; }
 .scan-foot { padding: 10px 16px 16px; display: flex; justify-content: center; }
 .scan-foot .btn { width: min(100%, 420px); }
 .msg-doc img:not([src]) { font-size: 0; color: transparent; }
+
+/* ---------- Installer l'appli ---------- */
+.install-bar { position: fixed; left: 10px; right: 10px; bottom: 12px; z-index: 40; display: flex; align-items: center; gap: 12px; background: #fff; border: 1px solid var(--rule); border-radius: 18px; padding: 10px 10px 10px 12px; box-shadow: 0 14px 34px -12px rgba(0, 0, 0, .35); max-width: 520px; margin: 0 auto; }
+.install-bar img { border-radius: 10px; flex: none; }
+.install-bar > span { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
+.install-bar > span span { font-size: .88rem; color: var(--muted); }
+.install-later { border: 0; background: transparent; color: var(--muted); padding: 8px; cursor: pointer; border-radius: 10px; }
+@media (max-width: 760px) { .install-bar { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+.install-sheet { position: fixed; inset: 0; z-index: 110; background: rgba(10, 20, 18, .55); display: grid; align-items: end; justify-items: center; padding: 12px; }
+.install-card { position: relative; background: #fff; border-radius: 22px; padding: 24px 22px 20px; width: min(100%, 460px); display: grid; gap: 10px; justify-items: start; margin-bottom: env(safe-area-inset-bottom); }
+.install-card img { border-radius: 14px; }
+.install-card h2 { font-size: 1.3rem; margin: 4px 0 0; }
+.install-card ol { margin: 0; padding-left: 22px; display: grid; gap: 10px; font-size: 1.02rem; }
+.install-card .btn { justify-self: stretch; margin-top: 4px; }
+.install-x { position: absolute; top: 10px; right: 10px; border: 0; background: transparent; padding: 8px; cursor: pointer; color: var(--muted); }
+.ik { display: inline-flex; vertical-align: middle; border: 1.5px solid currentColor; border-radius: 7px; padding: 2px 6px; margin: 0 2px; background: var(--soft); }
+@media (min-width: 761px) { .nav-install { display: none !important; } }
