@@ -1114,3 +1114,11 @@ a.inbox-item:hover { background: var(--soft); color: var(--ink); }
   .team-row { grid-template-columns: auto 1fr; }
   .team-acts { grid-column: 1 / -1; justify-content: flex-start; }
 }
+
+/* ---------- Œil des champs mot de passe ---------- */
+.pw-wrap { position: relative; display: block; }
+.pw-wrap input { width: 100%; padding-right: 52px; }
+.pw-eye { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; border-radius: 10px; color: var(--muted); cursor: pointer; }
+.pw-eye:hover, .pw-eye[aria-pressed="true"] { color: var(--accent); }
+.pw-eye:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pw-eye .lucide { width: 20px; height: 20px; }

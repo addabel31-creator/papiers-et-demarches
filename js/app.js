@@ -99,7 +99,16 @@
 
   // Remplace les <i data-lucide> par des SVG à chaque modification du DOM
   let raf = 0;
-  const icons = () => { raf = 0; if (window.lucide) lucide.createIcons({ attrs: { "aria-hidden": "true" } }); };
+  // Petit œil sur chaque champ mot de passe : voir ce qu'on tape pour ne pas se tromper
+  const eyes = () => document.querySelectorAll('input[type="password"]:not([data-eye])').forEach(i => {
+    i.dataset.eye = "1";
+    const w = document.createElement("span"); w.className = "pw-wrap"; i.replaceWith(w); w.appendChild(i);
+    const b = document.createElement("button"); b.type = "button"; b.className = "pw-eye";
+    const set = (show) => { i.type = show ? "text" : "password"; b.setAttribute("aria-label", show ? "Masquer le mot de passe" : "Afficher le mot de passe"); b.setAttribute("aria-pressed", show); b.innerHTML = `<i data-lucide="${show ? "eye-off" : "eye"}"></i>`; };
+    b.onclick = () => { set(i.type === "password"); i.focus(); };
+    set(false); w.appendChild(b);
+  });
+  const icons = () => { raf = 0; eyes(); if (window.lucide) lucide.createIcons({ attrs: { "aria-hidden": "true" } }); };
   new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(icons); }).observe(document.body, { childList: true, subtree: true });
   icons();
 
