@@ -223,7 +223,8 @@ const Store = (() => {
     },
     async createLetter(row) { const { error } = await sb.from("letters").insert({ ...row, client: state.user }); fail(error, "Demande non envoyée"); await load(); },
     async setLetter(id, patch) { const { error } = await sb.from("letters").update(patch).eq("id", id); fail(error, "Courrier non modifié"); await load(); },
-    async markNotificationsRead() { await sb.from("notifications").update({ read: true }).eq("read", false); await load(); },
+    async markNotificationsRead() { // seulement les alertes communes et les siennes (le gérant voit aussi celles des autres)
+      await sb.from("notifications").update({ read: true }).eq("read", false).or("recipient.is.null,recipient.eq." + state.user); await load(); },
     async takenSlots(from, to) { const { data } = await sb.rpc("taken_slots", { p_from: from, p_to: to }); return data || []; },
   };
 })();
