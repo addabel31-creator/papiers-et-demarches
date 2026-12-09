@@ -1066,3 +1066,20 @@ a.inbox-item:hover { background: var(--soft); color: var(--ink); }
 .pay-state.muted { color: var(--muted); }
 .pay-card [data-paynow] { margin-top: 8px; width: 100%; }
 .pay-safe { display: inline-flex; align-items: center; gap: 5px; }
+
+/* Paiement : conditions, remboursement, reçu */
+.pay-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+.pay-note { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.pay-note.warn { color: var(--warn); font-weight: 600; }
+.pay-note svg { width: 15px; height: 15px; }
+.pay-cond { width: 100%; font-size: .88rem; }
+.pay-cond summary { cursor: pointer; color: var(--accent-ink); font-weight: 600; padding: 4px 0; }
+.pay-cond-list { margin: 6px 0 4px; padding-left: 1.2em; display: grid; gap: 4px; line-height: 1.45; }
+.pay-accept { display: flex; gap: 10px; align-items: flex-start; font-size: .88rem; line-height: 1.45; width: 100%; cursor: pointer; }
+.pay-accept input { width: 20px; height: 20px; flex: none; margin-top: 1px; accent-color: var(--accent); }
+.pay-acts .btn-primary[disabled] { opacity: .5; cursor: not-allowed; }
+.pay-dialog { border: 0; border-radius: 16px; padding: 22px; max-width: min(460px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.pay-dialog::backdrop { background: rgba(15, 23, 30, .45); }
+.pay-dialog h3 { margin: 0 0 6px; }
+.pay-dialog h4 { margin: 14px 0 4px; font-size: .95rem; }
+.pay-dialog .btn-row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }

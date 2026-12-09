@@ -95,7 +95,7 @@ const Chat = (() => {
     fail(error, error?.message?.includes("Montant") ? "Montant entre 1 € et 10 000 €" : "La demande de paiement n'a pas pu être envoyée");
   }
   async function payNow(paymentId) {
-    const { data, error } = await sb.functions.invoke("paiement", { body: { payment_id: paymentId } });
+    const { data, error } = await sb.functions.invoke("paiement", { body: { payment_id: paymentId, accepte: true } });
     if (error || (!data?.url && !data?.paye)) {
       let msg = "Le paiement n'a pas pu démarrer, réessayez";
       try { const j = await error?.context?.json(); if (j?.erreur) msg = j.erreur; } catch {}
@@ -104,22 +104,55 @@ const Chat = (() => {
     if (data?.paye) { toast("Cette demande est déjà payée"); return; }
     location.href = data.url; // page de paiement sécurisée Stripe
   }
+  /* Conditions de remboursement : montrées avant de payer et avant de demander un remboursement */
+  const CONDITIONS = `<ul class="pay-cond-list">
+      <li>Tant que votre conseiller n'a pas commencé le travail, vous pouvez demander un remboursement total.</li>
+      <li>Dès que le travail a commencé, aucun remboursement n'est possible.</li>
+      <li>Le remboursement est fait sur la carte utilisée pour payer, sous 5 à 10 jours ouvrés après l'acceptation de votre demande.</li></ul>`;
+  const date = (iso) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
   function payCard(m, staff, c) {
     const p = c.payments?.[m.payment_id];
     if (!p) return `<div class="msg-bubble">${esc(m.body)}</div>`;
     const kind = p.kind === "acompte" ? "Acompte" : "Paiement";
-    const st = p.status === "payé" ? `<span class="pay-state ok">${ico("circle-check")} Payé le ${esc(new Date(p.paid_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }))}</span>`
-      : p.status === "annulé" ? `<span class="pay-state muted">${ico("circle-x")} Demande annulée</span>`
-      : `<span class="pay-state warn">${ico("clock")} En attente de paiement</span>`;
-    const act = p.status !== "en attente" ? ""
-      : staff ? `<button type="button" class="btn btn-ghost btn-sm danger" data-paycancel="${esc(p.id)}">${ico("x")} Annuler la demande</button>`
-      : `<button type="button" class="btn btn-primary" data-paynow="${esc(p.id)}">${ico("credit-card")} Payer ${euros(p.amount_cents)}</button>
-         <span class="small muted pay-safe">${ico("lock")} Paiement par carte bancaire, sécurisé par Stripe.</span>`;
-    return `<div class="pay-card ${p.status === "payé" ? "paid" : ""}">
+    const paid = p.status === "payé", rs = p.refund_status;
+    const lines = [];
+    if (p.status === "annulé") lines.push(`<span class="pay-state muted">${ico("circle-x")} Demande annulée</span>`);
+    else if (!paid) lines.push(`<span class="pay-state warn">${ico("clock")} En attente de paiement</span>`);
+    else if (rs === "remboursé") lines.push(`<span class="pay-state muted">${ico("undo-2")} Remboursé le ${esc(date(p.refunded_at))}${p.refunded_cents && p.refunded_cents !== p.amount_cents ? " (" + euros(p.refunded_cents) + ")" : ""}</span>`);
+    else lines.push(`<span class="pay-state ok">${ico("circle-check")} Payé le ${esc(date(p.paid_at))}</span>`);
+    if (paid && p.work_started_at && rs !== "remboursé") lines.push(`<span class="small pay-note">${ico("play")} Travail commencé le ${esc(date(p.work_started_at))}</span>`);
+    if (paid && rs === "demandé") lines.push(`<span class="small pay-note warn">${ico("hourglass")} Remboursement demandé le ${esc(date(p.refund_requested_at))}${staff ? "" : " : votre conseiller l'examine"}</span>`);
+    if (paid && rs === "refusé") lines.push(`<span class="small pay-note">${ico("circle-x")} Demande de remboursement refusée</span>`);
+    if (staff && p.conditions_accepted_at) lines.push(`<span class="small muted">Conditions acceptées le ${esc(date(p.conditions_accepted_at))} à ${esc(hour(p.conditions_accepted_at))}</span>`);
+
+    const acts = [];
+    if (p.status === "en attente") {
+      if (staff) acts.push(`<button type="button" class="btn btn-ghost btn-sm danger" data-paycancel="${esc(p.id)}">${ico("x")} Annuler la demande</button>`);
+      else acts.push(`<details class="pay-cond"><summary>Conditions de remboursement</summary>${CONDITIONS}</details>
+        <label class="pay-accept"><input type="checkbox" data-payok="${esc(p.id)}"> <span>J'ai lu les conditions de remboursement. Je demande que mon conseiller commence le travail, et j'accepte qu'<strong>une fois le travail commencé, aucun remboursement ne soit possible</strong>.</span></label>
+        <button type="button" class="btn btn-primary" data-paynow="${esc(p.id)}" disabled>${ico("credit-card")} Payer ${euros(p.amount_cents)}</button>
+        <span class="small muted pay-safe">${ico("lock")} Paiement par carte bancaire, sécurisé par Stripe.</span>`);
+    }
+    if (paid && p.receipt_url) acts.push(`<a class="btn btn-ghost btn-sm" href="${esc(p.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} ${staff ? "Reçu" : "Voir mon reçu"}</a>`);
+    if (paid && rs !== "remboursé") {
+      const stripeUrl = p.payment_intent ? `https://dashboard.stripe.com/${p.stripe_live ? "" : "test/"}payments/${encodeURIComponent(p.payment_intent)}` : "";
+      if (staff) {
+        if (rs === "demandé") {
+          if (stripeUrl) acts.push(`<a class="btn btn-primary btn-sm" href="${stripeUrl}" target="_blank" rel="noopener" data-refundgo="${esc(p.id)}">${ico("undo-2")} Rembourser dans Stripe</a>`);
+          acts.push(`<button type="button" class="btn btn-ghost btn-sm danger" data-refundno="${esc(p.id)}">${ico("x")} Refuser la demande</button>`);
+        } else {
+          if (!p.work_started_at) acts.push(`<button type="button" class="btn btn-primary btn-sm" data-workstart="${esc(p.id)}">${ico("play")} Commencer le travail</button>`);
+          if (stripeUrl) acts.push(`<a class="btn btn-ghost btn-sm" href="${stripeUrl}" target="_blank" rel="noopener" data-refundgo="${esc(p.id)}" title="Pour un remboursement exceptionnel">${ico("external-link")} Ouvrir dans Stripe</a>`);
+        }
+      } else if (!p.work_started_at && !rs) {
+        acts.push(`<button type="button" class="btn btn-ghost btn-sm" data-refundask="${esc(p.id)}">${ico("undo-2")} Demander un remboursement</button>`);
+      }
+    }
+    return `<div class="pay-card ${paid && rs !== "remboursé" ? "paid" : ""}">
       <span class="pay-kind small">${ico("wallet")} ${kind}</span>
       <strong class="pay-amount">${euros(p.amount_cents)}</strong>
       <span class="small pay-label">${esc(p.label)}</span>
-      ${st}${act}</div>`;
+      ${lines.join("")}${acts.length ? `<div class="pay-acts">${acts.join("")}</div>` : ""}</div>`;
   }
   // Retour de la page Stripe : on fait vérifier les demandes en attente (une fois par page)
   const checked = new Set();
@@ -130,8 +163,44 @@ const Chat = (() => {
       try { const { data } = await sb.functions.invoke("paiement", { body: { payment_id: p.id, verifier: true } }); if (data?.paye) { toast("Paiement reçu, merci !"); reload(false); } } catch {}
     }
   }
+  // Demander un remboursement : on montre d'abord les conditions
+  function askRefund(p, done) {
+    const d = document.createElement("dialog");
+    d.className = "pay-dialog";
+    d.innerHTML = `<h3>Demander un remboursement</h3>
+      <p>Paiement de <strong>${euros(p.amount_cents)}</strong> — ${esc(p.label)}</p>
+      <h4>Conditions de remboursement</h4>${CONDITIONS}
+      <p class="small muted">Si votre demande est acceptée, vous serez remboursé <strong>sous 5 à 10 jours ouvrés</strong> sur votre carte.</p>
+      <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Annuler</button><button type="button" class="btn btn-primary" data-ok>${ico("undo-2")} Envoyer ma demande</button></div>`;
+    document.body.appendChild(d); if (window.lucide) lucide.createIcons();
+    const close = () => { d.close(); d.remove(); };
+    d.querySelector("[data-x]").onclick = close;
+    d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+    d.querySelector("[data-ok]").onclick = async (e) => {
+      e.currentTarget.disabled = true;
+      const { error } = await sb.rpc("payment_refund_request", { p_id: p.id });
+      close();
+      if (error) toast(/commencé/.test(error.message) ? "Le travail a commencé : le remboursement n'est plus possible" : "Demande impossible pour le moment");
+      else { toast("Demande de remboursement envoyée"); done(); }
+    };
+    d.showModal();
+  }
   function wirePay(root, c, reload) {
     if (!Store.isStaff()) checkPaid(c, reload); // seulement chez le client
+    root.querySelectorAll("[data-payok]").forEach(cb => cb.onchange = () => {
+      const b = root.querySelector(`[data-paynow="${cb.dataset.payok}"]`); if (b) b.disabled = !cb.checked;
+    });
+    root.querySelectorAll("[data-refundask]").forEach(b => b.onclick = () => { const p = c.payments[b.dataset.refundask]; if (p) askRefund(p, () => reload(true)); });
+    const rpc = (sel, fn, ask, ok) => root.querySelectorAll(sel).forEach(b => b.onclick = async () => {
+      if (ask && !confirm(ask)) return;
+      b.disabled = true;
+      const { error } = await sb.rpc(fn, { p_id: b.getAttribute(sel.slice(1, -1)) });
+      if (error) { toast(error.message.length < 90 ? error.message : "Action impossible pour le moment"); b.disabled = false; } else { toast(ok); reload(true); }
+    });
+    rpc("[data-workstart]", "payment_start_work", "Commencer le travail ? Le client ne pourra plus demander de remboursement.", "Travail commencé : le client est prévenu");
+    rpc("[data-refundno]", "payment_refund_refuse", "Refuser la demande de remboursement ? Le client sera prévenu.", "Demande refusée");
+    // En ouvrant Stripe, on demande au serveur de surveiller le remboursement
+    root.querySelectorAll("[data-refundgo]").forEach(a => a.addEventListener("click", () => { sb.rpc("payment_refund_watch", { p_id: a.dataset.refundgo }).then(() => {}, () => {}); }));
     root.querySelectorAll("[data-paynow]").forEach(b => b.onclick = async () => {
       b.disabled = true; const t = b.innerHTML; b.innerHTML = `${ico("loader")} Ouverture du paiement…`;
       try { await payNow(b.dataset.paynow); } catch (e) { toast(e.message); b.disabled = false; b.innerHTML = t; }
