@@ -133,7 +133,8 @@ const Chat = (() => {
         <button type="button" class="btn btn-primary" data-paynow="${esc(p.id)}" disabled>${ico("credit-card")} Payer ${euros(p.amount_cents)}</button>
         <span class="small muted pay-safe">${ico("lock")} Paiement par carte bancaire, sécurisé par Stripe.</span>`);
     }
-    if (paid && p.receipt_url) acts.push(`<a class="btn btn-ghost btn-sm" href="${esc(p.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} ${staff ? "Reçu" : "Voir mon reçu"}</a>`);
+    if (paid && p.receipt_url) acts.push(`<a class="btn btn-ghost btn-sm" href="${esc(p.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} ${staff ? "Voir le reçu" : "Voir mon reçu"}</a>`);
+    if (paid && p.receipt_url && staff) acts.push(`<button type="button" class="btn btn-ghost btn-sm" data-receiptsend="${esc(p.id)}">${ico("send")} Envoyer le reçu au client</button>`);
     if (paid && rs !== "remboursé") {
       const stripeUrl = p.payment_intent ? `https://dashboard.stripe.com/${p.stripe_live ? "" : "test/"}payments/${encodeURIComponent(p.payment_intent)}` : "";
       if (staff) {
@@ -198,6 +199,7 @@ const Chat = (() => {
       if (error) { toast(error.message.length < 90 ? error.message : "Action impossible pour le moment"); b.disabled = false; } else { toast(ok); reload(true); }
     });
     rpc("[data-workstart]", "payment_start_work", "Commencer le travail ? Le client ne pourra plus demander de remboursement.", "Travail commencé : le client est prévenu");
+    rpc("[data-receiptsend]", "payment_send_receipt", "", "Reçu envoyé au client");
     rpc("[data-refundno]", "payment_refund_refuse", "Refuser la demande de remboursement ? Le client sera prévenu.", "Demande refusée");
     // En ouvrant Stripe, on demande au serveur de surveiller le remboursement
     root.querySelectorAll("[data-refundgo]").forEach(a => a.addEventListener("click", () => { sb.rpc("payment_refund_watch", { p_id: a.dataset.refundgo }).then(() => {}, () => {}); }));
@@ -299,7 +301,9 @@ const Chat = (() => {
       const who = m.from_staff ? (staff && m.author === me ? "Vous" : "Conseiller") : (staff ? esc(clientName || "Client") : "Vous");
       const doc = m.attachment ? docCard(m, staff, c) : "";
       if (m.payment_id) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${payCard(m, staff, c)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
-      return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${doc}${m.body ? `<div class="msg-bubble">${esc(m.body).replace(/\n/g, "<br>")}</div>` : ""}
+      const rp = m.receipt_payment && c.payments?.[m.receipt_payment];
+      const rec = rp?.receipt_url ? `<a class="btn btn-ghost btn-sm msg-receipt" href="${esc(rp.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} Ouvrir le reçu</a>` : "";
+      return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${doc}${m.body ? `<div class="msg-bubble">${esc(m.body).replace(/\n/g, "<br>")}${rec}</div>` : ""}
         <span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
     }).join("");
     const closed = c.status === "fermé" ? `<li class="chat-closed">${ico("lock")} Dossier clôturé${c.closed_at ? " le " + esc(new Date(c.closed_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })) : ""}</li>` : "";

@@ -1083,3 +1083,5 @@ a.inbox-item:hover { background: var(--soft); color: var(--ink); }
 .pay-dialog h3 { margin: 0 0 6px; }
 .pay-dialog h4 { margin: 14px 0 4px; font-size: .95rem; }
 .pay-dialog .btn-row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
+
+.msg-receipt { display: flex; width: fit-content; margin-top: 8px; }
