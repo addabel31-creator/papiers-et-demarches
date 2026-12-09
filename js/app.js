@@ -9,8 +9,14 @@
   const routes = {
     "": Views.home, demarches: Views.demarches, demarche: Views.demarche, outils: Views.outils,
     courrier: Views.courrier, rdv: Views.rdv, entreprises: Views.entreprises, tarifs: Views.tarifs,
-    panier: Views.panier, compte: Views.compte, admin: Views.admin, mentions: Views.mentions,
+    panier: Views.panier, compte: Views.compte, admin: Views.admin, mentions: Views.mentions, chat: Views.chat,
   };
+  // Site gratuit pour l'instant : les pages payantes renvoient ailleurs
+  if (!PAID_OFFERS) {
+    document.querySelectorAll("[data-paid]").forEach(n => n.hidden = true);
+    const to = (h) => () => { location.replace(h); };
+    Object.assign(routes, { rdv: to("#/chat"), tarifs: to("#/"), panier: to("#/"), entreprises: to("#/") });
+  }
 
   function route() {
     // Retour depuis un e-mail Supabase (#access_token=… ou #error=…) : la bibliothèque s'en occupe
@@ -54,7 +60,7 @@
   document.getElementById("footBrand").textContent = BRAND.tagline;
   // Coordonnées : on n'affiche que les vraies (pas les exemples à compléter)
   const real = [BRAND.address, BRAND.phone, BRAND.email, BRAND.hours].filter(v => v && !isPlaceholder(v));
-  document.getElementById("footContact").innerHTML = real.length ? real.map(esc).join("<br>") : `<a href="#/rdv">Être appelé par un conseiller</a>`;
+  document.getElementById("footContact").innerHTML = real.length ? real.map(esc).join("<br>") : `<a href="#/chat">Écrire à un conseiller</a>`;
 
   // Remplace les <i data-lucide> par des SVG à chaque modification du DOM
   let raf = 0;

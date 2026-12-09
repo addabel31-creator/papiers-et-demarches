@@ -23,18 +23,18 @@
         <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#0b6b61"/><path d="M10 16.5l4 4 8-9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span class="logo-text">Papiers &amp; Démarches</span>
       </a>
-      <a href="#/rdv" class="btn btn-primary btn-sm header-call"><i data-lucide="phone"></i> Être appelé</a>
+      <a href="#/chat" class="btn btn-primary btn-sm header-call"><i data-lucide="message-circle"></i> Écrire à un conseiller</a>
       <button class="burger" id="burger" aria-label="Menu" aria-expanded="false" aria-controls="mainNav"><i data-lucide="menu"></i></button>
       <nav class="main-nav" id="mainNav" aria-label="Navigation principale">
         <a href="#/demarches">Démarches</a>
         <a href="#/outils">Outils gratuits</a>
         <a href="#/courrier">Courriers</a>
-        <a href="#/entreprises">Entreprises</a>
-        <a href="#/tarifs">Tarifs</a>
+        <a href="#/entreprises" data-paid>Entreprises</a>
+        <a href="#/tarifs" data-paid>Tarifs</a>
         <a href="#/admin" id="navAdmin" class="nav-admin" hidden><i data-lucide="layout-dashboard"></i> Back-office</a>
         <a href="#/compte" class="nav-account"><i data-lucide="user-round"></i><span id="navAccount">Mon espace</span></a>
-        <a href="#/panier" class="nav-cart" aria-label="Panier"><i data-lucide="shopping-bag"></i><span id="cartCount">0</span></a>
-        <a href="#/rdv" class="nav-cta"><i data-lucide="phone"></i> Être appelé</a>
+        <a href="#/panier" data-paid class="nav-cart" aria-label="Panier"><i data-lucide="shopping-bag"></i><span id="cartCount">0</span></a>
+        <a href="#/chat" class="nav-cta"><i data-lucide="message-circle"></i> Écrire à un conseiller</a>
       </nav>
     </div>
   </header>
@@ -51,8 +51,8 @@
         <h4>Services</h4>
         <a href="#/demarches">Toutes les démarches</a>
         <a href="#/courrier">Courriers à l'administration</a>
-        <a href="#/rdv">Être appelé par un conseiller</a>
-        <a href="#/entreprises">Offre entreprises</a>
+        <a href="#/chat">Écrire à un conseiller</a>
+        <a href="#/entreprises" data-paid>Offre entreprises</a>
       </div>
       <div>
         <h4>Informations</h4>
@@ -74,7 +74,7 @@
     <a href="#/" data-tab=""><i data-lucide="house"></i><span>Accueil</span></a>
     <a href="#/demarches" data-tab="demarches"><i data-lucide="list-checks"></i><span>Démarches</span></a>
     <a href="#/courrier" data-tab="courrier"><i data-lucide="mail"></i><span>Courrier</span></a>
-    <a href="#/rdv" data-tab="rdv"><i data-lucide="phone"></i><span>Être appelé</span></a>
+    <a href="#/chat" data-tab="chat"><i data-lucide="message-circle"></i><span>Conseiller</span></a>
     <a href="#/compte" data-tab="compte"><i data-lucide="user-round"></i><span>Mon espace</span></a>
   </nav>
 
@@ -90,6 +90,8 @@
   <script src="js/views.js"></script>
   <script src="js/letters.js"></script>
   <script src="js/account.js"></script>
+  <script src="js/scan.js"></script>
+  <script src="js/chat.js"></script>
   <script src="js/admin.js"></script>
   <script src="js/app.js"></script>
 </body>

@@ -4,7 +4,7 @@
    Accès réservé aux comptes de l'équipe (rôle conseiller ou gérant),
    contrôlé aussi côté base par ses règles de sécurité.
    ========================================================= */
-Views.admin = (el, [tab]) => {
+Views.admin = (el, [tab, sub]) => {
   const me = Store.me();
   if (!me) {
     el.innerHTML = pageHead({ title: "Back-office" }) + `<div class="page-body"><div class="card stack" style="max-width:440px">
@@ -28,6 +28,7 @@ Views.admin = (el, [tab]) => {
   const tabs = {
     dashboard: ico("layout-dashboard") + " Tableau de bord",
     notifications: ico("bell") + " Notifications" + (unread.length ? ` <span class="badge accent">${unread.length}</span>` : ""),
+    chat: ico("message-circle") + " Conversations",
     dossiers: ico("folder") + " Dossiers", rdv: ico("calendar-days") + " Rendez-vous", courriers: ico("mail") + " Courriers",
     commandes: ico("credit-card") + " Commandes", clients: ico("users") + " Clients", tarifs: ico("tag") + " Tarifs",
   };
@@ -50,6 +51,8 @@ Views.admin = (el, [tab]) => {
         <span>${n.read ? "" : '<span class="badge accent">non lue</span> '}<strong>${esc(n.title)}</strong>${n.body ? `<br><span class="small">${esc(n.body)}</span>` : ""}<br><span class="small muted">${when(n.created_at)}</span></span>
         ${n.link ? `<a class="btn btn-ghost btn-sm" href="${esc(n.link)}">${ico("eye")} Voir</a>` : ""}
       </div></li>`;
+
+  if (tab === "chat") { Chat.admin(pane, sub || null); return; }
 
   if (tab === "dashboard") {
     const now = new Date(), month = S.orders.filter(o => new Date(o.date).getMonth() === now.getMonth() && new Date(o.date).getFullYear() === now.getFullYear());

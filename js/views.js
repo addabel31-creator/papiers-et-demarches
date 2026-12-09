@@ -25,7 +25,7 @@ function demRow(d) {
   return `<li><a class="dem-row" href="#/demarche/${d.id}">
     <div class="dem-text"><h4>${esc(d.title)}</h4><p>${esc(d.summary)}</p></div>
     <div class="dem-meta"><span class="free">${ico("list-checks")} Liste gratuite</span>
-      ${isFinite(from) ? `<span class="from">Aide dès <strong>${euro(from)}</strong></span>` : ""}</div>
+      ${PAID_OFFERS && isFinite(from) ? `<span class="from">Aide dès <strong>${euro(from)}</strong></span>` : ""}</div>
     ${ico("chevron-right")}</a></li>`;
 }
 
@@ -71,7 +71,7 @@ Views.home = (el) => {
   const g = { step: "cat", cat: null, sub: null, dem: null, a: {}, hist: [] };
   const tile = (attrs, icon, label, hint = "") => `<button type="button" class="tile" ${attrs}>
     <span class="tile-ico">${ico(icon)}</span><span class="tile-text"><strong>${esc(label)}</strong>${hint ? `<span>${esc(hint)}</span>` : ""}</span>${ico("chevron-right")}</button>`;
-  const total = 7; // thème, sujet, démarche, pièces, 3 questions
+  const total = PAID_OFFERS ? 7 : 4; // thème, sujet, démarche, pièces (+ 3 questions si offres payantes)
   const stepIndex = () => ({ cat: 1, sub: 2, dem: 3, pieces: 4, etat: 5, urgence: 6, aide: 7 })[g.step] || total;
 
   function go(step) { g.hist.push(g.step); g.step = step; draw(true); }
@@ -82,7 +82,7 @@ Views.home = (el) => {
     if (g.step === "cat") return `<h2 class="guide-q" tabindex="-1">De quoi avez-vous besoin ?</h2>
       <div class="tiles">${CATEGORIES.map(k => tile(`data-cat="${k.id}"`, k.icon, k.label, k.desc)).join("")}
         ${tile('data-link="#/courrier"', "mail", "Écrire à l'administration", "Une lettre à la mairie, la CAF, la préfecture…")}
-        ${tile('data-link="#/rdv"', "phone", "Je ne sais pas, je veux être appelé", "Un conseiller vous oriente par téléphone")}</div>`;
+        ${tile('data-link="#/chat"', "message-circle", "Je ne sais pas, j'écris à un conseiller", "Posez votre question, un conseiller vous répond")}</div>`;
     if (g.step === "sub") return `<h2 class="guide-q" tabindex="-1">${esc(c.label)} : plus précisément ?</h2>
       <div class="tiles">${c.subs.map(x => tile(`data-sub="${x.id}"`, x.icon || c.icon, x.label, plural(DEMARCHES.filter(d => d.sub === x.id).length, "démarche", "démarches"))).join("")}</div>`;
     if (g.step === "dem") return `<h2 class="guide-q" tabindex="-1">Quelle démarche ?</h2>
@@ -107,9 +107,10 @@ Views.home = (el) => {
       </section>
       ${d.official ? `<p class="small" style="margin:12px 0 0">${ico("external-link")} La démarche se fait sur <a href="${d.official.url}" target="_blank" rel="noopener">${esc(d.official.label)}</a>${d.officialFree ? ", gratuitement" : ""}.</p>` : ""}
       <div class="guide-next">
-        <button type="button" class="btn btn-primary" data-next-help>Me faire aider pour ce dossier ${ico("arrow-right")}</button>
+        ${PAID_OFFERS ? `<button type="button" class="btn btn-primary" data-next-help>Me faire aider pour ce dossier ${ico("arrow-right")}</button>`
+          : `<a class="btn btn-primary" href="#/chat?sujet=${d.id}">${ico("message-circle")} Poser une question à un conseiller</a>`}
         <div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-print>${ico("printer")} Imprimer la liste</button>
-          <a class="btn btn-ghost btn-sm" href="#/demarche/${d.id}">${ico("file-text")} Formulaires et tarifs</a></div>
+          <a class="btn btn-ghost btn-sm" href="#/demarche/${d.id}">${ico("file-text")} ${PAID_OFFERS ? "Formulaires et tarifs" : "Formulaires et délais"}</a></div>
       </div>`;
   }
 
@@ -197,21 +198,31 @@ Views.home = (el) => {
     else go("dem");
   }
 
+  /* Le mur : une situation de la vie, et on arrive au bon endroit du parcours */
+  const SITUATIONS = [
+    { art: "courrier", title: "J'ai reçu une lettre que je ne comprends pas", go: "Un conseiller vous l'explique", href: "#/chat?sujet=lettre" },
+    { art: "caf", title: "La CAF", go: "Aides, déclarations, trop-perçu", start: ["caf"] },
+    { art: "impots", title: "Les impôts", go: "Déclaration, réclamation, délai", start: ["impots"] },
+    { art: "titre", title: "Mon titre de séjour expire bientôt", go: "Le renouveler à temps", start: ["sejour", "titres"] },
+    { art: "retraite", title: "Je prépare ma retraite", go: "La demande, les papiers", start: ["social", "retraite"] },
+    { art: "logement", title: "Je cherche un logement", go: "La demande de logement social", start: ["logement"] },
+    { art: "vehicule", title: "Mon permis, ma carte grise", go: "Échange, perte, immatriculation", start: ["identite"] },
+    { art: "appel", title: "Je ne sais pas par où commencer", go: "Écrivez à un conseiller", href: "#/chat" },
+  ];
   const STORY = [
     { h: "Mardi, 8 h. Une lettre officielle.", p: "La CAF, les impôts, la préfecture… Des mots compliqués, une date limite. Vous ne savez pas par où commencer. Ça arrive à tout le monde." },
-    { h: "Le lendemain, un conseiller vous appelle.", p: "Au créneau que vous avez choisi. Il lit la lettre avec vous et vous dit, simplement, ce qu'il faut faire." },
-    { h: "Les jours suivants, le dossier se monte.", p: "Vous envoyez vos papiers en photo depuis votre espace. Le conseiller vérifie, complète, et vous prévient s'il manque quelque chose." },
-    { h: "Puis la réponse arrive.", p: "C'est l'administration qui décide. Nous suivons le dossier jusqu'à sa réponse, et nous vous expliquons la suite, quelle qu'elle soit." },
+    { h: "Vous écrivez à un conseiller.", p: "Depuis votre espace, vous posez votre question. Le conseiller lit votre situation et vous dit, simplement, ce qu'il faut faire." },
+    { h: "Vous rassemblez vos papiers.", p: "La liste des pièces à cocher vous guide. Une question en route ? Vous la posez dans la conversation." },
+    { h: "Puis la réponse arrive.", p: "C'est l'administration qui décide. Si sa réponse vous pose question, vous pouvez toujours nous écrire." },
   ];
 
   el.innerHTML = `
   <section class="welcome" aria-labelledby="welcomeTitle">
     <div class="welcome-text">
       <h1 id="welcomeTitle">Le guichet qui prend le temps de vous répondre.</h1>
-      <p class="welcome-lead">Une équipe de conseillers qui connaît la CAF, les impôts, la retraite, la préfecture… On vous dit quoi faire, et si vous le voulez, on le fait avec vous.</p>
       <div class="welcome-actions">
         <a class="btn btn-light btn-lg" href="#guide" data-scroll-guide>Trouver ma démarche ${ico("arrow-down")}</a>
-        <a class="welcome-call" href="#/rdv">${ico("phone")} Être appelé par un conseiller</a>
+        <a class="welcome-call" href="#/chat">${ico("message-circle")} Écrire à un conseiller</a>
       </div>
     </div>
     <div class="welcome-scene">
@@ -220,7 +231,20 @@ Views.home = (el) => {
       <span class="bubble bubble-2">On regarde ensemble ?</span>
     </div>
   </section>
-  <section class="guide-section" aria-label="Trouver ma démarche">
+
+  <section class="section sit-section" aria-labelledby="sitTitle">
+    <h2 id="sitTitle" class="home-h2">Vous vous reconnaissez ?</h2>
+    <p class="home-sub">Touchez votre situation : on vous emmène au bon endroit.</p>
+    <ul class="sit-wall">
+      ${SITUATIONS.map(x => `<li><a class="sit" href="${x.href || "#guide"}" ${x.start ? `data-start="${x.start.join("/")}"` : ""}>
+        <span class="sit-art">${ART.sit[x.art]()}</span>
+        <span class="sit-text"><strong>${esc(x.title)}</strong><span>${esc(x.go)}&nbsp;${ico("arrow-right")}</span></span></a></li>`).join("")}
+    </ul>
+  </section>
+
+  <section class="section guide-section" aria-labelledby="guideTitle">
+    <h2 id="guideTitle" class="home-h2">Trouvons votre démarche</h2>
+    <p class="home-sub">Rien à écrire : touchez les cases. La liste des pièces à fournir est gratuite.</p>
     <div class="guide card" id="guide" aria-live="polite"></div>
     <p class="guide-alt">Vous connaissez déjà votre démarche ? <a href="#/demarches">Voir toutes les démarches</a></p>
   </section>
@@ -228,7 +252,6 @@ Views.home = (el) => {
 
   <section class="section" aria-labelledby="storyTitle">
     <h2 id="storyTitle" class="home-h2">Comment ça se passe, en vrai</h2>
-    <p class="home-sub">L'histoire de beaucoup de personnes que nous accompagnons.</p>
     <ol class="story">
       ${STORY.map((x, i) => `<li class="story-step">
         <div class="story-text"><h3>${esc(x.h)}</h3><p>${esc(x.p)}</p></div>
@@ -237,10 +260,20 @@ Views.home = (el) => {
   </section>
 
   <section class="section">
-    <div class="notice info">${ico("info")}<p><strong>En toute transparence :</strong> nous sommes une entreprise privée. La plupart des démarches peuvent être faites gratuitement sur les sites officiels (ANEF, ANTS, casier-judiciaire.justice.gouv.fr…). Nos tarifs paient uniquement notre accompagnement ; les taxes et timbres fiscaux restent dus à l'État.</p></div>
+    <div class="notice info">${ico("info")}<p><strong>En toute transparence :</strong> nous sommes une entreprise privée, non affiliée à l'administration. Les démarches se font gratuitement sur les sites officiels (caf.fr, impots.gouv.fr, ANEF, ANTS…), dont nous vous donnons toujours le lien.</p></div>
   </section>`;
 
   el.querySelectorAll("[data-scroll-guide]").forEach(a => a.onclick = (e) => { e.preventDefault(); scrollToBlock(el.querySelector("#guide")); el.querySelector("#guide .tile")?.focus({ preventScroll: true }); });
+  el.querySelectorAll("[data-start]").forEach(a => a.onclick = (e) => {
+    e.preventDefault();
+    const [cat, sub] = a.dataset.start.split("/");
+    const c = catOf(cat);
+    Object.assign(g, { cat, sub: null, dem: null, a: {} });
+    // Même historique que si la personne avait touché les cases elle-même
+    if (sub) { Object.assign(g, { sub, step: "sub", hist: ["cat"] }); afterSub(); }
+    else if (c.subs.length === 1) { Object.assign(g, { sub: c.subs[0].id, step: "cat", hist: [] }); afterSub(); }
+    else { Object.assign(g, { step: "sub", hist: ["cat"] }); draw(true); }
+  });
   draw(false);
 };
 
@@ -334,10 +367,10 @@ Views.demarche = (el, [id]) => {
         ${d.official ? `<div class="offer official"><header><strong>Le faire vous-même</strong><span class="price">0 €</span></header>
           <p>${d.officialFree ? "La démarche officielle est gratuite. " : ""}Vous pouvez la faire sur ${esc(d.official.label)}. Notre aide est facultative.</p>
           <a href="${d.official.url}" target="_blank" rel="noopener">Aller sur le site officiel ${ico("external-link")}</a></div>` : ""}
-        ${pv > 0 ? offerCard("verif", pv, "btn-ghost", "Faire vérifier mon dossier") : ""}
-        ${pc > 0 ? offerCard("complet", pc, "btn-primary", "Confier mon dossier", true) : ""}
-        <div class="aside-help"><p>Besoin d'en parler d'abord ?</p>
-          <a class="btn btn-ghost" href="#/rdv?demarche=${d.id}">${ico("phone")} Être appelé par un conseiller</a>
+        ${PAID_OFFERS && pv > 0 ? offerCard("verif", pv, "btn-ghost", "Faire vérifier mon dossier") : ""}
+        ${PAID_OFFERS && pc > 0 ? offerCard("complet", pc, "btn-primary", "Confier mon dossier", true) : ""}
+        <div class="aside-help"><p>Une question sur cette démarche ?</p>
+          <a class="btn btn-primary" href="#/chat?sujet=${d.id}">${ico("message-circle")} Écrire à un conseiller</a>
           <a class="btn btn-ghost" href="#/courrier">${ico("mail")} Écrire à l'administration</a></div>
       </aside>
     </div>`;
@@ -443,7 +476,7 @@ function toolCV(box) {
         <div class="field"><label for="cvLang">Langues</label><input id="cvLang" placeholder="Français (courant), Arabe (natif)"></div>
       </div>
       <div class="btn-row"><button class="btn btn-ghost" onclick="window.print()">${ico("printer")} Imprimer / PDF</button>
-      <button class="btn btn-primary" id="cvPro">Faire relire par un conseiller · ${euro(Store.demPrice(demOf("cv"), "verif"))}</button></div>
+      ${PAID_OFFERS ? `<button class="btn btn-primary" id="cvPro">Faire relire par un conseiller · ${euro(Store.demPrice(demOf("cv"), "verif"))}</button>` : `<a class="btn btn-primary" href="#/chat?sujet=cv">${ico("message-circle")} Une question ? Écrire à un conseiller</a>`}</div>
     </div>
     <div class="printable sheet" id="cvOut" style="font-size:15px"></div></div>`;
   const v = (id) => esc(box.querySelector("#" + id).value);
@@ -460,7 +493,7 @@ function toolCV(box) {
       <h3 style="border-bottom:2px solid var(--ink);padding-bottom:4px">Langues</h3><p>${v("cvLang") || "—"}</p>`;
   };
   box.querySelectorAll("input,textarea").forEach(i => i.oninput = render);
-  box.querySelector("#cvPro").onclick = () => {
+  if (box.querySelector("#cvPro")) box.querySelector("#cvPro").onclick = () => {
     const d = demOf("cv");
     Store.addToCart({ kind: "demarche", ref: "cv", formula: "verif", title: "CV – relecture par un conseiller", price: Store.demPrice(d, "verif") });
     toast("Ajouté au panier"); location.hash = "#/panier";
@@ -481,7 +514,7 @@ function toolDelais(box) {
     box.querySelector("#dOut").innerHTML = `<div class="notice ${late ? "" : "ok"}">${ico(late ? "triangle-alert" : "calendar-check")}<p>
       Déposez votre demande de renouvellement entre le <strong>${fdate(start)}</strong> et le <strong>${fdate(end)}</strong>.<br>
       ${days > 0 ? `Votre titre expire dans <strong>${days} jours</strong>.` : "<strong>Votre titre est expiré.</strong>"}
-      ${late ? `<br><br>Le délai conseillé est dépassé : agissez vite. <a href="#/demarche/renouvellement">Voir la démarche</a> · <a href="#/rdv?demarche=renouvellement">Rendez-vous rapide</a>` : ""}</p>
+      ${late ? `<br><br>Le délai conseillé est dépassé : agissez vite. <a href="#/demarche/renouvellement">Voir la démarche</a> · <a href="#/chat?sujet=renouvellement">Écrire à un conseiller</a>` : ""}</p>
     </div>`;
   };
 }

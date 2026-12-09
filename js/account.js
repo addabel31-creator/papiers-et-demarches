@@ -314,13 +314,18 @@ Views.compte = (el, [tab], query) => {
   if (!me || ["inscription", "verification", "oubli", "connexion", "nouveau-mdp"].includes(tab)) { if (me) { location.hash = "#/compte"; return; } return authView(el, tab, query); }
   tab = tab || "dossiers";
   const mine = (arr) => arr.filter(x => x.client === me.id);
-  const tabs = { dossiers: ico("folder") + " Mes dossiers", courriers: ico("mail") + " Mes courriers", rdv: ico("calendar-days") + " Mes rendez-vous", factures: ico("receipt") + " Factures", profil: ico("user-round") + " Mon profil" };
+  const tabs = PAID_OFFERS
+    ? { dossiers: ico("folder") + " Mes dossiers", courriers: ico("mail") + " Mes courriers", rdv: ico("calendar-days") + " Mes rendez-vous", factures: ico("receipt") + " Factures", profil: ico("user-round") + " Mon profil" }
+    : { chat: ico("message-circle") + " Mes conversations", courriers: ico("mail") + " Mes courriers", profil: ico("user-round") + " Mon profil" };
+  if (!PAID_OFFERS && (tab === "dossiers" || !tabs[tab])) tab = "chat";
   el.innerHTML = pageHead({ title: "Bonjour " + esc(me.first || me.name) }) + `<div class="page-body"><div class="with-side">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<button data-logout>${ico("log-out")} Déconnexion</button></nav>
     <section id="pane"></section></div></div>`;
   el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => location.hash = "#/compte/" + b.dataset.tab);
   el.querySelector("[data-logout]").onclick = async () => { try { await Store.logout(); } catch (e) { console.error(e); } location.hash = "#/"; };
   const pane = el.querySelector("#pane");
+
+  if (tab === "chat") { Chat.mount(pane, null, { embedded: true }); return; }
 
   if (tab === "dossiers") {
     const ds = mine(Store.s.dossiers);

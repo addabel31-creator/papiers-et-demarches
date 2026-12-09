@@ -96,6 +96,23 @@ const ART = (() => {
       <path d="M44 40h15M44 47h15" stroke="${C.g}" stroke-width="3.5" stroke-linecap="round"/>
       <path d="M36 64h34" stroke="${C.line}" stroke-width="3.5" stroke-linecap="round"/>
       <g transform="rotate(12 90 28)"><rect x="70" y="19" width="40" height="18" rx="4" fill="${C.orange}"/><path d="M78 28h24" stroke="${C.white}" stroke-width="3" stroke-linecap="round"/></g>`),
+    caf: () => v(`
+      <rect x="10" y="74" width="100" height="4" rx="2" fill="${C.line}"/>
+      <path d="M18 74c0-20 7-32 16-32s16 12 16 32z" fill="${C.g}"/><circle cx="34" cy="30" r="9" fill="${C.s3}"/>
+      <path d="M25 29c0-8 4-12 9-12s9 4 9 12c-2-4-5-5-9-5s-7 1-9 5z" fill="${C.hair}"/>
+      <path d="M48 74c0-12 4-19 10-19s10 7 10 19z" fill="${C.yellow}"/><circle cx="58" cy="49" r="7" fill="${C.s1}"/>
+      <ellipse cx="92" cy="68" rx="15" ry="5" fill="#d9a92f"/><rect x="77" y="60" width="30" height="8" fill="${C.yellow}"/><ellipse cx="92" cy="60" rx="15" ry="5" fill="#f6d27a"/>
+      <ellipse cx="92" cy="54" rx="15" ry="5" fill="#d9a92f"/><rect x="77" y="46" width="30" height="8" fill="${C.yellow}"/><ellipse cx="92" cy="46" rx="15" ry="5" fill="#f6d27a"/>
+      <circle cx="96" cy="22" r="12" fill="${C.white}" stroke="${C.g}" stroke-width="3"/>
+      <path d="M100 17a6 6 0 1 0 0 10M89 21h8M89 25h8" stroke="${C.g}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`),
+    impots: () => v(`
+      <rect x="20" y="8" width="58" height="70" rx="4" fill="${C.white}"/>
+      <rect x="20" y="8" width="58" height="12" rx="4" fill="${C.gDark}"/><rect x="20" y="15" width="58" height="5" fill="${C.gDark}"/>
+      <path d="M30 30h38M30 38h30M30 46h34M30 54h22" stroke="${C.line}" stroke-width="3.5" stroke-linecap="round"/>
+      <rect x="30" y="62" width="18" height="8" rx="2" fill="${C.gTint}"/>
+      <rect x="70" y="36" width="36" height="44" rx="6" fill="${C.g}"/>
+      <rect x="75" y="41" width="26" height="10" rx="2" fill="${C.gTint}"/>
+      ${[0, 1, 2].map(r => [0, 1, 2].map(c => `<rect x="${76 + c * 9}" y="${55 + r * 8}" width="6" height="5" rx="1.2" fill="${r === 2 && c === 2 ? C.yellow : C.white}"/>`).join("")).join("")}`),
     vehicule: () => v(`
       <rect x="12" y="76" width="96" height="3" rx="1.5" fill="${C.line}"/>
       <path d="M28 52l8-20c2-5 5-7 10-7h28c5 0 8 2 10 7l8 20z" fill="${C.g}"/>

@@ -86,7 +86,7 @@ Views.courrier = (el, _p, query) => {
     },
     sig: { mode: "typed", text: "", img: "" },
     // kind : "free" (je rédige moi-même) ou "pro" (un conseiller rédige, payant)
-    kind: query.get("redaction") ? "pro" : null,
+    kind: !PAID_OFFERS ? "free" : query.get("redaction") ? "pro" : null,
     q: { objet: "", probleme: [], depuis: "", deja: "", urgence: "", pieces: [], reference: "" },
     mode: "email",
   };
@@ -99,7 +99,7 @@ Views.courrier = (el, _p, query) => {
   if (Store.me()) {
     try {
       const saved = sessionStorage.getItem(DRAFT_KEY);
-      if (saved) {
+      if (saved && PAID_OFFERS) {
         sessionStorage.removeItem(DRAFT_KEY);
         st = { ...st, ...JSON.parse(saved), kind: "pro", step: 4 };
         draftRestored = true;
@@ -112,7 +112,7 @@ Views.courrier = (el, _p, query) => {
     : ["Destinataire", "Modèle de lettre", "Vos coordonnées", "Aperçu & impression"];
   const type = () => RECIPIENT_TYPES.find(t => t.id === st.typeId);
   const civs = () => type().title.split(" / ");
-  const head = () => pageHead({ title: "Écrire à l'administration", sub: "Rédigez votre lettre gratuitement avec nos modèles, ou confiez la rédaction et l'envoi à un conseiller." });
+  const head = () => pageHead({ title: "Écrire à l'administration", sub: PAID_OFFERS ? "Rédigez votre lettre gratuitement avec nos modèles, ou confiez la rédaction et l'envoi à un conseiller." : "Rédigez votre lettre gratuitement avec nos modèles, puis imprimez-la ou enregistrez-la en PDF." });
 
   let shownStep = null;
   function render() {
@@ -123,10 +123,10 @@ Views.courrier = (el, _p, query) => {
     if (!st.kind) return chooser();
     const title = st.kind === "pro" ? `${ico("pen-line")} ${LETTER_SERVICE.label} · ${priceOr(Store.letterServicePrice(), "tarif à définir")}` : `${ico("file-text")} Je rédige moi-même · gratuit`;
     el.innerHTML = head() + `<div class="page-body"><div class="sheet" style="padding:16px 22px 4px;margin-bottom:18px">
-      <div class="kind-line"><span>${title}</span><button class="btn btn-ghost btn-sm" data-kind-reset>Changer</button></div>
+      ${PAID_OFFERS ? `<div class="kind-line"><span>${title}</span><button class="btn btn-ghost btn-sm" data-kind-reset>Changer</button></div>` : ""}
       <div class="stepper" style="margin:0">${steps().map((s, i) => `<span class="${i + 1 === st.step ? "on" : i + 1 < st.step ? "done" : ""}">${i + 1}. ${s}</span>`).join("")}</div>
       </div><div id="stepBox"></div></div>`;
-    el.querySelector("[data-kind-reset]").onclick = () => { st.kind = null; render(); };
+    if (el.querySelector("[data-kind-reset]")) el.querySelector("[data-kind-reset]").onclick = () => { st.kind = null; render(); };
     const box = el.querySelector("#stepBox");
     [null, step1, st.kind === "pro" ? stepQuestions : step2, step3, st.kind === "pro" ? stepSend : step4][st.step](box);
   }
@@ -229,9 +229,9 @@ Views.courrier = (el, _p, query) => {
       box.querySelector("#vars").innerHTML = [...new Set(used)].map(k => `<div class="field"><label>${L[k]}</label>${k === "details"
         ? `<textarea data-v="${k}" style="min-height:150px">${esc(st.vars[k])}</textarea>`
         : `<input data-v="${k}" ${k === "date_decision" ? 'type="date"' : ""} value="${esc(st.vars[k])}">`}</div>`).join("") +
-        `<p class="small muted">Vous préférez qu'un conseiller écrive la lettre pour vous ? <button type="button" class="linklike" data-to-pro>Faire rédiger ma lettre</button></p>`;
+        (PAID_OFFERS ? `<p class="small muted">Vous préférez qu'un conseiller écrive la lettre pour vous ? <button type="button" class="linklike" data-to-pro>Faire rédiger ma lettre</button></p>` : `<p class="small muted">Une question en écrivant ? <a href="#/chat?sujet=lettre">Écrire à un conseiller</a></p>`);
       box.querySelectorAll("[data-v]").forEach(i => i.oninput = () => st.vars[i.dataset.v] = i.value);
-      box.querySelector("[data-to-pro]").onclick = () => { st.kind = "pro"; render(); };
+      if (box.querySelector("[data-to-pro]")) box.querySelector("[data-to-pro]").onclick = () => { st.kind = "pro"; render(); };
     }
     const next = nav(box);
     next.onclick = () => { if (!st.motif) return toast("Choisissez un motif"); st.step = 3; render(); };
@@ -400,12 +400,14 @@ Views.courrier = (el, _p, query) => {
         <button class="btn btn-primary" id="print" style="width:100%">${ico("printer")} Imprimer / enregistrer en PDF</button>
         <p class="small muted" style="margin:10px 0 0">Pour un PDF, choisissez « Enregistrer au format PDF » dans la fenêtre d'impression.</p>
         <hr>
-        <p style="margin-bottom:10px"><strong>Vous préférez qu'un conseiller écrive et envoie la lettre ?</strong></p>
-        <button class="btn btn-ghost" id="toPro" style="width:100%">${ico("pen-line")} Faire rédiger ma lettre</button>
+        ${PAID_OFFERS ? `<p style="margin-bottom:10px"><strong>Vous préférez qu'un conseiller écrive et envoie la lettre ?</strong></p>
+        <button class="btn btn-ghost" id="toPro" style="width:100%">${ico("pen-line")} Faire rédiger ma lettre</button>`
+        : `<p style="margin-bottom:10px"><strong>Un doute avant d'envoyer ?</strong></p>
+        <a class="btn btn-ghost" href="#/chat?sujet=lettre" style="width:100%">${ico("message-circle")} Écrire à un conseiller</a>`}
         <button class="btn btn-ghost" style="width:100%;margin-top:8px" data-prev2>${ico("arrow-left")} Modifier</button>
       </aside></div>`;
     box.querySelector("#print").onclick = () => window.print();
-    box.querySelector("#toPro").onclick = () => { st.kind = "pro"; st.step = 2; render(); };
+    if (box.querySelector("#toPro")) box.querySelector("#toPro").onclick = () => { st.kind = "pro"; st.step = 2; render(); };
     box.querySelector("[data-prev2]").onclick = () => { st.step = 3; render(); };
   }
 
