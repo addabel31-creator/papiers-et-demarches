@@ -487,17 +487,17 @@ const Chat = (() => {
     return conversation(el, shell, id, chats, opts);
   }
 
-  function pastList(chats, currentId, base) {
+  function pastList(chats, currentId, base, top) {
     const others = chats.filter(c => c.id !== currentId);
     if (!others.length) return "";
-    return `<details class="chat-past"><summary>Mes autres conversations (${others.length})</summary><ul>${others.map(c => `<li><a href="${base}${c.id}">
+    return `<details class="chat-past${top ? " chat-past-top" : ""}"${top ? " open" : ""}><summary>${top ? "Mes dossiers" : "Mes autres conversations"} (${others.length})</summary><ul>${others.map(c => `<li><a href="${base}${c.id}">
       <span><strong>${esc(c.topic)}</strong><span class="small muted">${when(c.updated_at)}</span></span>${badge(c.status)}</a></li>`).join("")}</ul></details>`;
   }
 
   function newRequest(el, shell, chats, preset, opts) {
     let topic = preset;
     const draw = () => {
-      el.innerHTML = shell(`<div class="card chat-new">
+      el.innerHTML = shell(`${pastList(chats, null, "#/chat/", true)}<div class="card chat-new">
         ${!topic ? `<h2 class="guide-q">C'est à quel sujet ?</h2>
           <div class="tiles">${TOPICS().map(t => `<button type="button" class="tile" data-topic="${esc(t.label)}"><span class="tile-ico">${ico(t.icon)}</span><span class="tile-text"><strong>${esc(t.label)}</strong></span>${ico("chevron-right")}</button>`).join("")}</div>`
         : `<p class="chat-topic">${ico("tag")} <strong>${esc(topic)}</strong> <button type="button" class="linklike" data-change>Changer</button></p>
@@ -506,7 +506,7 @@ const Chat = (() => {
               <textarea id="chatQ" maxlength="2000" required placeholder="Expliquez votre situation en quelques phrases. Par exemple : j'ai reçu une lettre de la CAF qui me demande de rembourser 400 €, je ne comprends pas pourquoi."></textarea></div>
             <p class="small muted" style="margin:0">${ico("lock")} Ne mettez pas de mot de passe ni de numéro de carte bancaire.</p>
             <button class="btn btn-primary">${ico("send")} Envoyer ma demande</button></form>`}
-      </div>${pastList(chats, null, opts.embedded ? "#/chat/" : "#/chat/")}`);
+      </div>`);
       el.querySelectorAll("[data-topic]").forEach(b => b.onclick = () => { topic = b.dataset.topic; draw(); el.querySelector("#chatQ")?.focus(); });
       el.querySelector("[data-change]")?.addEventListener("click", () => { topic = null; draw(); });
       const f = el.querySelector("[data-ask]");

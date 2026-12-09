@@ -1085,3 +1085,6 @@ a.inbox-item:hover { background: var(--soft); color: var(--ink); }
 .pay-dialog .btn-row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
 
 .msg-receipt { display: flex; width: fit-content; margin-top: 8px; }
+
+.chat-past-top { margin: 0 0 18px; }
+.chat-past-top > summary { font-size: 1.05rem; }
