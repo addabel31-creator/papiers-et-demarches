@@ -256,6 +256,11 @@ const Chat = (() => {
       catch (err) { toast(err.message); btn.disabled = false; }
     };
   }
+  /* Mise à jour en direct : on garde la position de lecture (page et fil de messages) */
+  const holdScroll = (root) => {
+    const y = window.scrollY, boxes = [...root.querySelectorAll(".chat-thread, .chat-side")].map(b => b.scrollTop);
+    return () => { root.querySelectorAll(".chat-thread, .chat-side").forEach((b, i) => { if (boxes[i] != null) b.scrollTop = boxes[i]; }); window.scrollTo(0, y); };
+  };
   const toBottom = (root) => { const t = root.querySelector(".chat-thread"); if (t) t.lastElementChild?.scrollIntoView({ block: "end" }); };
 
   /* ---- Domaines proposés pour une nouvelle demande ---- */
@@ -355,7 +360,7 @@ const Chat = (() => {
       let c;
       try { c = await get(id); } catch (e) { toast(e.message); return; }
       if (!c) { el.innerHTML = shell(`<div class="notice">${ico("circle-help")}<p>Conversation introuvable. <a href="#/chat">Retour</a></p></div>`); return; }
-      const keep = el.querySelector("#chatInput")?.value || "";
+      const keep = el.querySelector("#chatInput")?.value || "", back = holdScroll(el);
       el.innerHTML = shell(`<div class="card chat-box">
           <div class="chat-head"><div><strong>${esc(c.topic)}</strong><span class="small muted">Commencée ${when(c.created_at).toLowerCase()}</span></div>${badge(c.status)}</div>
           ${c.status !== "fermé" && typeof Alertes !== "undefined" ? Alertes.card() : ""}
@@ -367,13 +372,14 @@ const Chat = (() => {
       if (typeof Alertes !== "undefined") Alertes.wire(el);
       if (!document.hidden) sb.rpc("chat_seen", { p_chat: c.id }).then(() => {}, () => {}); // lu : pas d'e-mail de rappel
       fillDocs(el);
-      if (scroll) toBottom(el);
+      if (scroll) toBottom(el); else back();
     };
     await render(true);
     live((p) => {
       if (location.hash !== here) return; // on a changé de page
       const row = p.new || {};
-      if (p.resume || row.id === id || row.chat_id === id) render(true);
+      // nouveau message : on descend en bas ; simple mise à jour : on reste où on lit
+      if (p.resume || row.id === id || row.chat_id === id) render(p.eventType === "INSERT" && row.chat_id === id);
       if (p.eventType === "INSERT" && row.chat_id === id && row.author !== Store.s.user && typeof Alertes !== "undefined") Alertes.ding();
     });
   }
@@ -497,7 +503,7 @@ const Chat = (() => {
           </div>`;
         }
       }
-      const keep = pane.querySelector("#chatInput")?.value || "";
+      const keep = pane.querySelector("#chatInput")?.value || "", back = holdScroll(pane);
       pane.innerHTML = `<div class="chat-admin inbox ${openId ? "has-open" : ""}"><div class="chat-side">${listHtml}</div><div class="chat-main">
         ${openId ? `<a class="btn btn-ghost btn-sm chat-back" href="#/admin/chat">${ico("arrow-left")} Toutes les demandes</a>` : ""}${right}</div></div>`;
       const ta = pane.querySelector("#chatInput"); if (ta && keep) ta.value = keep;
@@ -520,12 +526,14 @@ const Chat = (() => {
       if (typeof Alertes !== "undefined") Alertes.wire(pane);
       if (c && view === "conv") { wireCompose(pane, c, draw); wireDocs(pane, c, draw); }
       fillDocs(pane);
-      if (scroll && view === "conv") toBottom(pane);
+      if (scroll && view === "conv") toBottom(pane); else back();
     };
     if (ADM.chats) await draw(true, false); // affichage immédiat avec ce qu'on a déjà, puis mise à jour
     await draw(true);
     let t = 0; // plusieurs événements d'affilée → un seul rechargement
-    live(() => { clearTimeout(t); t = setTimeout(() => { if (location.hash === here) draw(view === "conv"); }, 350); });
+    let down = false; // un nouveau message dans la conversation ouverte → on descend ; sinon on reste où on lit
+    live((p) => { if (p.eventType === "INSERT" && p.new?.chat_id === openId) down = true;
+      clearTimeout(t); t = setTimeout(() => { if (location.hash === here) draw(view === "conv" && (down || p.resume)); down = false; }, 350); });
   }
 
   return { mount, admin, STATUS };

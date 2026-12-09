@@ -1,4 +1,4 @@
-/* v4 — Rend l'appli installable, et affiche les alertes (nouveaux messages).
+/* v5 — Rend l'appli installable, et affiche les alertes (nouveaux messages).
    Il ne garde rien en mémoire : chaque page vient toujours du site à jour. */
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
@@ -24,7 +24,8 @@ self.addEventListener("push", (e) => {
   const icon = new URL((base.endsWith("/conseiller/") ? "../" : "") + "assets/icons/" + (d.espace === "conseiller" ? "conseiller" : "icon") + "-192.png", base).href;
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    const mine = (u) => u.startsWith(base) && (base.endsWith("/conseiller/") || !u.includes("/conseiller/"));
+    // L'appli concernée (client ou conseiller) est-elle ouverte à l'écran ?
+    const mine = (u) => u.startsWith(base) && (d.espace === "conseiller" ? u.includes("/conseiller/") : !u.includes("/conseiller/"));
     const visible = wins.filter(w => w.visibilityState === "visible" && mine(w.url));
     if (visible.length) { visible.forEach(w => w.postMessage({ type: "alerte", ...d })); return; }
     await self.registration.showNotification(d.title || "Papiers & Démarches", {

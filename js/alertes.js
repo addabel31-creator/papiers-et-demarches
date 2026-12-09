@@ -41,14 +41,15 @@ const Alertes = (() => {
     synced = Store.s.user;
     try { await subscribe(); } catch (e) { console.error(e); synced = null; }
   }
-  // À la déconnexion : cet appareil ne reçoit plus les alertes de ce compte
+  // À la déconnexion : cet appareil ne reçoit plus les alertes de ce compte.
+  // (On garde l'abonnement du téléphone : il est partagé avec l'autre appli, client ou conseiller.)
   async function off() {
     synced = null;
     if (!ok) return;
     try {
       const reg = await navigator.serviceWorker.getRegistration(ROOT || "./");
       const sub = reg && await reg.pushManager.getSubscription();
-      if (sub) { await sb.rpc("remove_push", { p_endpoint: sub.endpoint }); await sub.unsubscribe(); }
+      if (sub) await sb.rpc("remove_push", { p_endpoint: sub.endpoint });
     } catch (e) { console.error(e); }
   }
 
