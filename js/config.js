@@ -11,6 +11,8 @@ const PAID_OFFERS = false;
 
 /* Adresse publique du site (pour le QR code du back-office) */
 const SITE_URL = "https://addabel31-creator.github.io/papiers-et-demarches/";
+/* Clé publique des alertes téléphone (Web Push). La clé privée correspondante n'est QUE dans Supabase. */
+const VAPID_PUBLIC_KEY = "BOyqbd0iKKhojrTnvsjNmFrqCNpP-pd1-geNZb-6Dy3sVqbiEe6t6ZY8UM62LxAqWiKmBnWW7HSK_HCks-NnB6E";
 
 /* Deux espaces, deux pages : le site des clients (index.html) et l'espace
    conseiller (conseiller/index.html, <meta name="espace" content="conseiller">).

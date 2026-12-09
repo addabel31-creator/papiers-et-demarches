@@ -93,6 +93,7 @@ const Store = (() => {
         // Back-office ouvert : chaque nouvelle notification arrive en direct
         channel = sb.channel("notifs").on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications" }, async (p) => {
           toast(p.new.title + " — " + (p.new.body || ""));
+          if (typeof Alertes !== "undefined") Alertes.ding();
           await load();
         }).subscribe();
       }
@@ -151,6 +152,7 @@ const Store = (() => {
     /* Déconnexion de CET espace seulement (l'autre appli reste connectée).
        Si le serveur ne répond pas, on efface quand même la session du téléphone. */
     async logout() {
+      try { if (typeof Alertes !== "undefined") await Alertes.off(); } catch {}
       let r; try { r = await sb.auth.signOut({ scope: "local" }); } catch (e) { r = { error: e }; }
       if (r?.error) {
         console.error(r.error);

@@ -358,11 +358,14 @@ const Chat = (() => {
       const keep = el.querySelector("#chatInput")?.value || "";
       el.innerHTML = shell(`<div class="card chat-box">
           <div class="chat-head"><div><strong>${esc(c.topic)}</strong><span class="small muted">Commencée ${when(c.created_at).toLowerCase()}</span></div>${badge(c.status)}</div>
+          ${c.status !== "fermé" && typeof Alertes !== "undefined" ? Alertes.card() : ""}
           ${thread(c, false)}
           ${composer(c, false)}
         </div>${pastList(chats, c.id, "#/chat/")}`);
       const ta = el.querySelector("#chatInput"); if (ta && keep) ta.value = keep;
       wireCompose(el, c, render); wireDocs(el, c, render);
+      if (typeof Alertes !== "undefined") Alertes.wire(el);
+      if (!document.hidden) sb.rpc("chat_seen", { p_chat: c.id }).then(() => {}, () => {}); // lu : pas d'e-mail de rappel
       fillDocs(el);
       if (scroll) toBottom(el);
     };
@@ -371,6 +374,7 @@ const Chat = (() => {
       if (location.hash !== here) return; // on a changé de page
       const row = p.new || {};
       if (p.resume || row.id === id || row.chat_id === id) render(true);
+      if (p.eventType === "INSERT" && row.chat_id === id && row.author !== Store.s.user && typeof Alertes !== "undefined") Alertes.ding();
     });
   }
 
@@ -428,7 +432,7 @@ const Chat = (() => {
       const tabsHtml = [["todo", "À traiter"], ["open", "En cours"], ["done", "Clôturés"]]
         .map(([k, l]) => `<button type="button" class="inbox-tab ${filter === k ? "on" : ""}" data-filter="${k}">${l} <span>${sets[k].length}</span></button>`).join("");
       const xs = sets[filter];
-      const listHtml = `<div class="inbox-tabs" role="tablist">${tabsHtml}</div>
+      const listHtml = `${typeof Alertes !== "undefined" ? Alertes.card() : ""}<div class="inbox-tabs" role="tablist">${tabsHtml}</div>
         ${xs.length ? `<ul class="inbox-list">${xs.map(item).join("")}</ul>`
           : `<p class="small muted inbox-none">${filter === "todo" ? "Rien à traiter. Les nouvelles demandes des clients arrivent ici." : "Aucune conversation ici."}</p>`}`;
 
@@ -513,6 +517,7 @@ const Chat = (() => {
         if (st === "ouvert") filter = "open";
         draw(true);
       });
+      if (typeof Alertes !== "undefined") Alertes.wire(pane);
       if (c && view === "conv") { wireCompose(pane, c, draw); wireDocs(pane, c, draw); }
       fillDocs(pane);
       if (scroll && view === "conv") toBottom(pane);

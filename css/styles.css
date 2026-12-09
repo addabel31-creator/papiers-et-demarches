@@ -1036,3 +1036,12 @@ a.inbox-item:hover { background: var(--soft); color: var(--ink); }
   .chat-compose:has([data-tpl]) textarea { order: -1; flex: 1 1 100%; max-height: 40vh; }
   .chat-compose:has([data-tpl]) .btn-primary { margin-left: auto; }
 }
+
+/* Bandeau « Activer les alertes » */
+.alert-card { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 12px; margin: 12px 14px; padding: 12px 14px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--accent-soft); color: var(--accent-ink); }
+.alert-card > svg { flex: none; width: 22px; height: 22px; margin-top: 2px; }
+.alert-card > p { flex: 1 1 200px; margin: 0; color: var(--ink); }
+.alert-card-btns { display: flex; gap: 8px; margin-left: auto; }
+.alert-card.muted-card { background: var(--soft); color: var(--muted); }
+.alert-card.ok-card { background: var(--accent-soft); }
+.chat-side > .alert-card { margin: 0 0 12px; }
