@@ -9,6 +9,11 @@
    tout de suite.
    ========================================================= */
 (function () {
+  // Version d'essai du gérant : un petit bandeau pour ne pas la confondre avec le site des clients
+  if (document.querySelector('meta[name="edition"]')?.content === "essai") {
+    const b = document.createElement("div"); b.className = "essai-flag"; b.textContent = "Version d'essai";
+    document.body.appendChild(b);
+  }
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
   const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;

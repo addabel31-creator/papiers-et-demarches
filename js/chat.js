@@ -108,8 +108,8 @@ const Chat = (() => {
   function composer(c, staff) {
     if (c.status === "ouvert") return `<form class="chat-compose" data-compose>
         <label class="sr-only" for="chatInput">Votre message</label>
-        <button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un document (photo scannée ou PDF)">${ico("camera")}</button>
-        <input type="file" accept="image/*,application/pdf" data-file hidden>
+        ${staff ? "" : `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un document (photo scannée ou PDF)">${ico("camera")}</button>
+        <input type="file" accept="image/*,application/pdf" data-file hidden>`}
         <textarea id="chatInput" rows="1" maxlength="4000" placeholder="Écrire un message…" required></textarea>
         <button class="btn btn-primary" aria-label="Envoyer">${ico("send")}</button></form>
         ${staff ? "" : `<p class="chat-tip small muted">${ico("camera")} Une lettre, un papier ? Prenez-le en photo, même de travers : il sera redressé comme un scan.</p>`}`;
@@ -127,8 +127,8 @@ const Chat = (() => {
     // Entrée envoie sur ordinateur ; Maj+Entrée fait un retour à la ligne
     ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer: fine)").matches) { e.preventDefault(); f.requestSubmit(); } };
     const pick = f.querySelector("[data-file]");
-    f.querySelector("[data-photo]").onclick = () => pick.click();
-    pick.onchange = async () => {
+    if (pick) f.querySelector("[data-photo]").onclick = () => pick.click();
+    if (pick) pick.onchange = async () => {
       const file = pick.files[0]; pick.value = ""; if (!file) return;
       try {
         let blob = file, name = file.name;
