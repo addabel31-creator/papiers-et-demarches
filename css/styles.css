@@ -1016,3 +1016,23 @@ a.inbox-item:hover { background: var(--soft); color: var(--ink); }
 .msg-doc-gone { display: flex; gap: 8px; align-items: flex-start; padding: 10px 14px; border-radius: 14px; border: 1px dashed var(--rule); color: var(--muted); font-size: .9rem; max-width: 300px; margin-bottom: 4px; }
 .msg-doc-gone.refused { border-color: #e7a99f; background: #fdf1ef; color: #8c2a1f; }
 .msg-doc-gone svg { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+
+/* Messages tout prêts (conseiller) : panneau au-dessus de la zone d'écriture */
+.tpl-panel { position: absolute; left: 10px; right: 10px; bottom: calc(100% + 6px); z-index: 30; max-height: min(62vh, 520px); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--paper); border: 1px solid var(--rule); border-radius: var(--radius); box-shadow: 0 12px 32px -10px rgba(19, 24, 32, .35); padding: 10px 14px 14px; }
+.tpl-head { display: flex; align-items: center; justify-content: space-between; position: sticky; top: -10px; background: var(--paper); padding: 4px 0; margin-top: -4px; }
+.tpl-head .btn { min-width: 40px; min-height: 40px; }
+.tpl-panel > p { margin: 2px 0 6px; }
+.tpl-panel h4 { display: flex; align-items: center; gap: 6px; margin: 14px 0 4px; font-size: .8rem; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.tpl-panel h4 svg { width: 16px; height: 16px; }
+.tpl-panel ul { list-style: none; margin: 0; padding: 0; }
+.tpl-item { display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); background: none; border: 0; border-radius: 10px; padding: 11px 10px; min-height: 44px; cursor: pointer; }
+.tpl-item:hover, .tpl-item:focus-visible { background: var(--accent-soft); color: var(--accent-ink); }
+.chat-compose [data-tpl][aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+@media (max-width: 600px) { .tpl-panel { left: 6px; right: 6px; } .chat-compose .chat-photo { min-width: 42px; padding: 0 8px; } }
+/* Conseiller sur téléphone : la zone d'écriture prend toute la largeur, les boutons passent dessous */
+@media (max-width: 600px) {
+  .chat-compose:has([data-tpl]) { flex-wrap: wrap; }
+  .chat-compose:has([data-tpl]) textarea { order: -1; flex: 1 1 100%; max-height: 40vh; }
+  .chat-compose:has([data-tpl]) .btn-primary { margin-left: auto; }
+}

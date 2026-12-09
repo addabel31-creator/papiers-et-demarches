@@ -180,7 +180,13 @@ const Chat = (() => {
     if (c.status === "ouvert") return `<form class="chat-compose" data-compose>
         <label class="sr-only" for="chatInput">Votre message</label>
         ${staff ? `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un fichier au client (PDF ou photo)" title="Envoyer un fichier au client">${ico("paperclip")}</button>
-        <input type="file" accept="image/*,application/pdf" data-file hidden>` : `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un document (photo scannée ou PDF)">${ico("camera")}</button>
+        <input type="file" accept="image/*,application/pdf" data-file hidden>
+        ${typeof MODELES !== "undefined" ? `<button type="button" class="btn btn-ghost chat-photo" data-tpl aria-label="Messages tout prêts" aria-expanded="false" aria-controls="tplPanel" title="Messages tout prêts">${ico("message-square-text")}</button>
+        <div class="tpl-panel" id="tplPanel" role="dialog" aria-label="Messages tout prêts" hidden>
+          <div class="tpl-head"><strong>Messages tout prêts</strong><button type="button" class="btn btn-ghost btn-sm" data-tpl-x aria-label="Fermer">${ico("x")}</button></div>
+          <p class="small muted">Touchez un message : il s'écrit dans la zone de texte. Complétez les passages entre [crochets], puis envoyez.</p>
+          ${MODELES.map((g, gi) => `<h4>${ico(g.icone)} ${esc(g.groupe)}</h4><ul>${g.messages.map((m, mi) => `<li><button type="button" class="tpl-item" data-tpl-i="${gi}.${mi}">${esc(m.titre)}</button></li>`).join("")}</ul>`).join("")}
+        </div>` : ""}` : `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un document (photo scannée ou PDF)">${ico("camera")}</button>
         <input type="file" accept="image/*,application/pdf" data-file hidden>`}
         <textarea id="chatInput" rows="1" maxlength="4000" placeholder="Écrire un message…" required></textarea>
         <button class="btn btn-primary" aria-label="Envoyer">${ico("send")}</button></form>
@@ -194,10 +200,38 @@ const Chat = (() => {
     const f = root.querySelector("[data-compose]");
     if (!f) return;
     const ta = f.querySelector("textarea");
-    const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 160) + "px"; };
+    const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, f.querySelector("[data-tpl]") ? Math.max(160, innerHeight * .4) : 160) + "px"; };
     ta.oninput = grow;
     // Entrée envoie sur ordinateur ; Maj+Entrée fait un retour à la ligne
     ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer: fine)").matches) { e.preventDefault(); f.requestSubmit(); } };
+    // Messages tout prêts (conseiller)
+    const tb = f.querySelector("[data-tpl]"), panel = f.querySelector(".tpl-panel");
+    if (tb && panel) {
+      const open = (on) => { panel.hidden = !on; tb.setAttribute("aria-expanded", on); if (on) panel.querySelector(".tpl-item")?.focus(); };
+      tb.onclick = () => open(panel.hidden);
+      panel.querySelector("[data-tpl-x]").onclick = () => { open(false); tb.focus(); };
+      panel.onkeydown = (e) => { if (e.key === "Escape") { open(false); tb.focus(); } };
+      panel.querySelectorAll("[data-tpl-i]").forEach(b => b.onclick = () => {
+        const [gi, mi] = b.dataset.tplI.split(".").map(Number), m = MODELES[gi].messages[mi];
+        const S = Store.s, cl = S.users.find(u => u.id === c.client);
+        // prénom inconnu : « Bonjour {prenom}, » devient « Bonjour, »
+        const txt = m.texte.replace(/ ?\{prenom\}/g, cl?.first ? " " + cl.first : "")
+          .replace(/\{conseiller\}/g, S.me?.first || "votre conseiller");
+        const before = ta.value.trim();
+        ta.value = before ? before + "\n\n" + txt : txt;
+        open(false); grow(); ta.focus();
+        // sélectionne le premier passage à compléter
+        const a = ta.value.indexOf("[", before.length);
+        if (a >= 0) { const z = ta.value.indexOf("]", a); if (z > a) ta.setSelectionRange(a, z + 1); }
+        else ta.setSelectionRange(ta.value.length, ta.value.length);
+        // fait défiler la zone jusqu'au passage sélectionné
+        const lineH = parseFloat(getComputedStyle(ta).lineHeight) || 22;
+        ta.scrollTop = Math.max(0, ta.value.slice(0, ta.selectionStart).split("\n").length * lineH - ta.clientHeight / 2);
+      });
+      const outside = (e) => { if (!panel.isConnected) return document.removeEventListener("click", outside);
+        if (!panel.hidden && !panel.contains(e.target) && !tb.contains(e.target)) open(false); };
+      document.addEventListener("click", outside);
+    }
     const pick = f.querySelector("[data-file]");
     if (pick) f.querySelector("[data-photo]").onclick = () => pick.click();
     if (pick) pick.onchange = async () => {
