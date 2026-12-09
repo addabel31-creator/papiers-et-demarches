@@ -48,8 +48,32 @@ const Chat = (() => {
     fail(error, "Message non envoyé : la conversation est peut-être fermée");
   }
   /* Document : rangé dans le dossier de la conversation, espace privé */
+  const FICHIERS = {
+    "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png",
+    "application/msword": "doc", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    "application/vnd.oasis.opendocument.text": "odt",
+  };
+  const PAR_EXTENSION = { pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", doc: "application/msword",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", odt: "application/vnd.oasis.opendocument.text" };
+  const ACCEPT_FICHIER = "application/pdf,image/*,.doc,.docx,.odt";
+  // Un fichier du téléphone : on garde l'original (images exotiques converties en JPEG)
+  async function prepFile(file) {
+    const ext = (file.name.split(".").pop() || "").toLowerCase();
+    let mime = FICHIERS[file.type] ? file.type : PAR_EXTENSION[ext] || file.type;
+    if (FICHIERS[mime]) return mime === file.type ? file : new Blob([file], { type: mime });
+    if (file.type.startsWith("image/")) {
+      try {
+        const bmp = await createImageBitmap(file), cv = document.createElement("canvas");
+        const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height));
+        cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+        cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+        return await new Promise(r => cv.toBlob(r, "image/jpeg", 0.88));
+      } catch { /* format illisible */ }
+    }
+    return null;
+  }
   async function sendDoc(chatId, blob, name, thumbBlob) {
-    const mime = blob.type || "image/jpeg", ext = mime === "application/pdf" ? "pdf" : mime === "image/png" ? "png" : "jpg";
+    const mime = blob.type || "image/jpeg", ext = FICHIERS[mime] || "jpg";
     const base = `${chatId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, path = `${base}.${ext}`;
     let thumb;
     if (thumbBlob) {
@@ -245,7 +269,7 @@ const Chat = (() => {
       return `<div class="msg-doc-gone ${refused ? "refused" : ""}">${ico(refused ? "file-x" : "trash-2")}<span><strong>${refused ? "Document refusé par le conseiller" : "Document supprimé"}</strong>
         ${refused && m.doc_note ? `<br>Motif : ${esc(m.doc_note)}` : ""}${refused && !staff ? "<br>Merci d\x27en envoyer un nouveau." : ""}</span></div>`;
     }
-    const pdf = att.mime === "application/pdf", thumb = att.thumb || (pdf ? "" : att.path);
+    const pdf = att.mime === "application/pdf", img = /^image\//.test(att.mime || "image/"), thumb = att.thumb || (img ? att.path : "");
     const mineDoc = m.author === Store.s.user;
     const acts = [
       `<a class="btn btn-ghost btn-sm" data-doc="${esc(att.path)}" target="_blank" rel="noopener">${ico(staff ? "printer" : "eye")} ${staff ? "Ouvrir · imprimer" : "Ouvrir"}</a>`,
@@ -254,8 +278,8 @@ const Chat = (() => {
       mineDoc && c.status === "ouvert" ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del="${esc(m.id)}">${ico("trash-2")} Supprimer</button>` : "",
     ].join("");
     return `<div class="msg-file">
-      <a class="msg-doc" data-doc="${esc(att.path)}" target="_blank" rel="noopener" aria-label="Ouvrir le document">${thumb ? `<img data-thumb="${esc(thumb)}" alt="Aperçu du document" loading="lazy">` : `<span class="msg-pdf">${ico("file-text")} PDF</span>`}</a>
-      <span class="msg-file-name">${ico(pdf ? "file-text" : "image")} ${esc(att.name || "Document")}</span>
+      <a class="msg-doc" data-doc="${esc(att.path)}" target="_blank" rel="noopener" aria-label="Ouvrir le document">${thumb ? `<img data-thumb="${esc(thumb)}" alt="Aperçu du document" loading="lazy">` : `<span class="msg-pdf">${ico("file-text")} ${pdf ? "PDF" : "Word"}</span>`}</a>
+      <span class="msg-file-name">${ico(img ? "image" : "file-text")} ${esc(att.name || "Document")}</span>
       <div class="msg-file-acts">${acts}</div></div>`;
   }
   /* Boutons des documents : un seul branchement pour le client et l'équipe */
@@ -331,11 +355,13 @@ const Chat = (() => {
           <label class="field"><span>Montant en euros</span><input type="text" inputmode="decimal" data-pay-amount placeholder="Ex. 30 ou 49,90" autocomplete="off"></label>
           <label class="field"><span>Libellé (facultatif)</span><input type="text" data-pay-label maxlength="120" placeholder="Ex. Acompte – dossier titre de séjour"></label>
           <button type="button" class="btn btn-primary" data-pay-send>${ico("send")} Envoyer la demande</button>
-        </div>` : `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un document (photo scannée ou PDF)">${ico("camera")}</button>
-        <input type="file" accept="image/*,application/pdf" data-file hidden>`}
+        </div>` : `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Prendre un papier en photo" title="Prendre en photo">${ico("camera")}</button>
+        <input type="file" accept="image/*" capture="environment" data-file hidden>
+        <button type="button" class="btn btn-ghost chat-photo" data-attach aria-label="Joindre un fichier du téléphone (PDF, photo, Word)" title="Joindre un fichier">${ico("paperclip")}</button>
+        <input type="file" accept="${ACCEPT_FICHIER}" data-file-raw hidden>`}
         <textarea id="chatInput" rows="1" maxlength="4000" placeholder="Écrire un message…" required></textarea>
         <button class="btn btn-primary" aria-label="Envoyer">${ico("send")}</button></form>
-        ${staff ? `<p class="chat-tip small muted">${ico("paperclip")} Envoyez au client un PDF ou la photo d'un courrier (une photo est redressée comme un scan).</p>` : `<p class="chat-tip small muted">${ico("camera")} Une lettre, un papier ? Prenez-le en photo, même de travers : il sera redressé comme un scan.</p>`}`;
+        ${staff ? `<p class="chat-tip small muted">${ico("paperclip")} Envoyez au client un PDF ou la photo d'un courrier (une photo est redressée comme un scan).</p>` : `<p class="chat-tip small muted">${ico("camera")} Un papier ? Prenez-le en photo, même de travers : il sera redressé comme un scan. ${ico("paperclip")} Un fichier déjà sur votre téléphone (PDF, photo, Word) ? Joignez-le.</p>`}`;
     if (c.status === "demande") return staff ? "" : `<div class="notice">${ico("clock")}<p><strong>Votre demande est envoyée.</strong> Un conseiller va ouvrir la conversation ; vous pourrez alors échanger ici. Vous pouvez fermer cette page, votre demande est gardée.</p></div>`;
     return staff ? "" : `<div class="notice">${ico("lock")}<p><strong>Votre dossier a été clôturé par votre conseiller.</strong> Vous n'avez plus accès à cette conversation pour écrire ; vous pouvez seulement la relire.<br>Pour une nouvelle démarche, envoyez une nouvelle demande : un conseiller l'étudiera et vous dira s'il peut la prendre en charge.</p></div>
       <a class="btn btn-ghost" href="#/chat/nouveau">${ico("plus")} Faire une nouvelle demande</a>`;
@@ -413,6 +439,19 @@ const Chat = (() => {
         if (blob.size > 10 * 1024 * 1024) return toast("Document trop lourd (10 Mo maximum)");
         toast("Envoi du document…");
         await sendDoc(c.id, blob, name, thumb); toast("Document envoyé"); await reload(true);
+      } catch (err) { toast(err.message); }
+    };
+    const raw = f.querySelector("[data-file-raw]");
+    if (raw) f.querySelector("[data-attach]").onclick = () => raw.click();
+    if (raw) raw.onchange = async () => {
+      const file = raw.files[0]; raw.value = ""; if (!file) return;
+      try {
+        if (file.size > 10 * 1024 * 1024) return toast("Fichier trop lourd (10 Mo maximum)");
+        const blob = await prepFile(file);
+        if (!blob) return toast("Ce type de fichier n'est pas accepté. Envoyez un PDF, une photo ou un document Word.");
+        if (blob.size > 10 * 1024 * 1024) return toast("Fichier trop lourd (10 Mo maximum)");
+        toast("Envoi du fichier…");
+        await sendDoc(c.id, blob, file.name || "Document", null); toast("Fichier envoyé"); await reload(true);
       } catch (err) { toast(err.message); }
     };
     f.onsubmit = async (e) => {
