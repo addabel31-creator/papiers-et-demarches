@@ -66,7 +66,7 @@
         <p>Ouvrez l'<strong>appareil photo</strong> de votre téléphone et visez ce code. Touchez le lien qui apparaît, puis <strong>Installer</strong>.</p>
         <div class="install-qr">${qr || `<a href="${APP_URL}">${APP_URL}</a>`}</div>
         <p class="small muted">L'icône ${STAFF ? "foncée « P&amp;D Conseiller »" : "verte « Papiers &amp; Démarches »"} arrive ensuite sur l'écran d'accueil du téléphone.</p>
-        ${deferred ? `<button type="button" class="btn btn-ghost btn-sm" data-pc>${ico("monitor")} L'installer aussi sur cet ordinateur</button>` : ""}
+        ${STAFF && deferred ? `<button type="button" class="btn btn-ghost btn-sm" data-pc>${ico("monitor")} L'installer aussi sur cet ordinateur</button>` : ""}
         <button type="button" class="btn btn-primary" data-ok>Fermer</button></div>`;
     document.body.appendChild(ov);
     const close = () => ov.remove();
