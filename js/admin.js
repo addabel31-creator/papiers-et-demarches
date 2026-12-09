@@ -54,6 +54,7 @@ Views.admin = (el, [tab, sub]) => {
     dossiers: ico("folder") + " Dossiers", rdv: ico("calendar-days") + " Rendez-vous", courriers: ico("mail") + " Courriers",
     commandes: ico("credit-card") + " Commandes", clients: ico("users") + " Clients", tarifs: ico("tag") + " Tarifs",
   };
+  if (typeof Equipe !== "undefined") tabs.messages = ico("messages-square") + ` Messages <span class="badge accent" data-team-badge hidden></span>`;
   if (me.role === "gerant") tabs.equipe = ico("users-round") + " Équipe";
   el.innerHTML = pageHead({ title: "Espace conseiller" }) + `<div class="page-body"><div class="with-side adm-layout">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<a class="side-link" href="${ROOT}" target="_blank" rel="noopener">${ico("external-link")} Voir le site client</a></nav>
@@ -83,6 +84,8 @@ Views.admin = (el, [tab, sub]) => {
           <p>Scannez ce code avec l'appareil photo du téléphone. L'espace conseiller s'ouvre avec un bandeau <strong>« Installer »</strong> en bas : touchez-le, et l'icône foncée « P&amp;D Conseiller » arrive sur l'écran d'accueil. Si le bandeau ne vient pas :</p>
           <ul class="small" style="margin:0 0 10px;padding-left:18px"><li><strong>iPhone</strong> (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».</li><li><strong>Android</strong> (Chrome) : menu ⋮, puis « Ajouter à l'écran d'accueil ».</li></ul>
           <p class="small muted" style="margin:0">Adresse : <a href="${esc(SITE_URL)}conseiller/">${esc(SITE_URL)}conseiller/</a></p></div></div>`; })();
+  if (typeof Equipe !== "undefined") { Equipe.refreshBadge(); if (tab !== "messages") Equipe.live(() => Equipe.refreshBadge()); }
+  if (tab === "messages" && typeof Equipe !== "undefined") { Equipe.mount(pane, sub || null); return; }
   if (tab === "chat") { Chat.admin(pane, sub || null); return; }
   if (tab === "equipe" && me.role === "gerant") { teamPane(pane); return; }
 

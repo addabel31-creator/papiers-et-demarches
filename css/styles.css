@@ -1156,3 +1156,20 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .notice.owner-ro { align-items: center; flex-wrap: wrap; }
 .chat-adviser { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
 .chat-adviser .lucide { width: 15px; height: 15px; color: var(--accent); }
+
+/* Messagerie d'équipe */
+.team-side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
+.team-side-head h3 { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 1.05rem; }
+.avatar.team-group { background: var(--accent); color: #fff; }
+.avatar.team-group .lucide { width: 18px; height: 18px; }
+.team-msgs .inbox-item .badge { margin-left: auto; align-self: center; }
+.team-link { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 12px; background: #fff; color: inherit; text-decoration: none; max-width: 340px; margin-bottom: 4px; }
+.team-link:hover { border-color: var(--accent); }
+.team-link > span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.team-link > .lucide:first-child { color: var(--accent); flex: none; }
+.team-draft-link { display: flex; align-items: center; gap: 6px; padding: 8px 12px 0; }
+.team-pick-list { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow: auto; }
+.team-pick-list .inbox-item { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; }
+@media (max-width: 760px) { .tabbar.tabbar-staff { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.tabbar a.tab-msgs { position: relative; }
+.tab-dot { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #c4321f; color: #fff; font-size: .68rem; font-weight: 700; line-height: 18px; text-align: center; }

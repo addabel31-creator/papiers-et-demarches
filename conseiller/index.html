@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr">
 <head>
-  <meta name="version" content="20261209173515">
+  <meta name="version" content="20261209174722">
   <meta name="espace" content="conseiller">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="../assets/icons/conseiller-512.png">
   <meta name="apple-mobile-web-app-title" content="P&D Conseiller">
   <link rel="preload" href="../assets/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="../css/styles.css?v=20261209173515">
+  <link rel="stylesheet" href="../css/styles.css?v=20261209174722">
 </head>
 <body class="espace-conseiller">
   <header class="site-header staff-header">
@@ -28,6 +28,7 @@
         <a href="#/admin/clients"><i data-lucide="users"></i> Clients</a>
         <a href="#/admin/notifications"><i data-lucide="bell"></i> Alertes</a>
         <a href="#/admin/courriers"><i data-lucide="mail"></i> Courriers</a>
+        <a href="#/admin/messages" id="navMsgs" hidden><i data-lucide="messages-square"></i> Messages</a>
         <a href="#/admin/equipe" id="navTeam" hidden><i data-lucide="users-round"></i> Équipe</a>
         <a href="#" id="navInstall" class="nav-install" hidden><i data-lucide="smartphone"></i> Installer l'appli</a>
         <a href="../" target="_blank" rel="noopener"><i data-lucide="external-link"></i> Voir le site client</a>
@@ -41,6 +42,7 @@
   <!-- Menu du téléphone, en bas de l'écran -->
   <nav class="tabbar tabbar-staff" aria-label="Menu de l'équipe" hidden>
     <a href="#/admin/chat" data-tab="admin/chat"><i data-lucide="inbox"></i><span>Demandes</span></a>
+    <a href="#/admin/messages" data-tab="admin/messages" class="tab-msgs"><i data-lucide="messages-square"></i><span>Messages</span><span class="tab-dot" data-team-badge hidden></span></a>
     <a href="#/admin/clients" data-tab="admin/clients"><i data-lucide="users"></i><span>Clients</span></a>
     <a href="#/admin/notifications" data-tab="admin/notifications"><i data-lucide="bell"></i><span>Alertes</span></a>
   </nav>
@@ -50,20 +52,21 @@
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="../js/config.js?v=20261209173515"></script>
-  <script src="../js/data.js?v=20261209173515"></script>
-  <script src="../js/store.js?v=20261209173515"></script>
-  <script src="../js/illustrations.js?v=20261209173515"></script>
-  <script src="../js/views.js?v=20261209173515"></script>
-  <script src="../js/letters.js?v=20261209173515"></script>
-  <script src="../js/account.js?v=20261209173515"></script>
-  <script src="../js/scan.js?v=20261209173515"></script>
-  <script src="../js/alertes.js?v=20261209173515"></script>
-  <script src="../js/modeles.js?v=20261209173515"></script>
-  <script src="../js/chat.js?v=20261209173515"></script>
-  <script src="../js/sauvegarde.js?v=20261209173515"></script>
-  <script src="../js/admin.js?v=20261209173515"></script>
-  <script src="../js/app.js?v=20261209173515"></script>
-  <script src="../js/install.js?v=20261209173515"></script>
+  <script src="../js/config.js?v=20261209174722"></script>
+  <script src="../js/data.js?v=20261209174722"></script>
+  <script src="../js/store.js?v=20261209174722"></script>
+  <script src="../js/illustrations.js?v=20261209174722"></script>
+  <script src="../js/views.js?v=20261209174722"></script>
+  <script src="../js/letters.js?v=20261209174722"></script>
+  <script src="../js/account.js?v=20261209174722"></script>
+  <script src="../js/scan.js?v=20261209174722"></script>
+  <script src="../js/alertes.js?v=20261209174722"></script>
+  <script src="../js/modeles.js?v=20261209174722"></script>
+  <script src="../js/chat.js?v=20261209174722"></script>
+  <script src="../js/equipe.js?v=20261209174722"></script>
+  <script src="../js/sauvegarde.js?v=20261209174722"></script>
+  <script src="../js/admin.js?v=20261209174722"></script>
+  <script src="../js/app.js?v=20261209174722"></script>
+  <script src="../js/install.js?v=20261209174722"></script>
 </body>
 </html>

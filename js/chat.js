@@ -73,7 +73,7 @@ const Chat = (() => {
     return null;
   }
   // Montre le fichier choisi et demande confirmation : "send" | "change" | null (annulé)
-  function confirmFile(blob, name) {
+  function confirmFile(blob, name, who = "votre conseiller") {
     return new Promise((resolve) => {
       const img = /^image\//.test(blob.type), url = img ? URL.createObjectURL(blob) : "";
       const size = blob.size < 1024 * 1024 ? Math.max(1, Math.round(blob.size / 1024)) + " Ko" : (blob.size / 1024 / 1024).toFixed(1).replace(".", ",") + " Mo";
@@ -83,7 +83,7 @@ const Chat = (() => {
       d.innerHTML = `<h3>Envoyer ce fichier ?</h3>
         <div class="file-preview">${img ? `<img src="${url}" alt="Aperçu du fichier choisi">` : `<span class="file-preview-ico">${ico("file-text")}<strong>${kind}</strong></span>`}</div>
         <p class="file-preview-name"><strong>${esc(name)}</strong><span class="small muted">${kind} · ${size}</span></p>
-        <p class="small muted">Vérifiez que c'est le bon fichier : votre conseiller le recevra dès que vous appuyez sur « Envoyer ».</p>
+        <p class="small muted">Vérifiez que c'est le bon fichier : ${esc(who)} le recevra dès que vous appuyez sur « Envoyer ».</p>
         <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Annuler</button><button type="button" class="btn btn-ghost" data-change>${ico("refresh-cw")} Changer</button><button type="button" class="btn btn-primary" data-ok>${ico("send")} Envoyer</button></div>`;
       document.body.appendChild(d); if (window.lucide) lucide.createIcons();
       const done = (v) => { d.close(); d.remove(); if (url) URL.revokeObjectURL(url); resolve(v); };
@@ -777,7 +777,7 @@ const Chat = (() => {
             </div>`;
           } else {
             body = `${thread(c, true, name(c.client))}
-              ${c.status === "ouvert" && c.readOnly ? `<div class="notice owner-ro">${ico("eye")}<p>Dossier suivi par <strong>${esc(ownerName(c))}</strong>. Vous pouvez le lire ; pour écrire au client, reprenez le dossier.</p><button type="button" class="btn btn-ghost btn-sm" data-own="retake">${ico("hand")} Reprendre</button></div>`
+              ${c.status === "ouvert" && c.readOnly ? `<div class="notice owner-ro">${ico("eye")}<p>Dossier suivi par <strong>${esc(ownerName(c))}</strong>. Vous pouvez le lire ; pour écrire au client, reprenez le dossier.</p><button type="button" class="btn btn-ghost btn-sm" data-own="retake">${ico("hand")} Reprendre</button>${typeof Equipe !== "undefined" ? `<button type="button" class="btn btn-ghost btn-sm" data-ask>${ico("message-circle-question")} Demander l'avis</button>` : ""}</div>`
               : c.status === "ouvert" ? composer(c, true) : `<p class="small muted chat-hint">${c.status === "demande" ? "Acceptez la demande pour répondre au client : il pourra alors vous écrire et vous envoyer ses documents." : "Dossier clôturé : le client ne peut plus écrire ici, il peut seulement relire. S'il revient, il doit faire une nouvelle demande, que vous accepterez ou non."}</p>`}`;
           }
           right = `<div class="card chat-box fiche">
@@ -788,7 +788,7 @@ const Chat = (() => {
                 <span class="small muted">${esc(c.topic)} · depuis ${esc(day(c.created_at).toLowerCase())}</span>
                 <span class="small inbox-owner ${c.owner ? "" : "none"}">${ico(c.owner ? "user-round" : "user-round-x")} ${c.owner ? "Responsable : " : ""}${esc(ownerName(c))}</span></div>
               ${stBadge(c.status)}</div>
-            <div class="btn-row chat-actions">${actions}${typeof Sauvegarde !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-dossier-zip title="Conversation, documents et paiements dans un fichier .zip">${ico("download")} Télécharger le dossier</button>` : ""}</div>
+            <div class="btn-row chat-actions">${actions}${typeof Equipe !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-ask>${ico("message-circle-question")} Demander l'avis d'un collègue</button>` : ""}${typeof Sauvegarde !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-dossier-zip title="Conversation, documents et paiements dans un fichier .zip">${ico("download")} Télécharger le dossier</button>` : ""}</div>
             <div class="segs" role="tablist">${seg}</div>
             ${body}
           </div>`;
@@ -828,6 +828,7 @@ const Chat = (() => {
         if (!blob) return toast("Document introuvable");
         window.open(URL.createObjectURL(blob), "_blank");
       });
+      pane.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => c && Equipe.ask(c.id));
       const sv = pane.querySelector("[data-dossier-zip]");
       if (sv && c) sv.onclick = async () => {
         sv.disabled = true;
@@ -855,7 +856,7 @@ const Chat = (() => {
       clearTimeout(t); t = setTimeout(() => { if (location.hash === here) draw(view === "conv" && (down || p.resume)); down = false; }, 350); });
   }
 
-  return { mount, admin, team, STATUS };
+  return { mount, admin, team, STATUS, files: { prepFile, confirmFile, fillDocs, ACCEPT_FICHIER } };
 })();
 
 Views.chat = (el, [id], query) => Chat.mount(el, id, { query });
