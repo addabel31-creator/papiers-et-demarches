@@ -1028,13 +1028,13 @@ a.inbox-item:hover { background: var(--soft); color: var(--ink); }
 .tpl-panel ul { list-style: none; margin: 0; padding: 0; }
 .tpl-item { display: block; width: 100%; text-align: left; font: inherit; color: var(--ink); background: none; border: 0; border-radius: 10px; padding: 11px 10px; min-height: 44px; cursor: pointer; }
 .tpl-item:hover, .tpl-item:focus-visible { background: var(--accent-soft); color: var(--accent-ink); }
-.chat-compose [data-tpl][aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+.chat-compose [data-tpl][aria-expanded="true"], .chat-compose [data-pay][aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 @media (max-width: 600px) { .tpl-panel { left: 6px; right: 6px; } .chat-compose .chat-photo { min-width: 42px; padding: 0 8px; } }
 /* Conseiller sur téléphone : la zone d'écriture prend toute la largeur, les boutons passent dessous */
 @media (max-width: 600px) {
   .chat-compose:has([data-tpl]) { flex-wrap: wrap; }
   .chat-compose:has([data-tpl]) textarea { order: -1; flex: 1 1 100%; max-height: 40vh; }
-  .chat-compose:has([data-tpl]) .btn-primary { margin-left: auto; }
+  .chat-compose:has([data-tpl]) > .btn-primary { margin-left: auto; }
 }
 
 /* Bandeau « Activer les alertes » */
@@ -1045,3 +1045,24 @@ a.inbox-item:hover { background: var(--soft); color: var(--ink); }
 .alert-card.muted-card { background: var(--soft); color: var(--muted); }
 .alert-card.ok-card { background: var(--accent-soft); }
 .chat-side > .alert-card { margin: 0 0 12px; }
+
+/* Demande de paiement dans le chat */
+.pay-panel .pay-kinds { display: flex; flex-wrap: wrap; gap: 8px; border: 0; padding: 0; margin: 8px 0 12px; }
+.pay-panel .pay-kinds label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 999px; cursor: pointer; }
+.pay-panel .pay-kinds label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.pay-panel .field { margin-bottom: 12px; display: grid; gap: 4px; }
+.pay-panel .field input { width: 100%; }
+.pay-panel [data-pay-send] { width: 100%; }
+.pay-card { display: grid; gap: 4px; justify-items: start; min-width: 220px; max-width: 300px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 14px; background: var(--paper); margin-bottom: 4px; }
+.msg.mine .pay-card { justify-self: end; }
+.pay-card.paid { border-color: var(--accent); background: var(--accent-soft); }
+.pay-kind { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: .76rem; }
+.pay-kind svg, .pay-state svg, .pay-safe svg { width: 15px; height: 15px; }
+.pay-amount { font-size: 1.6rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pay-label { color: var(--muted); }
+.pay-state { display: inline-flex; align-items: center; gap: 6px; font-size: .88rem; font-weight: 600; margin-top: 4px; }
+.pay-state.ok { color: var(--accent-ink); }
+.pay-state.warn { color: var(--warn); }
+.pay-state.muted { color: var(--muted); }
+.pay-card [data-paynow] { margin-top: 8px; width: 100%; }
+.pay-safe { display: inline-flex; align-items: center; gap: 5px; }

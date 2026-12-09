@@ -31,11 +31,13 @@ const Chat = (() => {
     fail(error, "Impossible de charger les conversations"); return data || [];
   }
   async function get(id) {
-    const [{ data: c, error: e1 }, { data: m, error: e2 }] = await Promise.all([
+    const [{ data: c, error: e1 }, { data: m, error: e2 }, { data: pay }] = await Promise.all([
       sb.from("chats").select("*").eq("id", id).maybeSingle(),
       sb.from("chat_messages").select("*").eq("chat_id", id).order("created_at"),
+      sb.from("payments").select("*").eq("chat_id", id),
     ]);
-    fail(e1 || e2, "Impossible de charger la conversation"); return c ? { ...c, messages: m || [] } : null;
+    fail(e1 || e2, "Impossible de charger la conversation");
+    return c ? { ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])) } : null;
   }
   async function request(topic, question) {
     const { data, error } = await sb.from("chats").insert({ client: Store.s.user, topic, question }).select().single();
@@ -86,6 +88,62 @@ const Chat = (() => {
     imgs.forEach(i => { const u = urlCache.get(i.dataset.thumb); if (u && i.src !== u.url) i.src = u.url; });
   }
 
+  /* ---- Paiements (Stripe) : le conseiller demande, le client paie ---- */
+  const euros = (cents) => (cents / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+  async function askPayment(chatId, kind, cents, label) {
+    const { error } = await sb.rpc("payment_request", { p_chat: chatId, p_kind: kind, p_amount_cents: cents, p_label: label || "" });
+    fail(error, error?.message?.includes("Montant") ? "Montant entre 1 € et 10 000 €" : "La demande de paiement n'a pas pu être envoyée");
+  }
+  async function payNow(paymentId) {
+    const { data, error } = await sb.functions.invoke("paiement", { body: { payment_id: paymentId } });
+    if (error || (!data?.url && !data?.paye)) {
+      let msg = "Le paiement n'a pas pu démarrer, réessayez";
+      try { const j = await error?.context?.json(); if (j?.erreur) msg = j.erreur; } catch {}
+      throw new Error(data?.erreur || msg);
+    }
+    if (data?.paye) { toast("Cette demande est déjà payée"); return; }
+    location.href = data.url; // page de paiement sécurisée Stripe
+  }
+  function payCard(m, staff, c) {
+    const p = c.payments?.[m.payment_id];
+    if (!p) return `<div class="msg-bubble">${esc(m.body)}</div>`;
+    const kind = p.kind === "acompte" ? "Acompte" : "Paiement";
+    const st = p.status === "payé" ? `<span class="pay-state ok">${ico("circle-check")} Payé le ${esc(new Date(p.paid_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }))}</span>`
+      : p.status === "annulé" ? `<span class="pay-state muted">${ico("circle-x")} Demande annulée</span>`
+      : `<span class="pay-state warn">${ico("clock")} En attente de paiement</span>`;
+    const act = p.status !== "en attente" ? ""
+      : staff ? `<button type="button" class="btn btn-ghost btn-sm danger" data-paycancel="${esc(p.id)}">${ico("x")} Annuler la demande</button>`
+      : `<button type="button" class="btn btn-primary" data-paynow="${esc(p.id)}">${ico("credit-card")} Payer ${euros(p.amount_cents)}</button>
+         <span class="small muted pay-safe">${ico("lock")} Paiement par carte bancaire, sécurisé par Stripe.</span>`;
+    return `<div class="pay-card ${p.status === "payé" ? "paid" : ""}">
+      <span class="pay-kind small">${ico("wallet")} ${kind}</span>
+      <strong class="pay-amount">${euros(p.amount_cents)}</strong>
+      <span class="small pay-label">${esc(p.label)}</span>
+      ${st}${act}</div>`;
+  }
+  // Retour de la page Stripe : on fait vérifier les demandes en attente (une fois par page)
+  const checked = new Set();
+  async function checkPaid(c, reload) {
+    const todo = Object.values(c.payments || {}).filter(p => p.status === "en attente" && p.stripe_session && !checked.has(p.id));
+    for (const p of todo) {
+      checked.add(p.id);
+      try { const { data } = await sb.functions.invoke("paiement", { body: { payment_id: p.id, verifier: true } }); if (data?.paye) { toast("Paiement reçu, merci !"); reload(false); } } catch {}
+    }
+  }
+  function wirePay(root, c, reload) {
+    if (!Store.isStaff()) checkPaid(c, reload); // seulement chez le client
+    root.querySelectorAll("[data-paynow]").forEach(b => b.onclick = async () => {
+      b.disabled = true; const t = b.innerHTML; b.innerHTML = `${ico("loader")} Ouverture du paiement…`;
+      try { await payNow(b.dataset.paynow); } catch (e) { toast(e.message); b.disabled = false; b.innerHTML = t; }
+    });
+    root.querySelectorAll("[data-paycancel]").forEach(b => b.onclick = async () => {
+      if (!confirm("Annuler cette demande de paiement ? Le client ne pourra plus la payer.")) return;
+      b.disabled = true;
+      const { error } = await sb.rpc("payment_cancel", { p_id: b.dataset.paycancel });
+      if (error) { toast("Annulation impossible pour le moment"); b.disabled = false; } else { toast("Demande annulée"); reload(false); }
+    });
+  }
+
   async function setStatus(id, status) {
     const { error } = await sb.from("chats").update({ status }).eq("id", id);
     fail(error, "Changement non enregistré");
@@ -100,6 +158,7 @@ const Chat = (() => {
       channel = sb.channel("chat-live")
         .on("postgres_changes", { event: "*", schema: "public", table: "chats" }, ping)
         .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, ping)
+        .on("postgres_changes", { event: "*", schema: "public", table: "payments" }, ping)
         .subscribe();
     }
   }
@@ -130,6 +189,7 @@ const Chat = (() => {
   }
   /* Boutons des documents : un seul branchement pour le client et l'équipe */
   function wireDocs(root, c, reload) {
+    wirePay(root, c, reload);
     const find = (id) => c.messages.find(x => x.id === id);
     root.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
       const m = find(b.dataset.save); if (!m) return;
@@ -169,6 +229,7 @@ const Chat = (() => {
       lastDay = d;
       const who = m.from_staff ? (staff && m.author === me ? "Vous" : "Conseiller") : (staff ? esc(clientName || "Client") : "Vous");
       const doc = m.attachment ? docCard(m, staff, c) : "";
+      if (m.payment_id) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${payCard(m, staff, c)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
       return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${doc}${m.body ? `<div class="msg-bubble">${esc(m.body).replace(/\n/g, "<br>")}</div>` : ""}
         <span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
     }).join("");
@@ -186,7 +247,18 @@ const Chat = (() => {
           <div class="tpl-head"><strong>Messages tout prêts</strong><button type="button" class="btn btn-ghost btn-sm" data-tpl-x aria-label="Fermer">${ico("x")}</button></div>
           <p class="small muted">Touchez un message : il s'écrit dans la zone de texte. Complétez les passages entre [crochets], puis envoyez.</p>
           ${MODELES.map((g, gi) => `<h4>${ico(g.icone)} ${esc(g.groupe)}</h4><ul>${g.messages.map((m, mi) => `<li><button type="button" class="tpl-item" data-tpl-i="${gi}.${mi}">${esc(m.titre)}</button></li>`).join("")}</ul>`).join("")}
-        </div>` : ""}` : `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un document (photo scannée ou PDF)">${ico("camera")}</button>
+        </div>` : ""}
+        <button type="button" class="btn btn-ghost chat-photo" data-pay aria-label="Demander un paiement" aria-expanded="false" aria-controls="payPanel" title="Demander un paiement">${ico("credit-card")}</button>
+        <div class="tpl-panel pay-panel" id="payPanel" role="dialog" aria-label="Demander un paiement" hidden>
+          <div class="tpl-head"><strong>Demander un paiement</strong><button type="button" class="btn btn-ghost btn-sm" data-pay-x aria-label="Fermer">${ico("x")}</button></div>
+          <p class="small muted">Le client verra un bouton « Payer » dans la conversation (carte bancaire, via Stripe). Vous serez prévenu dès qu'il a payé.</p>
+          <fieldset class="pay-kinds"><legend class="sr-only">Type de paiement</legend>
+            <label><input type="radio" name="payKind" value="acompte" checked> Acompte</label>
+            <label><input type="radio" name="payKind" value="total"> Paiement complet</label></fieldset>
+          <label class="field"><span>Montant en euros</span><input type="text" inputmode="decimal" data-pay-amount placeholder="Ex. 30 ou 49,90" autocomplete="off"></label>
+          <label class="field"><span>Libellé (facultatif)</span><input type="text" data-pay-label maxlength="120" placeholder="Ex. Acompte – dossier titre de séjour"></label>
+          <button type="button" class="btn btn-primary" data-pay-send>${ico("send")} Envoyer la demande</button>
+        </div>` : `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un document (photo scannée ou PDF)">${ico("camera")}</button>
         <input type="file" accept="image/*,application/pdf" data-file hidden>`}
         <textarea id="chatInput" rows="1" maxlength="4000" placeholder="Écrire un message…" required></textarea>
         <button class="btn btn-primary" aria-label="Envoyer">${ico("send")}</button></form>
@@ -204,8 +276,30 @@ const Chat = (() => {
     ta.oninput = grow;
     // Entrée envoie sur ordinateur ; Maj+Entrée fait un retour à la ligne
     ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && matchMedia("(pointer: fine)").matches) { e.preventDefault(); f.requestSubmit(); } };
+    // Demander un paiement (conseiller)
+    const pb = f.querySelector("[data-pay]"), pp = f.querySelector(".pay-panel");
+    if (pb && pp) {
+      const openP = (on) => { pp.hidden = !on; pb.setAttribute("aria-expanded", on); if (on) { const tp = f.querySelector("#tplPanel"); if (tp) tp.hidden = true; pp.querySelector("[data-pay-amount]").focus(); } };
+      const go = pp.querySelector("[data-pay-send]");
+      pb.onclick = () => openP(pp.hidden);
+      pp.querySelector("[data-pay-x]").onclick = () => { openP(false); pb.focus(); };
+      pp.onkeydown = (e) => {
+        if (e.key === "Escape") { openP(false); pb.focus(); }
+        if (e.key === "Enter" && e.target.matches("input[type=text]")) { e.preventDefault(); go.click(); } // ne pas envoyer le message du chat
+      };
+      go.onclick = async () => {
+        const raw = pp.querySelector("[data-pay-amount]").value.replace(/\s|€/g, "").replace(",", ".");
+        const cents = Math.round(parseFloat(raw) * 100);
+        if (!/^\d+(\.\d{1,2})?$/.test(raw) || !(cents >= 100 && cents <= 1000000)) return toast("Indiquez un montant entre 1 € et 10 000 €");
+        const kind = pp.querySelector("input[name=payKind]:checked").value;
+        if (!confirm(`Demander ${euros(cents)} (${kind === "acompte" ? "acompte" : "paiement complet"}) à ce client ?`)) return;
+        go.disabled = true;
+        try { await askPayment(c.id, kind, cents, pp.querySelector("[data-pay-label]").value.trim()); toast("Demande de paiement envoyée"); await reload(true); }
+        catch (err) { toast(err.message); go.disabled = false; }
+      };
+    }
     // Messages tout prêts (conseiller)
-    const tb = f.querySelector("[data-tpl]"), panel = f.querySelector(".tpl-panel");
+    const tb = f.querySelector("[data-tpl]"), panel = f.querySelector(".tpl-panel:not(.pay-panel)");
     if (tb && panel) {
       const open = (on) => { panel.hidden = !on; tb.setAttribute("aria-expanded", on); if (on) panel.querySelector(".tpl-item")?.focus(); };
       tb.onclick = () => open(panel.hidden);
@@ -251,7 +345,7 @@ const Chat = (() => {
     f.onsubmit = async (e) => {
       e.preventDefault();
       const body = ta.value.trim(); if (!body) return;
-      const btn = f.querySelector("button.btn-primary"); btn.disabled = true;
+      const btn = f.querySelector(":scope > button.btn-primary"); btn.disabled = true;
       try { await send(c.id, body); ta.value = ""; await reload(true); }
       catch (err) { toast(err.message); btn.disabled = false; }
     };
