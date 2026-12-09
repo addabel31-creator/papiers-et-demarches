@@ -8,6 +8,7 @@
    Aucune photo ne part ailleurs que dans la conversation.
    ========================================================= */
 const Scan = (() => {
+  const DBG = {}; // pour les tests uniquement
   const WORK = 2000;   // taille max de travail (côté long, en pixels)
   const OUT = 1800;    // taille max du document final (lisible, et léger à envoyer)
   const later = (fn) => new Promise(ok => requestAnimationFrame(() => setTimeout(() => ok(fn()), 20))); // laisse l'écran s'afficher avant un calcul
@@ -53,7 +54,226 @@ const Scan = (() => {
   const morph = (m, w, h, r, grow) => { const b = boxBlur(m, w, h, r), o = new Float32Array(m.length);
     for (let i = 0; i < m.length; i++) o[i] = grow ? (b[i] > 0.001 ? 1 : 0) : (b[i] > 0.999 ? 1 : 0); return o; };
 
+  // plus grande zone d'un seul tenant d'un masque 0/1, trous bouchés
+  // central = true : on préfère la zone proche du centre de la photo (là où on vise le document)
+  function largest(m, w, h, central) {
+    const n = w * h, lab = new Int32Array(n).fill(-1), st = new Int32Array(n); let bestId = -1, bestSize = 0, bestScore = 0;
+    const diag = Math.hypot(w, h);
+    for (let i = 0, id = 0; i < n; i++) {
+      if (lab[i] !== -1 || !m[i]) continue;
+      let top = 0, size = 0, sx = 0, sy = 0; st[top++] = i; lab[i] = id;
+      while (top) { const p = st[--top]; size++; const px = p % w; sx += px; sy += (p - px) / w;
+        if (px > 0 && lab[p - 1] === -1 && m[p - 1]) { lab[p - 1] = id; st[top++] = p - 1; }
+        if (px < w - 1 && lab[p + 1] === -1 && m[p + 1]) { lab[p + 1] = id; st[top++] = p + 1; }
+        if (p >= w && lab[p - w] === -1 && m[p - w]) { lab[p - w] = id; st[top++] = p - w; }
+        if (p < n - w && lab[p + w] === -1 && m[p + w]) { lab[p + w] = id; st[top++] = p + w; } }
+      const off = Math.hypot(sx / size - w / 2, sy / size - h / 2) / diag;
+      const score = central ? size * Math.max(.05, 1 - 2.2 * off) : size;
+      if (score > bestScore) { bestScore = score; bestSize = size; bestId = id; }
+      id++;
+    }
+    if (bestId < 0) return null;
+    const inS = new Uint8Array(n); for (let i = 0; i < n; i++) inS[i] = lab[i] === bestId ? 1 : 0;
+    const out = new Uint8Array(n); let top = 0;
+    const push = (p) => { if (!inS[p] && !out[p]) { out[p] = 1; st[top++] = p; } };
+    for (let x = 0; x < w; x++) { push(x); push(n - w + x); } for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+    while (top) { const p = st[--top], px = p % w;
+      if (px > 0) push(p - 1); if (px < w - 1) push(p + 1); if (p >= w) push(p - w); if (p < n - w) push(p + w); }
+    let size = 0; for (let i = 0; i < n; i++) { inS[i] = out[i] ? 0 : 1; size += inS[i]; }
+    return { mask: inS, size };
+  }
+  function border(mask, w, h) {
+    const B = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!mask[i]) continue;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1 || !mask[i - 1] || !mask[i + 1] || !mask[i - w] || !mask[i + w]) B.push([x, y]); }
+    return B;
+  }
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const area = (q) => Math.abs(cross(q[0], q[1], q[2]) + cross(q[0], q[2], q[3])) / 2;
+  // ordre : haut-gauche, haut-droit, bas-droit, bas-gauche
+  function order(q) {
+    const ccx = q.reduce((s, p) => s + p[0], 0) / 4, ccy = q.reduce((s, p) => s + p[1], 0) / 4;
+    q = q.slice().sort((a, b) => Math.atan2(a[1] - ccy, a[0] - ccx) - Math.atan2(b[1] - ccy, b[0] - ccx));
+    let s0 = 0; q.forEach((p, i) => { if (p[0] + p[1] < q[s0][0] + q[s0][1]) s0 = i; });
+    return q.slice(s0).concat(q.slice(0, s0));
+  }
+  const anglesOk = (q) => q.every((p, i) => { const a = q[(i + 3) % 4], b = q[(i + 1) % 4];
+    const v1 = [a[0] - p[0], a[1] - p[1]], v2 = [b[0] - p[0], b[1] - p[1]];
+    return Math.abs((v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) || 1)) < .6; });
+  // quadrilatère de plus grande surface inscrit dans l'enveloppe convexe des points
+  function quadOf(B) {
+    if (B.length < 20) return null;
+    const P = B.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), lo = [], hi = [];
+    for (const p of P) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+    let hull = lo.slice(0, -1).concat(hi.slice(0, -1));
+    if (hull.length < 4) return null;
+    const step = Math.ceil(hull.length / 40); if (step > 1) hull = hull.filter((_, i) => i % step === 0);
+    let best = null, bestA = -1; const N = hull.length;
+    for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) for (let l = j + 1; l < N; l++) for (let o = l + 1; o < N; o++) {
+      const A = area([hull[i], hull[j], hull[l], hull[o]]); if (A > bestA) { bestA = A; best = [hull[i], hull[j], hull[l], hull[o]]; } }
+    return best && order(best);
+  }
+
+  /* Méthode principale : repérer le CONTENU de la feuille (texte, cadres, tableaux :
+     beaucoup de contours serrés), puis chercher le BORD du papier juste autour,
+     côté par côté. Marche aussi pour une feuille blanche sur une table blanche. */
+  function detectByContent(src) {
+    const k = 480 / Math.max(src.width, src.height);
+    const w = Math.max(16, Math.round(src.width * k)), h = Math.max(16, Math.round(src.height * k)), n = w * h;
+    const cx = canvasOf(w, h).getContext("2d", { willReadFrequently: true });
+    cx.drawImage(src, 0, 0, w, h);
+    const d = cx.getImageData(0, 0, w, h).data;
+    let g = new Float32Array(n);
+    // canal le plus sombre : voit à la fois les écarts de lumière et les couleurs (cadre orange sur papier blanc)
+    for (let i = 0; i < n; i++) g[i] = Math.min(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+    g = boxBlur(g, w, h, 1);
+    // contours (Sobel)
+    const gx = new Float32Array(n), gy = new Float32Array(n), mag = new Float32Array(n);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const a = g[i - w - 1], b = g[i - w], c = g[i - w + 1], e = g[i - 1], f = g[i + 1], p = g[i + w - 1], q = g[i + w], r = g[i + w + 1];
+      gx[i] = (c + 2 * f + r - a - 2 * e - p) / 4; gy[i] = (p + 2 * q + r - a - 2 * b - c) / 4; mag[i] = Math.hypot(gx[i], gy[i]);
+    }
+    // le contenu : la zone centrale où il y a beaucoup de traits rapprochés (le texte)
+    let m = new Float32Array(n); for (let i = 0; i < n; i++) m[i] = mag[i] > 14 ? 1 : 0;
+    const dens = boxBlur(m, w, h, 6);
+    for (let i = 0; i < n; i++) m[i] = dens[i] > .14 ? 1 : 0;
+    m = morph(morph(m, w, h, 5, true), w, h, 5, false);
+    m = morph(morph(m, w, h, 9, false), w, h, 9, true);   // ouverture large : détache les objets voisins
+    let comp = largest(m, w, h, true);
+    if (comp && comp.size < n * .06) comp = null;
+    // a) les longs traits droits qui forment un rectangle autour de ce contenu (bords, cadres)
+    const hq = houghQuad(gx, gy, mag, w, h);
+    let qc = hq && hq.q;
+    // b) sinon : le contour du contenu lui-même
+    if (!qc && comp) qc = quadOf(border(comp.mask, w, h));
+    if (DBG.on) Object.assign(DBG, { w, h, mag, comp, hq });
+    if (!qc) return null;
+    const ccx = qc.reduce((s, p) => s + p[0], 0) / 4, ccy = qc.reduce((s, p) => s + p[1], 0) / 4;
+    // pour chaque côté : on s'éloigne du contenu et on cherche le premier trait long et droit (le bord du papier)
+    const side = (a, b) => {
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      let nx = -uy, ny = ux; if (nx * (mx - ccx) + ny * (my - ccy) < 0) { nx = -nx; ny = -ny; }
+      const dmax = Math.round(Math.min(w, h) * .22), rows = [];
+      for (let dd = 3; dd <= dmax; dd++) {
+        let best = { s: 0 };
+        for (let th = -.1; th <= .1001; th += .025) {
+          const c = Math.cos(th), s = Math.sin(th), vx = ux * c - uy * s, vy = ux * s + uy * c;
+          let lx = -vy, ly = vx; if (lx * nx + ly * ny < 0) { lx = -lx; ly = -ly; }
+          const px = mx + nx * dd, py = my + ny * dd;
+          let sum = 0, hit = 0, cnt = 0;
+          for (let t = -.42; t <= .42; t += .02) {
+            const X = Math.round(px + vx * t * L), Y = Math.round(py + vy * t * L);
+            if (X < 1 || Y < 1 || X >= w - 1 || Y >= h - 1) continue;
+            // bord du papier : en sortant de la feuille, ça devient plus sombre (ombre, table),
+            // jamais plus clair (sinon c'est le bord d'un cadre imprimé)
+            const i = Y * w + X, pr = Math.max(0, -(gx[i] * lx + gy[i] * ly));
+            sum += pr; if (pr > 4) hit++; cnt++;
+          }
+          if (cnt < 12) continue;
+          const frac = hit / cnt, mean = sum / cnt, sc = mean * frac;
+          if (sc > best.s) best = { s: sc, frac, mean, th, p: [px, py], d: [vx, vy] };
+        }
+        rows.push(best);
+      }
+      // premier pic net : un vrai bord continu (pas une ligne de texte)
+      for (let i = 1; i < rows.length - 1; i++) {
+        const r = rows[i];
+        if (r.s && r.frac > .6 && r.mean > 6 && r.s >= rows[i - 1].s && r.s >= rows[i + 1].s) return { p: r.p, d: r.d, found: true };
+      }
+      return { p: [mx + nx * 4, my + ny * 4], d: [ux, uy], found: false };
+    };
+    const lines = qc.map((a, i) => side(a, qc[(i + 1) % 4]));
+    const found = lines.filter(l => l.found).length;
+    const meetL = (L1, L2, guess) => {
+      const den = L1.d[0] * L2.d[1] - L1.d[1] * L2.d[0]; if (Math.abs(den) < 1e-6) return guess;
+      const tt = ((L2.p[0] - L1.p[0]) * L2.d[1] - (L2.p[1] - L1.p[1]) * L2.d[0]) / den;
+      return [L1.p[0] + tt * L1.d[0], L1.p[1] + tt * L1.d[1]];
+    };
+    let q = qc.map((g0, i) => meetL(lines[(i + 3) % 4], lines[i], g0)).map(([x, y]) => [Math.min(w, Math.max(0, x)), Math.min(h, Math.max(0, y))]);
+    q = order(q);
+    const qa = area(q), angOk = anglesOk(q);
+    const ok = angOk && qa / n > .1 && qa / n < .97 && qa >= area(qc) * .95 && (hq ? hq.score > .55 : found >= 3);
+    return { q: q.map(([x, y]) => [x / k, y / k]), ok, found, content: qc.map(([x, y]) => [x / k, y / k]) };
+  }
+
+  /* Transformée de Hough : on fait « voter » chaque contour pour la droite qui le porte,
+     on garde les droites les plus longues, et on cherche 4 d'entre elles qui forment
+     un quadrilatère autour du centre de la photo, bien marqué sur ses 4 côtés. */
+  function houghQuad(gx, gy, mag, w, h) {
+    const NT = 180, diag = Math.ceil(Math.hypot(w, h)), NR = 2 * diag + 1, acc = new Float32Array(NT * NR);
+    const cs = new Float32Array(NT), sn = new Float32Array(NT);
+    for (let t = 0; t < NT; t++) { cs[t] = Math.cos(t * Math.PI / NT); sn[t] = Math.sin(t * Math.PI / NT); }
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const i = y * w + x; if (mag[i] < 16) continue;
+      let a = Math.atan2(gy[i], gx[i]); if (a < 0) a += Math.PI;
+      const t0 = Math.round(a / Math.PI * NT);
+      for (let dt = -3; dt <= 3; dt++) { const t = (t0 + dt + NT) % NT; acc[t * NR + Math.round(x * cs[t] + y * sn[t]) + diag] += 1; }
+    }
+    const minV = Math.min(w, h) * .16, peaks = [];
+    for (let t = 0; t < NT; t++) for (let r = 4; r < NR - 4; r++) {
+      const v = acc[t * NR + r]; if (v < minV) continue;
+      let isMax = true;
+      for (let dt = -2; dt <= 2 && isMax; dt++) { const tt = (t + dt + NT) % NT; for (let dr = -4; dr <= 4; dr++) if (acc[tt * NR + r + dr] > v) { isMax = false; break; } }
+      if (isMax) peaks.push({ t, r: r - diag, v });
+    }
+    peaks.sort((a, b) => b.v - a.v);
+    const L = [];
+    for (const p of peaks) {
+      if (L.some(q => { const dt = Math.abs(p.t - q.t), wrap = dt > NT / 2; return (wrap ? NT - dt : dt) < 4 && Math.abs(p.r - (wrap ? -q.r : q.r)) < 8; })) continue;
+      L.push({ ...p, c: cs[p.t], s: sn[p.t] }); if (L.length >= 36) break;
+    }
+    const cx = w / 2, cy = h / 2, md = Math.min(w, h);
+    // paires de droites presque parallèles, de part et d'autre du centre
+    const pairs = [];
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const A = L[i], B = L[j], dt0 = Math.abs(A.t - B.t), wrap = dt0 > NT / 2, dt = wrap ? NT - dt0 : dt0;
+      if (dt > 30) continue;
+      const da = A.c * cx + A.s * cy - A.r, db = (B.c * cx + B.s * cy - B.r) * (wrap ? -1 : 1);
+      if (da * db >= 0 || Math.abs(da) < md * .12 || Math.abs(db) < md * .12) continue;
+      pairs.push([A, B, (A.t + (wrap ? (B.t < A.t ? B.t + NT : B.t - NT) : B.t)) / 2]);
+    }
+    const meet = (A, B) => { const det = A.c * B.s - A.s * B.c; if (Math.abs(det) < 1e-6) return null; return [(A.r * B.s - A.s * B.r) / det, (A.c * B.r - A.r * B.c) / det]; };
+    const support = (p, q) => {
+      const len = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, nx = -(q[1] - p[1]) / len, ny = (q[0] - p[0]) / len; let hit = 0;
+      for (let k = 0; k < 40; k++) {
+        const t = .06 + .88 * k / 39, X = p[0] + (q[0] - p[0]) * t, Y = p[1] + (q[1] - p[1]) * t;
+        for (let o = -1; o <= 1; o++) {
+          const xi = Math.round(X + nx * o), yi = Math.round(Y + ny * o);
+          if (xi < 1 || yi < 1 || xi >= w - 1 || yi >= h - 1) continue;
+          const i = yi * w + xi; if (Math.abs(gx[i] * nx + gy[i] * ny) > 10) { hit++; break; }
+        }
+      }
+      return hit / 40;
+    };
+    let best = null;
+    for (let i = 0; i < pairs.length; i++) for (let j = i + 1; j < pairs.length; j++) {
+      const [A, B, ta] = pairs[i], [C, D, tc] = pairs[j];
+      let dd = Math.abs(((ta % NT) + NT) % NT - ((tc % NT) + NT) % NT); dd = Math.min(dd, NT - dd);
+      if (dd < 45) continue;
+      const pts = [meet(A, C), meet(C, B), meet(B, D), meet(D, A)];
+      if (pts.some(p => !p || p[0] < -w * .08 || p[0] > w * 1.08 || p[1] < -h * .08 || p[1] > h * 1.08)) continue;
+      const q = order(pts), fr = area(q) / (w * h);
+      if (fr < .12 || fr > .97 || !anglesOk(q)) continue;
+      const sup = q.map((p, k) => support(p, q[(k + 1) % 4]));
+      if (Math.min(...sup) < .35) continue;
+      const mean = sup.reduce((s, v) => s + v, 0) / 4, score = mean * (.75 + .25 * Math.sqrt(fr));
+      if (!best || score > best.rank) best = { q, score: mean, rank: score };
+    }
+    return best;
+  }
+
   function detect(src) {
+    const r = detectByContent(src);
+    if (r && r.ok) return r;
+    const r2 = detectByPaper(src);
+    if (r2.ok || !r) return r2;
+    return r;
+  }
+
+  function detectByPaper(src) {
     const k = 420 / Math.max(src.width, src.height);
     const w = Math.max(16, Math.round(src.width * k)), h = Math.max(16, Math.round(src.height * k)), n = w * h;
     const cx = canvasOf(w, h).getContext("2d", { willReadFrequently: true });
@@ -191,34 +411,58 @@ const Scan = (() => {
     x.drawImage(flat, 0, 0);
     if (mode === "original") return out;
     const im = x.getImageData(0, 0, W, H), d = im.data;
-    // éclairage du papier : maximum par blocs, puis lissé
-    const B = 24, bw = Math.ceil(W / B), bh = Math.ceil(H / B), bg = new Float32Array(bw * bh);
+    // 1. Éclairage du papier, par blocs : le plus clair de chaque bloc (90e centile), puis on
+    //    garde le max des voisins (un bloc tout coloré ou plein de texte ne compte pas comme du
+    //    papier), puis on lisse. Par canal : corrige aussi la couleur de la lumière (jaune, bleue).
+    const B = Math.max(16, Math.round(Math.max(W, H) / 40)), bw = Math.ceil(W / B), bh = Math.ceil(H / B);
+    const bg = [0, 1, 2].map(() => new Float32Array(bw * bh)), lumB = new Float32Array(bw * bh);
     for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
       const v = [];
-      for (let y = by * B; y < Math.min(H, by * B + B); y += 3) for (let xx = bx * B; xx < Math.min(W, bx * B + B); xx += 3) {
-        const i = (y * W + xx) * 4; v.push(d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114);
+      for (let y = by * B; y < Math.min(H, by * B + B); y += 2) for (let xx = bx * B; xx < Math.min(W, bx * B + B); xx += 2) {
+        const i = (y * W + xx) * 4; v.push([d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114, i]);
       }
-      v.sort((a, b) => a - b); bg[by * bw + bx] = v[Math.floor(v.length * .9)] || 255; // 90e centile : le papier
+      v.sort((a, b) => a[0] - b[0]);
+      const top = v.slice(Math.floor(v.length * .85), Math.floor(v.length * .95) + 1), k = by * bw + bx;
+      for (let c = 0; c < 3; c++) bg[c][k] = top.reduce((s, t) => s + d[t[1] + c], 0) / (top.length || 1) || 255;
+      lumB[k] = bg[0][k] * .299 + bg[1][k] * .587 + bg[2][k] * .114;
     }
-    const sm = new Float32Array(bw * bh);
+    // max des voisins (en luminosité) : remplace un bloc « pas papier » par le meilleur voisin
+    const pick = new Int32Array(bw * bh);
     for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
-      let s = 0, m = 0;
-      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const yy = by + dy, xq = bx + dx; if (yy < 0 || yy >= bh || xq < 0 || xq >= bw) continue; s += bg[yy * bw + xq]; m++; }
-      sm[by * bw + bx] = Math.max(40, s / m);
+      let best = by * bw + bx;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = by + dy, xq = bx + dx;
+        if (yy < 0 || yy >= bh || xq < 0 || xq >= bw) continue; const j = yy * bw + xq; if (lumB[j] > lumB[best]) best = j; }
+      pick[by * bw + bx] = best;
     }
-    const bgAt = (xx, y) => {
+    const sm = [0, 1, 2].map(c => { const t = new Float32Array(bw * bh);
+      for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) { let s = 0, m = 0;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const yy = by + dy, xq = bx + dx;
+          if (yy < 0 || yy >= bh || xq < 0 || xq >= bw) continue; s += bg[c][pick[yy * bw + xq]]; m++; }
+        t[by * bw + bx] = Math.max(50, s / m); }
+      return t; });
+    const at = (t, xx, y) => {
       const fx = Math.min(bw - 1, Math.max(0, xx / B - .5)), fy = Math.min(bh - 1, Math.max(0, y / B - .5));
       const x0 = fx | 0, y0 = fy | 0, x1 = Math.min(bw - 1, x0 + 1), y1 = Math.min(bh - 1, y0 + 1), ax = fx - x0, ay = fy - y0;
-      return (sm[y0 * bw + x0] * (1 - ax) + sm[y0 * bw + x1] * ax) * (1 - ay) + (sm[y1 * bw + x0] * (1 - ax) + sm[y1 * bw + x1] * ax) * ay;
+      return (t[y0 * bw + x0] * (1 - ax) + t[y0 * bw + x1] * ax) * (1 - ay) + (t[y1 * bw + x0] * (1 - ax) + t[y1 * bw + x1] * ax) * ay;
     };
-    const curve = (n) => { const t = Math.min(1, Math.max(0, (n - .42) / .48)); return t * t * (3 - 2 * t); };
+    // 2. Netteté légère (texte plus franc), sur une copie floutée de la luminosité
+    const L = new Float32Array(W * H);
+    for (let i = 0; i < W * H; i++) L[i] = d[i * 4] * .299 + d[i * 4 + 1] * .587 + d[i * 4 + 2] * .114;
+    const Lb = boxBlur(L, W, H, 2);
+    // 3. Courbes : le papier devient blanc franc, l'encre noire, les traits fins (crayon) restent visibles
+    const ink = (n) => { const t = Math.min(1, Math.max(0, (n - .18) / .7)); return Math.pow(t, 1.5); };
     for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
-      const i = (y * W + xx) * 4, b = bgAt(xx, y);
+      const p = y * W + xx, i = p * 4, sharp = (L[p] - Lb[p]) * .6;
+      const r0 = at(sm[0], xx, y), g0 = at(sm[1], xx, y), b0 = at(sm[2], xx, y);
       if (mode === "nb") {
-        const L = d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114, v = 255 * curve(L / b);
-        d[i] = d[i + 1] = d[i + 2] = v;
+        const n = (L[p] + sharp) / (r0 * .299 + g0 * .587 + b0 * .114);
+        d[i] = d[i + 1] = d[i + 2] = 255 * ink(n);
       } else {
-        for (let c = 0; c < 3; c++) d[i + c] = 255 * Math.min(1, Math.max(0, (d[i + c] / b - .12) / .82));
+        const R = (d[i] + sharp) / r0, G = (d[i + 1] + sharp) / g0, Bc = (d[i + 2] + sharp) / b0;
+        // garde les couleurs (tampons, logos) mais blanchit le papier et fonce un peu l'encre
+        const n = R * .299 + G * .587 + Bc * .114, f = n > 0 ? ink(n) / n : 0;
+        const mix = (v) => 255 * Math.min(1, Math.max(0, v * f * .55 + ink(v) * .45));
+        d[i] = mix(R); d[i + 1] = mix(G); d[i + 2] = mix(Bc);
       }
     }
     x.putImageData(im, 0, 0);
@@ -329,5 +573,5 @@ const Scan = (() => {
     });
   }
 
-  return { open, detect, warp, enhance, toPdf };
+  return { open, detect, warp, enhance, toPdf, DBG };
 })();
