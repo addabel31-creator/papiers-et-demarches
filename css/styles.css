@@ -1096,3 +1096,21 @@ a.inbox-item:hover { background: var(--soft); color: var(--ink); }
 .file-preview-ico { display: grid; justify-items: center; gap: 6px; color: var(--accent-ink); padding: 24px; }
 .file-preview-ico svg { width: 44px; height: 44px; }
 .file-preview-name { display: grid; gap: 2px; margin: 0 0 6px; word-break: break-word; }
+
+/* ---------- Onglet « Équipe » (gérant) ---------- */
+.team-card { margin-bottom: 20px; }
+.team-list { list-style: none; margin: 0; padding: 0; }
+.team-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 12px; padding: 12px 0; border-top: 1px solid var(--rule); }
+.team-row:first-child { border-top: 0; }
+.team-row.off .team-who strong { color: var(--muted); }
+.team-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.team-who .badge { align-self: flex-start; }
+.team-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.team-pwbox { grid-column: 1 / -1; }
+.team-pwrow { display: flex; gap: 8px; align-items: center; }
+.team-pwrow input { flex: 1; min-width: 0; font-family: ui-monospace, monospace; }
+.team-add .grid-2 { gap: 0 16px; }
+@media (max-width: 760px) {
+  .team-row { grid-template-columns: auto 1fr; }
+  .team-acts { grid-column: 1 / -1; justify-content: flex-start; }
+}

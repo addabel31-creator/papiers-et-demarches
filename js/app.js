@@ -57,6 +57,7 @@
       // Barre du bas de l'équipe : seulement une fois connecté avec un compte de l'équipe
       document.querySelector(".tabbar-staff").hidden = !Store.isStaff();
       document.body.classList.toggle("staff-in", Store.isStaff());
+      const team = document.getElementById("navTeam"); if (team) team.hidden = me?.role !== "gerant";
     } else {
       document.getElementById("cartCount").textContent = Store.s.cart.length;
       document.getElementById("navAccount").textContent = me ? (me.first || me.name.split(" ")[0]) : "Mon espace";

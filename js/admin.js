@@ -15,22 +15,23 @@ Views.admin = (el, [tab, sub]) => {
       ${me ? `<div class="notice warn">${ico("lock")}<p>Vous êtes connecté avec un <strong>compte client</strong> (${esc(me.email || "")}). Déconnectez-vous pour entrer avec votre compte de l'équipe.</p></div>
         <button type="button" class="btn btn-primary" id="staffOut">${ico("log-out")} Me déconnecter</button>`
       : `<form id="fStaff" class="stack" novalidate>
-        <div class="field"><label for="sEmail">E-mail de l'équipe</label><input id="sEmail" type="email" autocomplete="username" required></div>
+        <div class="field"><label for="sEmail">Identifiant ou e-mail</label><input id="sEmail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
         <div class="field"><label for="sPw">Mot de passe</label><input id="sPw" type="password" autocomplete="current-password" required></div>
         <button class="btn btn-primary">${ico("log-in")} Me connecter</button>
-        <p class="small" style="margin:0;text-align:center"><a href="${ROOT}#/compte/oubli" target="_blank" rel="noopener">Mot de passe oublié ?</a></p></form>`}
+        <p class="small muted" style="margin:0;text-align:center">Mot de passe oublié ? Demandez-en un nouveau à votre responsable.</p></form>`}
       </div></div>`;
     const out = el.querySelector("#staffOut");
     if (out) out.onclick = async () => { await Store.logout(); };
     const f = el.querySelector("#fStaff");
     if (f) f.onsubmit = async (e) => {
       e.preventDefault();
-      const email = el.querySelector("#sEmail").value.trim().toLowerCase(), pw = el.querySelector("#sPw").value;
-      if (!email || !pw) return toast("Indiquez votre e-mail et votre mot de passe");
+      let email = el.querySelector("#sEmail").value.trim().toLowerCase(); const pw = el.querySelector("#sPw").value;
+      if (!email || !pw) return toast("Indiquez votre identifiant et votre mot de passe");
+      if (!email.includes("@")) email += "@" + STAFF_DOMAIN; // identifiant « sarah » → compte de l'équipe
       const btn = f.querySelector("button.btn-primary"); btn.disabled = true;
       let r; try { r = await Store.signIn(email, pw); } catch { r = { ok: false }; }
       btn.disabled = false;
-      if (!r.ok) return toast("E-mail ou mot de passe incorrect");
+      if (!r.ok) return toast("Identifiant ou mot de passe incorrect");
       if (!Store.isStaff()) { await Store.logout(); return toast("Ce compte n'est pas un compte de l'équipe"); }
       toast("Bonjour " + (r.user?.first || ""));
     };
@@ -53,6 +54,7 @@ Views.admin = (el, [tab, sub]) => {
     dossiers: ico("folder") + " Dossiers", rdv: ico("calendar-days") + " Rendez-vous", courriers: ico("mail") + " Courriers",
     commandes: ico("credit-card") + " Commandes", clients: ico("users") + " Clients", tarifs: ico("tag") + " Tarifs",
   };
+  if (me.role === "gerant") tabs.equipe = ico("users-round") + " Équipe";
   el.innerHTML = pageHead({ title: "Espace conseiller" }) + `<div class="page-body"><div class="with-side adm-layout">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<a class="side-link" href="${ROOT}" target="_blank" rel="noopener">${ico("external-link")} Voir le site client</a></nav>
     <section id="pane"></section></div></div>`;
@@ -82,6 +84,7 @@ Views.admin = (el, [tab, sub]) => {
           <ul class="small" style="margin:0 0 10px;padding-left:18px"><li><strong>iPhone</strong> (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».</li><li><strong>Android</strong> (Chrome) : menu ⋮, puis « Ajouter à l'écran d'accueil ».</li></ul>
           <p class="small muted" style="margin:0">Adresse : <a href="${esc(SITE_URL)}conseiller/">${esc(SITE_URL)}conseiller/</a></p></div></div>`; })();
   if (tab === "chat") { Chat.admin(pane, sub || null); return; }
+  if (tab === "equipe" && me.role === "gerant") { teamPane(pane); return; }
 
   if (tab === "dashboard") {
     const now = new Date(), month = S.orders.filter(o => new Date(o.date).getMonth() === now.getMonth() && new Date(o.date).getFullYear() === now.getFullYear());
@@ -274,3 +277,91 @@ Views.admin = (el, [tab, sub]) => {
     pane.querySelectorAll("[data-r]").forEach(i => i.onchange = () => save(`rdv:${i.dataset.r}`, v(i)));
   }
 };
+
+
+/* ---------------------------------------------------------
+   Onglet « Équipe » (gérant) : créer les comptes des conseillers,
+   changer un mot de passe, désactiver / réactiver un compte.
+   Le conseiller se connecte avec son identifiant (ex. « sarah »).
+   --------------------------------------------------------- */
+const STAFF_DOMAIN = "equipe.papiers-demarches.fr";
+const loginFrom = (first) => (first || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9.\-]+/g, "").slice(0, 31);
+const newPassword = () => { // 10 caractères faciles à dicter (sans 0/O, 1/l/I)
+  const abc = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", a = new Uint32Array(10); crypto.getRandomValues(a);
+  return Array.from(a, n => abc[n % abc.length]).join("");
+};
+async function teamCall(body) {
+  const { data, error } = await sb.functions.invoke("equipe", { body });
+  if (error || !data?.ok) {
+    let msg = data?.erreur || "L'opération n'a pas abouti, réessayez";
+    try { const j = await error?.context?.json(); if (j?.erreur) msg = j.erreur; } catch {}
+    throw new Error(msg);
+  }
+  return data;
+}
+async function teamPane(pane) {
+  pane.innerHTML = `<div class="card"><p class="muted">Chargement…</p></div>`;
+  const { data, error } = await sb.rpc("staff_directory");
+  if (error) { pane.innerHTML = `<div class="card empty">La liste de l'équipe n'a pas pu être chargée.</div>`; return; }
+  const me = Store.me(), people = data || [];
+  const reload = () => teamPane(pane);
+  const ROLE = (p) => p.role === "gerant" ? "Gérant" : p.gender === "f" ? "Conseillère" : "Conseiller";
+  pane.innerHTML = `<div class="card team-card">
+      <h3 style="margin-top:0">${ico("users-round")} L'équipe (${people.filter(p => p.active).length})</h3>
+      <ul class="team-list">${people.map(p => `<li class="team-row${p.active ? "" : " off"}">
+        <span class="avatar" aria-hidden="true">${esc(((p.first_name || "?")[0] + ((p.last_name || "")[0] || "")).toUpperCase())}</span>
+        <span class="team-who"><strong>${esc(p.first_name || "")} ${esc(p.last_name || "")}</strong>
+          <span class="small muted">${ROLE(p)}${p.login ? " · identifiant <code>" + esc(p.login) + "</code>" : ""}</span>
+          ${p.active ? "" : `<span class="badge warn">Désactivé</span>`}</span>
+        ${p.id === me.id || p.role === "gerant" ? "" : `<span class="team-acts">
+          <button class="btn btn-ghost btn-sm" data-pw="${p.id}">${ico("key-round")} Changer le mot de passe</button>
+          <button class="btn btn-ghost btn-sm" data-on="${p.id}" data-v="${p.active ? "disable" : "enable"}">${p.active ? ico("user-x") + " Désactiver" : ico("user-check") + " Réactiver"}</button></span>`}
+        <div class="team-pwbox" id="pw_${p.id}" hidden></div></li>`).join("")}</ul></div>
+    <form class="card stack team-add" id="tAdd" novalidate>
+      <h3 style="margin:0">${ico("user-plus")} Ajouter un conseiller</h3>
+      <div class="grid-2">
+        <div class="field"><label for="tFirst">Prénom</label><input id="tFirst" required autocomplete="off"></div>
+        <div class="field"><label for="tLast">Nom</label><input id="tLast" autocomplete="off"></div></div>
+      <div class="grid-2">
+        <div class="field"><label for="tLogin">Identifiant de connexion</label><input id="tLogin" required autocapitalize="none" spellcheck="false" autocomplete="off"><span class="small muted">Lettres minuscules, chiffres, point ou tiret. Ex. : sarah, sarah.b</span></div>
+        <div class="field"><label for="tPw">Mot de passe</label><div class="team-pwrow"><input id="tPw" required autocomplete="new-password" minlength="8"><button type="button" class="btn btn-ghost btn-sm" id="tGen">${ico("dices")} Générer</button></div><span class="small muted">8 caractères minimum. Notez-le pour le donner au conseiller.</span></div></div>
+      <div class="grid-2">
+        <div class="field"><label for="tMail">E-mail pour les alertes <span class="muted">(facultatif)</span></label><input id="tMail" type="email" autocomplete="off"></div>
+        <div class="field"><label for="tGender">Affichage <span class="muted">(facultatif)</span></label><select id="tGender"><option value="">—</option><option value="m">Conseiller</option><option value="f">Conseillère</option></select></div></div>
+      <button class="btn btn-primary">${ico("user-plus")} Créer le compte</button>
+    </form>`;
+  const $ = (s) => pane.querySelector(s);
+  let loginTouched = false;
+  $("#tLogin").oninput = () => { loginTouched = true; };
+  $("#tFirst").oninput = () => { if (!loginTouched) $("#tLogin").value = loginFrom($("#tFirst").value); };
+  $("#tGen").onclick = () => { $("#tPw").value = newPassword(); };
+  $("#tAdd").onsubmit = async (e) => {
+    e.preventDefault();
+    const b = { action: "create", first_name: $("#tFirst").value.trim(), last_name: $("#tLast").value.trim(), login: $("#tLogin").value.trim().toLowerCase(),
+      password: $("#tPw").value, alert_email: $("#tMail").value.trim(), gender: $("#tGender").value };
+    if (!b.first_name || !b.login || !b.password) return toast("Indiquez le prénom, l'identifiant et le mot de passe");
+    if (!confirm(`Créer le compte de ${b.first_name} ?\n\nIdentifiant : ${b.login}\nMot de passe : ${b.password}\n\nNotez ces deux informations pour les lui donner.`)) return;
+    const btn = e.submitter || $("#tAdd button.btn-primary"); btn.disabled = true;
+    try { await teamCall(b); toast("Compte de " + b.first_name + " créé"); reload(); }
+    catch (err) { toast(err.message); btn.disabled = false; }
+  };
+  pane.querySelectorAll("[data-pw]").forEach(btn => btn.onclick = () => {
+    const box = $("#pw_" + btn.dataset.pw); box.hidden = !box.hidden; if (box.hidden) return;
+    box.innerHTML = `<div class="team-pwrow"><input aria-label="Nouveau mot de passe" value="${newPassword()}" minlength="8" autocomplete="new-password"><button type="button" class="btn btn-primary btn-sm">${ico("check")} Enregistrer</button></div>`;
+    box.querySelector("button").onclick = async (ev) => {
+      const pw = box.querySelector("input").value;
+      if (pw.length < 8) return toast("8 caractères minimum");
+      if (!confirm("Remplacer le mot de passe par : " + pw + " ?\n\nNotez-le pour le donner au conseiller.")) return;
+      ev.target.disabled = true;
+      try { await teamCall({ action: "password", id: btn.dataset.pw, password: pw }); toast("Mot de passe changé"); box.hidden = true; }
+      catch (err) { toast(err.message); ev.target.disabled = false; }
+    };
+  });
+  pane.querySelectorAll("[data-on]").forEach(btn => btn.onclick = async () => {
+    const p = people.find(x => x.id === btn.dataset.on), off = btn.dataset.v === "disable";
+    if (!confirm(off ? `Désactiver le compte de ${p.first_name} ? Il ne pourra plus se connecter. Ses dossiers restent visibles par l'équipe.` : `Réactiver le compte de ${p.first_name} ?`)) return;
+    btn.disabled = true;
+    try { await teamCall({ action: btn.dataset.v, id: p.id }); toast(off ? "Compte désactivé" : "Compte réactivé"); reload(); }
+    catch (err) { toast(err.message); btn.disabled = false; }
+  });
+}
