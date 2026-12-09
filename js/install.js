@@ -9,19 +9,18 @@
    tout de suite.
    ========================================================= */
 (function () {
-  // Version d'essai du gérant : un petit bandeau pour ne pas la confondre avec le site des clients
-  if (document.querySelector('meta[name="edition"]')?.content === "essai") {
-    const b = document.createElement("div"); b.className = "essai-flag"; b.textContent = "Version d'essai";
-    document.body.appendChild(b);
-  }
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  // Chaque espace a son appli : site client (icône verte) et espace conseiller (icône foncée)
+  const STAFF = ESPACE === "conseiller";
+  const ICON = ROOT + "assets/icons/" + (STAFF ? "conseiller" : "icon") + "-192.png";
+  const NAME = STAFF ? "P&amp;D Conseiller" : "Papiers &amp; Démarches";
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register(ROOT + "sw.js", { scope: ROOT || "./" }).catch(() => {});
 
   const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const ua = navigator.userAgent;
   const isIOS = /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
   const isIOSNotSafari = isIOS && /crios|fxios|edgios|gsa\//i.test(ua);
   const fromQR = /[?&]installer\b/.test(location.search);
-  const KEY = "pd_install_later";
+  const KEY = "pd_install_later_" + ESPACE;
   let deferred = null;
 
   const later = () => { try { return Date.now() < +localStorage.getItem(KEY); } catch { return false; } };
@@ -42,10 +41,10 @@
           <li>Confirmez avec <strong>Installer</strong>.</li></ol>`;
     ov.innerHTML = `<div class="install-card">
         <button type="button" class="install-x" aria-label="Fermer">${ico("x")}</button>
-        <img src="assets/icons/icon-192.png" alt="" width="64" height="64">
+        <img src="${ICON}" alt="" width="64" height="64">
         <h2>Mettre l'appli sur votre téléphone</h2>
         ${steps}
-        <p class="small muted">L'icône verte apparaît ensuite sur votre écran d'accueil.</p>
+        <p class="small muted">L'icône ${STAFF ? "foncée « P&amp;D Conseiller »" : "verte"} apparaît ensuite sur votre écran d'accueil.</p>
         <button type="button" class="btn btn-primary" data-ok>J'ai compris</button></div>`;
     document.body.appendChild(ov);
     const close = () => ov.remove();
@@ -72,8 +71,8 @@
     if (!deferred && !isIOS && !fromQR) return; // rien à proposer sur ce navigateur
     bar = document.createElement("div");
     bar.className = "install-bar";
-    bar.innerHTML = `<img src="assets/icons/icon-192.png" alt="" width="40" height="40">
-      <span><strong>Papiers &amp; Démarches</strong><span>Mettre l'appli sur mon téléphone</span></span>
+    bar.innerHTML = `<img src="${ICON}" alt="" width="40" height="40">
+      <span><strong>${NAME}</strong><span>Mettre l'appli sur mon téléphone</span></span>
       <button type="button" class="btn btn-primary btn-sm" data-install>Installer</button>
       <button type="button" class="install-later" aria-label="Plus tard">${ico("x")}</button>`;
     document.body.appendChild(bar); document.body.classList.add("has-install-bar");

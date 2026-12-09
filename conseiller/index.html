@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta name="version" content="20261209094809">
+  <meta name="espace" content="conseiller">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Espace conseiller – Papiers & Démarches</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#12302c">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="../assets/icons/conseiller-512.png" type="image/png">
+  <link rel="apple-touch-icon" href="../assets/icons/conseiller-512.png">
+  <meta name="apple-mobile-web-app-title" content="P&D Conseiller">
+  <link rel="preload" href="../assets/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../css/styles.css?v=20261209094809">
+</head>
+<body class="espace-conseiller">
+  <header class="site-header staff-header">
+    <div class="wrap header-inner">
+      <a href="#/admin/chat" class="logo" aria-label="Espace conseiller, demandes">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/><path d="M10 16.5l4 4 8-9" fill="none" stroke="#12302c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="logo-text">Papiers &amp; Démarches <span class="staff-tag">Conseiller</span></span>
+      </a>
+      <button class="burger" id="burger" aria-label="Menu" aria-expanded="false" aria-controls="mainNav"><i data-lucide="menu"></i></button>
+      <nav class="main-nav" id="mainNav" aria-label="Menu de l'équipe">
+        <a href="#/admin/chat"><i data-lucide="inbox"></i> Demandes</a>
+        <a href="#/admin/clients"><i data-lucide="users"></i> Clients</a>
+        <a href="#/admin/notifications"><i data-lucide="bell"></i> Alertes</a>
+        <a href="#/admin/courriers"><i data-lucide="mail"></i> Courriers</a>
+        <a href="#" id="navInstall" class="nav-install" hidden><i data-lucide="smartphone"></i> Installer l'appli</a>
+        <a href="../" target="_blank" rel="noopener"><i data-lucide="external-link"></i> Voir le site client</a>
+        <a href="#" id="navLogout" class="nav-logout" hidden><i data-lucide="log-out"></i> Me déconnecter</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="app" class="wrap" tabindex="-1"></main>
+
+  <!-- Menu du téléphone, en bas de l'écran -->
+  <nav class="tabbar tabbar-staff" aria-label="Menu de l'équipe" hidden>
+    <a href="#/admin/chat" data-tab="admin/chat"><i data-lucide="inbox"></i><span>Demandes</span></a>
+    <a href="#/admin/clients" data-tab="admin/clients"><i data-lucide="users"></i><span>Clients</span></a>
+    <a href="#/admin/notifications" data-tab="admin/notifications"><i data-lucide="bell"></i><span>Alertes</span></a>
+  </nav>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="../js/config.js?v=20261209094809"></script>
+  <script src="../js/data.js?v=20261209094809"></script>
+  <script src="../js/store.js?v=20261209094809"></script>
+  <script src="../js/illustrations.js?v=20261209094809"></script>
+  <script src="../js/views.js?v=20261209094809"></script>
+  <script src="../js/letters.js?v=20261209094809"></script>
+  <script src="../js/account.js?v=20261209094809"></script>
+  <script src="../js/scan.js?v=20261209094809"></script>
+  <script src="../js/chat.js?v=20261209094809"></script>
+  <script src="../js/admin.js?v=20261209094809"></script>
+  <script src="../js/app.js?v=20261209094809"></script>
+  <script src="../js/install.js?v=20261209094809"></script>
+</body>
+</html>

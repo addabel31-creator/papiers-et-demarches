@@ -5,8 +5,17 @@
    connexion ou modification ; les écritures passent par la base,
    protégée par ses règles (chacun ne voit que ses données).
    ========================================================= */
+/* Connexion propre à chaque espace : client et conseiller ne se mélangent pas.
+   Les clients déjà connectés avant la séparation gardent leur session (copie unique). */
+const AUTH_KEY = "pd-auth-" + ESPACE;
+try {
+  const old = "sb-" + new URL(SUPABASE_URL).hostname.split(".")[0] + "-auth-token";
+  if (ESPACE === "client" && !localStorage.getItem(AUTH_KEY) && localStorage.getItem(old)) {
+    localStorage.setItem(AUTH_KEY, localStorage.getItem(old)); localStorage.removeItem(old);
+  }
+} catch {}
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: ESPACE === "client", flowType: "implicit", storageKey: AUTH_KEY },
 });
 
 const Store = (() => {

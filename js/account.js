@@ -318,7 +318,7 @@ Views.compte = (el, [tab], query) => {
     ? { dossiers: ico("folder") + " Mes dossiers", courriers: ico("mail") + " Mes courriers", rdv: ico("calendar-days") + " Mes rendez-vous", factures: ico("receipt") + " Factures", profil: ico("user-round") + " Mon profil" }
     : { chat: ico("message-circle") + " Mes conversations", courriers: ico("mail") + " Mes courriers", profil: ico("user-round") + " Mon profil" };
   if (!PAID_OFFERS && (tab === "dossiers" || !tabs[tab])) tab = "chat";
-  el.innerHTML = pageHead({ title: "Bonjour " + esc(me.first || me.name) }) + `<div class="page-body"><div class="with-side">
+  el.innerHTML = pageHead({ title: "Bonjour " + esc(me.first || me.name) }) + `<div class="page-body">${Store.isStaff() ? `<div class="notice info" style="margin-bottom:20px">${ico("shield-check")}<p>Ceci est un compte de l'équipe. Les demandes des clients se traitent dans <a href="conseiller/"><strong>l'espace conseiller</strong></a>.</p></div>` : ""}<div class="with-side">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<button data-logout>${ico("log-out")} Déconnexion</button></nav>
     <section id="pane"></section></div></div>`;
   el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => location.hash = "#/compte/" + b.dataset.tab);

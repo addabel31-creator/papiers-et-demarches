@@ -9,16 +9,16 @@ Views.admin = (el, [tab, sub]) => {
   // Connexion de l'équipe : séparée de l'espace client
   if (!me || !Store.isStaff()) {
     el.innerHTML = `<div class="page-body"><div class="card stack staff-login">
-      <span class="staff-badge">${ico("shield-check")} Espace conseillers</span>
+      <span class="staff-badge">${ico("shield-check")} Espace conseiller</span>
       <h1 style="font-size:1.6rem;margin:4px 0 0">Connexion de l'équipe</h1>
-      <p class="muted" style="margin:0">Réservé aux conseillers et à l'administrateur de l'agence. Les clients se connectent dans <a href="#/compte">Mon espace</a>.</p>
+      <p class="muted" style="margin:0">Réservé aux conseillers et à l'administrateur de l'agence. Vous êtes client ? Connectez-vous sur <a href="${ROOT}#/compte">le site Papiers &amp; Démarches</a>.</p>
       ${me ? `<div class="notice warn">${ico("lock")}<p>Vous êtes connecté avec un <strong>compte client</strong> (${esc(me.email || "")}). Déconnectez-vous pour entrer avec votre compte de l'équipe.</p></div>
         <button type="button" class="btn btn-primary" id="staffOut">${ico("log-out")} Me déconnecter</button>`
       : `<form id="fStaff" class="stack" novalidate>
         <div class="field"><label for="sEmail">E-mail de l'équipe</label><input id="sEmail" type="email" autocomplete="username" required></div>
         <div class="field"><label for="sPw">Mot de passe</label><input id="sPw" type="password" autocomplete="current-password" required></div>
-        <button class="btn btn-primary">${ico("log-in")} Entrer dans le back-office</button>
-        <p class="small" style="margin:0;text-align:center"><a href="#/compte/oubli">Mot de passe oublié ?</a></p></form>`}
+        <button class="btn btn-primary">${ico("log-in")} Me connecter</button>
+        <p class="small" style="margin:0;text-align:center"><a href="${ROOT}#/compte/oubli" target="_blank" rel="noopener">Mot de passe oublié ?</a></p></form>`}
       </div></div>`;
     const out = el.querySelector("#staffOut");
     if (out) out.onclick = async () => { await Store.logout(); };
@@ -53,11 +53,10 @@ Views.admin = (el, [tab, sub]) => {
     dossiers: ico("folder") + " Dossiers", rdv: ico("calendar-days") + " Rendez-vous", courriers: ico("mail") + " Courriers",
     commandes: ico("credit-card") + " Commandes", clients: ico("users") + " Clients", tarifs: ico("tag") + " Tarifs",
   };
-  el.innerHTML = pageHead({ title: "Espace conseillers" }) + `<div class="page-body"><div class="with-side adm-layout">
-    <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<button data-out>${ico("eye")} Voir le site client</button></nav>
+  el.innerHTML = pageHead({ title: "Espace conseiller" }) + `<div class="page-body"><div class="with-side adm-layout">
+    <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<a class="side-link" href="${ROOT}" target="_blank" rel="noopener">${ico("external-link")} Voir le site client</a></nav>
     <section id="pane"></section></div></div>`;
   el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => location.hash = "#/admin/" + b.dataset.tab);
-  el.querySelector("[data-out]").onclick = () => { location.hash = "#/"; };
   const pane = el.querySelector("#pane");
   const refresh = () => Views.admin(el, [tab]);
   const sel = (opts, cur, attr) => `<select ${attr} style="width:auto;padding:6px 8px">${opts.map(o => `<option ${o === cur ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
@@ -75,13 +74,13 @@ Views.admin = (el, [tab, sub]) => {
 
   const qrCard = () => (() => { /* QR code : ouvrir le site sur un téléphone, puis l'ajouter à l'écran d'accueil */
       if (!window.qrcode || typeof SITE_URL === "undefined") return "";
-      const qr = qrcode(0, "M"); qr.addData(SITE_URL + "?installer"); qr.make();
+      const qr = qrcode(0, "M"); qr.addData(SITE_URL + "conseiller/?installer"); qr.make();
       return `<div class="card adm-qr" style="margin-top:20px">
         <div class="adm-qr-code">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
-        <div><h3>${ico("smartphone")} L'appli sur votre téléphone</h3>
-          <p>Scannez ce code avec l'appareil photo du téléphone. Le site s'ouvre avec un bandeau <strong>« Installer »</strong> en bas : touchez-le, et l'icône arrive sur l'écran d'accueil. Si le bandeau ne vient pas :</p>
+        <div><h3>${ico("smartphone")} L'appli conseiller sur votre téléphone</h3>
+          <p>Scannez ce code avec l'appareil photo du téléphone. L'espace conseiller s'ouvre avec un bandeau <strong>« Installer »</strong> en bas : touchez-le, et l'icône foncée « P&amp;D Conseiller » arrive sur l'écran d'accueil. Si le bandeau ne vient pas :</p>
           <ul class="small" style="margin:0 0 10px;padding-left:18px"><li><strong>iPhone</strong> (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».</li><li><strong>Android</strong> (Chrome) : menu ⋮, puis « Ajouter à l'écran d'accueil ».</li></ul>
-          <p class="small muted" style="margin:0">Adresse : <a href="${esc(SITE_URL)}">${esc(SITE_URL)}</a></p></div></div>`; })();
+          <p class="small muted" style="margin:0">Adresse : <a href="${esc(SITE_URL)}conseiller/">${esc(SITE_URL)}conseiller/</a></p></div></div>`; })();
   if (tab === "chat") { Chat.admin(pane, sub || null); return; }
 
   if (tab === "dashboard") {

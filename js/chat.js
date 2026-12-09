@@ -255,7 +255,16 @@ const Chat = (() => {
           <a class="btn btn-ghost" href="#/compte?next=chat">J'ai déjà un compte</a></div></div>`);
       return;
     }
-    if (Store.isStaff() && !opts.embedded) { location.replace("#/admin/chat"); return; }
+    if (ESPACE === "conseiller" && !opts.embedded) { location.replace("#/admin/chat"); return; }
+    // Compte de l'équipe sur le site client : les demandes se traitent dans l'espace conseiller
+    if (ESPACE === "client" && Store.isStaff()) {
+      el.innerHTML = shell(`<div class="card chat-gate">
+        <span class="tile-ico">${ico("shield-check")}</span>
+        <h2>Vous êtes connecté avec un compte de l'équipe</h2>
+        <p>Les demandes des clients se traitent dans l'espace conseiller.</p>
+        <div class="btn-row"><a class="btn btn-primary" href="conseiller/">${ico("arrow-right")} Aller à l'espace conseiller</a></div></div>`);
+      return;
+    }
 
     el.innerHTML = shell(`<p class="muted">Chargement…</p>`);
     let chats;

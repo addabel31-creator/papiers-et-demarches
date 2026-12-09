@@ -11,8 +11,17 @@
     courrier: Views.courrier, rdv: Views.rdv, entreprises: Views.entreprises, tarifs: Views.tarifs,
     panier: Views.panier, compte: Views.compte, admin: Views.admin, mentions: Views.mentions, chat: Views.chat,
   };
+  const STAFF = ESPACE === "conseiller";
+  if (STAFF) {
+    // Espace conseiller : uniquement les écrans de l'équipe
+    for (const k of Object.keys(routes)) if (k !== "admin") routes[k] = () => location.replace("#/admin/" + (PAID_OFFERS ? "dashboard" : "chat"));
+    routes[""] = (el) => Views.admin(el, []);
+  } else {
+    // Site client : plus d'écran de l'équipe ; une ancienne adresse #/admin mène à l'espace conseiller
+    routes.admin = () => location.replace("conseiller/");
+  }
   // Site gratuit pour l'instant : les pages payantes renvoient ailleurs
-  if (!PAID_OFFERS) {
+  if (!PAID_OFFERS && !STAFF) {
     document.querySelectorAll("[data-paid]").forEach(n => n.hidden = true);
     const to = (h) => () => { location.replace(h); };
     Object.assign(routes, { rdv: to("#/chat"), tarifs: to("#/"), panier: to("#/"), entreprises: to("#/") });
@@ -34,7 +43,8 @@
     // Nouvelle page : on arrive tout en haut, d'un coup (pas d'animation qui s'arrête en route)
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     document.querySelectorAll(".main-nav a").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#/" + (name || "")));
-    document.querySelectorAll(".tabbar a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === (name === "admin" ? "admin/" + (params[0] || (PAID_OFFERS ? "dashboard" : "chat")) : (name || ""))));
+    document.querySelectorAll(".tabbar a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === (name === "admin" || (STAFF && !name) ? "admin/" + (params[0] || (PAID_OFFERS ? "dashboard" : "chat")) : (name || ""))));
+    if (STAFF) document.querySelectorAll(".main-nav a[href^='#/admin']").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#/admin/" + (params[0] || (PAID_OFFERS ? "dashboard" : "chat"))));
     document.getElementById("mainNav").classList.remove("open");
     document.getElementById("burger")?.setAttribute("aria-expanded", "false");
     app.focus({ preventScroll: true });
@@ -42,15 +52,15 @@
 
   let lastUser = undefined;
   function header() {
-    document.getElementById("cartCount").textContent = Store.s.cart.length;
     const me = Store.me();
-    document.getElementById("navAccount").textContent = me ? (me.first || me.name.split(" ")[0]) : "Mon espace";
-    const adm = document.getElementById("navAdmin");
-    adm.classList.toggle("is-staff", Store.isStaff());
-    document.getElementById("navAdminLabel").textContent = Store.isStaff() ? "Mes demandes clients" : "Espace conseillers";
-    // Équipe connectée : barre du bas de l'équipe ; tout le monde connecté : bouton « Me déconnecter »
-    document.querySelector(".tabbar:not(.tabbar-staff)").hidden = Store.isStaff();
-    document.querySelector(".tabbar-staff").hidden = !Store.isStaff();
+    if (STAFF) {
+      // Barre du bas de l'équipe : seulement une fois connecté avec un compte de l'équipe
+      document.querySelector(".tabbar-staff").hidden = !Store.isStaff();
+      document.body.classList.toggle("staff-in", Store.isStaff());
+    } else {
+      document.getElementById("cartCount").textContent = Store.s.cart.length;
+      document.getElementById("navAccount").textContent = me ? (me.first || me.name.split(" ")[0]) : "Mon espace";
+    }
     document.getElementById("navLogout").hidden = !me;
     // Connexion ou déconnexion : on réaffiche la page (et on sort d'un retour d'e-mail)
     if (Store.s.ready && Store.s.user !== lastUser) {
@@ -67,18 +77,20 @@
   document.getElementById("navLogout").onclick = async (e) => {
     e.preventDefault(); document.getElementById("mainNav").classList.remove("open");
     try { await Store.logout(); } catch (err) { console.error(err); }
-    toast("Vous êtes déconnecté"); location.hash = "#/";
+    toast("Vous êtes déconnecté"); location.hash = STAFF ? "#/admin" : "#/";
   };
-  document.getElementById("footBrand").textContent = BRAND.tagline;
-  // Coordonnées : on n'affiche que les vraies (pas les exemples à compléter)
-  const real = [BRAND.address, BRAND.phone, BRAND.email, BRAND.hours].filter(v => v && !isPlaceholder(v));
-  document.getElementById("footContact").innerHTML = real.length ? real.map(esc).join("<br>") : `<a href="#/chat">Écrire à un conseiller</a>`;
+  if (!STAFF) {
+    document.getElementById("footBrand").textContent = BRAND.tagline;
+    // Coordonnées : on n'affiche que les vraies (pas les exemples à compléter)
+    const real = [BRAND.address, BRAND.phone, BRAND.email, BRAND.hours].filter(v => v && !isPlaceholder(v));
+    document.getElementById("footContact").innerHTML = real.length ? real.map(esc).join("<br>") : `<a href="#/chat">Écrire à un conseiller</a>`;
+  }
 
   // Nouvelle version publiée ? On recharge (téléphones et appli de l'écran d'accueil gardent l'ancienne en mémoire)
   const VERSION = document.querySelector('meta[name="version"]')?.content || "dev";
   const checkVersion = () => {
     if (VERSION === "dev" || document.hidden) return;
-    fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : null)
+    fetch(ROOT + "version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : null)
       .then(v => { if (v && v.trim() && v.trim() !== VERSION) location.reload(); }).catch(() => {});
   };
   checkVersion();
