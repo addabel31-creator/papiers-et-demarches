@@ -1088,3 +1088,11 @@ a.inbox-item:hover { background: var(--soft); color: var(--ink); }
 
 .chat-past-top { margin: 0 0 18px; }
 .chat-past-top > summary { font-size: 1.05rem; }
+
+/* Aperçu avant l'envoi d'un fichier */
+.file-dialog { width: min(440px, calc(100vw - 32px)); }
+.file-preview { display: grid; place-items: center; background: var(--accent-soft, #eef5f4); border-radius: 12px; min-height: 140px; max-height: 46vh; overflow: hidden; margin: 10px 0; }
+.file-preview img { max-width: 100%; max-height: 46vh; object-fit: contain; display: block; }
+.file-preview-ico { display: grid; justify-items: center; gap: 6px; color: var(--accent-ink); padding: 24px; }
+.file-preview-ico svg { width: 44px; height: 44px; }
+.file-preview-name { display: grid; gap: 2px; margin: 0 0 6px; word-break: break-word; }

@@ -72,6 +72,28 @@ const Chat = (() => {
     }
     return null;
   }
+  // Montre le fichier choisi et demande confirmation : "send" | "change" | null (annulé)
+  function confirmFile(blob, name) {
+    return new Promise((resolve) => {
+      const img = /^image\//.test(blob.type), url = img ? URL.createObjectURL(blob) : "";
+      const size = blob.size < 1024 * 1024 ? Math.max(1, Math.round(blob.size / 1024)) + " Ko" : (blob.size / 1024 / 1024).toFixed(1).replace(".", ",") + " Mo";
+      const kind = blob.type === "application/pdf" ? "PDF" : img ? "Image" : "Document Word";
+      const d = document.createElement("dialog");
+      d.className = "pay-dialog file-dialog";
+      d.innerHTML = `<h3>Envoyer ce fichier ?</h3>
+        <div class="file-preview">${img ? `<img src="${url}" alt="Aperçu du fichier choisi">` : `<span class="file-preview-ico">${ico("file-text")}<strong>${kind}</strong></span>`}</div>
+        <p class="file-preview-name"><strong>${esc(name)}</strong><span class="small muted">${kind} · ${size}</span></p>
+        <p class="small muted">Vérifiez que c'est le bon fichier : votre conseiller le recevra dès que vous appuyez sur « Envoyer ».</p>
+        <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Annuler</button><button type="button" class="btn btn-ghost" data-change>${ico("refresh-cw")} Changer</button><button type="button" class="btn btn-primary" data-ok>${ico("send")} Envoyer</button></div>`;
+      document.body.appendChild(d); if (window.lucide) lucide.createIcons();
+      const done = (v) => { d.close(); d.remove(); if (url) URL.revokeObjectURL(url); resolve(v); };
+      d.querySelector("[data-x]").onclick = () => done(null);
+      d.querySelector("[data-change]").onclick = () => done("change");
+      d.querySelector("[data-ok]").onclick = () => done("send");
+      d.addEventListener("cancel", (e) => { e.preventDefault(); done(null); });
+      d.showModal(); d.querySelector("[data-ok]").focus();
+    });
+  }
   async function sendDoc(chatId, blob, name, thumbBlob) {
     const mime = blob.type || "image/jpeg", ext = FICHIERS[mime] || "jpg";
     const base = `${chatId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, path = `${base}.${ext}`;
@@ -450,6 +472,9 @@ const Chat = (() => {
         const blob = await prepFile(file);
         if (!blob) return toast("Ce type de fichier n'est pas accepté. Envoyez un PDF, une photo ou un document Word.");
         if (blob.size > 10 * 1024 * 1024) return toast("Fichier trop lourd (10 Mo maximum)");
+        const choix = await confirmFile(blob, file.name || "Document");
+        if (choix === "change") return raw.click();
+        if (choix !== "send") return;
         toast("Envoi du fichier…");
         await sendDoc(c.id, blob, file.name || "Document", null); toast("Fichier envoyé"); await reload(true);
       } catch (err) { toast(err.message); }
