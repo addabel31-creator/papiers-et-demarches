@@ -1140,3 +1140,19 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .autosave-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 8px 28px rgba(10, 20, 18, .16); padding: 10px 12px; max-width: calc(100% - 24px); }
 .autosave-bar > .lucide { color: var(--accent); flex: none; }
 .autosave-bar span { font-size: .92rem; font-weight: 600; }
+
+/* Dossiers attribués : responsable, priorité 24 h, filtre, transfert */
+.inbox-owner { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-2, #3b4450); }
+.inbox-owner .lucide { width: 14px; height: 14px; }
+.inbox-owner.none { color: var(--warn, #9a5b00); font-weight: 600; }
+.badge.late { background: #fdecea; color: #a1281b; display: inline-flex; align-items: center; gap: 4px; width: fit-content; }
+.badge.late .lucide { width: 13px; height: 13px; }
+.inbox-scope { display: flex; gap: 6px; margin: 0 0 8px; }
+.owner-pick { position: relative; }
+.owner-pick > summary { list-style: none; cursor: pointer; }
+.owner-pick > summary::-webkit-details-marker { display: none; }
+.owner-pick-list { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; display: flex; flex-direction: column; gap: 2px; min-width: 180px; background: #fff; border: 1px solid var(--rule); border-radius: 12px; box-shadow: 0 8px 24px rgba(10, 20, 18, .14); padding: 6px; }
+.owner-pick-list .btn { justify-content: flex-start; }
+.notice.owner-ro { align-items: center; flex-wrap: wrap; }
+.chat-adviser { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+.chat-adviser .lucide { width: 15px; height: 15px; color: var(--accent); }

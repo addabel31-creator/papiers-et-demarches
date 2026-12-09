@@ -156,7 +156,8 @@ const Chat = (() => {
       <li>Dès que le travail a commencé, aucun remboursement n'est possible.</li>
       <li>Le remboursement est fait sur la carte utilisée pour payer, sous 5 à 10 jours ouvrés après l'acceptation de votre demande.</li></ul>`;
   const date = (iso) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
-  function payCard(m, staff, c) {
+  function payCard(m, staffView, c) {
+    const staff = staffView && !c.readOnly; // lecture seule : on voit tout, sans les boutons
     const p = c.payments?.[m.payment_id];
     if (!p) return `<div class="msg-bubble">${esc(m.body)}</div>`;
     const kind = p.kind === "acompte" ? "Acompte" : "Paiement";
@@ -167,9 +168,9 @@ const Chat = (() => {
     else if (rs === "remboursé") lines.push(`<span class="pay-state muted">${ico("undo-2")} Remboursé le ${esc(date(p.refunded_at))}${p.refunded_cents && p.refunded_cents !== p.amount_cents ? " (" + euros(p.refunded_cents) + ")" : ""}</span>`);
     else lines.push(`<span class="pay-state ok">${ico("circle-check")} Payé le ${esc(date(p.paid_at))}</span>`);
     if (paid && p.work_started_at && rs !== "remboursé") lines.push(`<span class="small pay-note">${ico("play")} Travail commencé le ${esc(date(p.work_started_at))}</span>`);
-    if (paid && rs === "demandé") lines.push(`<span class="small pay-note warn">${ico("hourglass")} Remboursement demandé le ${esc(date(p.refund_requested_at))}${staff ? "" : " : votre conseiller l'examine"}</span>`);
+    if (paid && rs === "demandé") lines.push(`<span class="small pay-note warn">${ico("hourglass")} Remboursement demandé le ${esc(date(p.refund_requested_at))}${staffView ? "" : " : votre conseiller l'examine"}</span>`);
     if (paid && rs === "refusé") lines.push(`<span class="small pay-note">${ico("circle-x")} Demande de remboursement refusée</span>`);
-    if (staff && p.conditions_accepted_at) lines.push(`<span class="small muted">Conditions acceptées le ${esc(date(p.conditions_accepted_at))} à ${esc(hour(p.conditions_accepted_at))}</span>`);
+    if (staffView && p.conditions_accepted_at) lines.push(`<span class="small muted">Conditions acceptées le ${esc(date(p.conditions_accepted_at))} à ${esc(hour(p.conditions_accepted_at))}</span>`);
 
     const acts = [];
     if (p.status === "en attente") {
@@ -179,7 +180,7 @@ const Chat = (() => {
         <button type="button" class="btn btn-primary" data-paynow="${esc(p.id)}" disabled>${ico("credit-card")} Payer ${euros(p.amount_cents)}</button>
         <span class="small muted pay-safe">${ico("lock")} Paiement par carte bancaire, sécurisé par Stripe.</span>`);
     }
-    if (paid && p.receipt_url) acts.push(`<a class="btn btn-ghost btn-sm" href="${esc(p.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} ${staff ? "Voir le reçu" : "Voir mon reçu"}</a>`);
+    if (paid && p.receipt_url) acts.push(`<a class="btn btn-ghost btn-sm" href="${esc(p.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} ${staffView ? "Voir le reçu" : "Voir mon reçu"}</a>`);
     if (paid && p.receipt_url && staff) acts.push(`<button type="button" class="btn btn-ghost btn-sm" data-receiptsend="${esc(p.id)}">${ico("send")} Envoyer le reçu au client</button>`);
     if (paid && rs !== "remboursé") {
       const stripeUrl = p.payment_intent ? `https://dashboard.stripe.com/${p.stripe_live ? "" : "test/"}payments/${encodeURIComponent(p.payment_intent)}` : "";
@@ -191,7 +192,7 @@ const Chat = (() => {
           if (!p.work_started_at) acts.push(`<button type="button" class="btn btn-primary btn-sm" data-workstart="${esc(p.id)}">${ico("play")} Commencer le travail</button>`);
           if (stripeUrl) acts.push(`<a class="btn btn-ghost btn-sm" href="${stripeUrl}" target="_blank" rel="noopener" data-refundgo="${esc(p.id)}" title="Pour un remboursement exceptionnel">${ico("external-link")} Ouvrir dans Stripe</a>`);
         }
-      } else if (!p.work_started_at && !rs) {
+      } else if (!staffView && !p.work_started_at && !rs) {
         acts.push(`<button type="button" class="btn btn-ghost btn-sm" data-refundask="${esc(p.id)}">${ico("undo-2")} Demander un remboursement</button>`);
       }
     }
@@ -261,9 +262,16 @@ const Chat = (() => {
     });
   }
 
-  async function setStatus(id, status) {
-    const { error } = await sb.from("chats").update({ status }).eq("id", id);
-    fail(error, "Changement non enregistré");
+  // Les changements de dossier passent par la base, qui vérifie les droits (responsable ou gérant)
+  const rpcErr = (error) => { if (error) { console.error(error); throw new Error(error.message || "Changement non enregistré"); } };
+  async function setStatus(id, status) { const { error } = await sb.rpc("chat_set_status", { p_chat: id, p_status: status }); rpcErr(error); }
+  async function owner(fn, args) { const { error } = await sb.rpc(fn, args); rpcErr(error); }
+
+  // Annuaire de l'équipe (prénoms), gardé pour la page
+  let teamP = null;
+  function team() {
+    if (!teamP) teamP = sb.rpc("staff_directory").then(({ data, error }) => { if (error) { teamP = null; return []; } return data || []; });
+    return teamP;
   }
 
   /* ---- Direct : un seul abonnement, la page affichée décide quoi en faire ---- */
@@ -296,7 +304,7 @@ const Chat = (() => {
     const acts = [
       `<a class="btn btn-ghost btn-sm" data-doc="${esc(att.path)}" target="_blank" rel="noopener">${ico(staff ? "printer" : "eye")} ${staff ? "Ouvrir · imprimer" : "Ouvrir"}</a>`,
       `<button type="button" class="btn btn-ghost btn-sm" data-save="${esc(m.id)}">${ico("download")} Enregistrer</button>`,
-      staff && !m.from_staff ? `<button type="button" class="btn btn-ghost btn-sm danger" data-refuse="${esc(m.id)}">${ico("file-x")} Refuser</button>` : "",
+      staff && !c.readOnly && !m.from_staff ? `<button type="button" class="btn btn-ghost btn-sm danger" data-refuse="${esc(m.id)}">${ico("file-x")} Refuser</button>` : "",
       mineDoc && c.status === "ouvert" ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del="${esc(m.id)}">${ico("trash-2")} Supprimer</button>` : "",
     ].join("");
     return `<div class="msg-file">
@@ -344,7 +352,7 @@ const Chat = (() => {
       const mine = staff ? m.from_staff : !m.from_staff;
       const d = day(m.created_at), sep = d !== lastDay ? `<li class="chat-day">${esc(d)}</li>` : "";
       lastDay = d;
-      const who = m.from_staff ? (staff && m.author === me ? "Vous" : "Conseiller") : (staff ? esc(clientName || "Client") : "Vous");
+      const who = m.from_staff ? (staff && m.author === me ? "Vous" : (staff && c.names?.[m.author]) ? esc(c.names[m.author]) : "Conseiller") : (staff ? esc(clientName || "Client") : "Vous");
       const doc = m.attachment ? docCard(m, staff, c) : "";
       if (m.payment_id) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${payCard(m, staff, c)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
       const rp = m.receipt_payment && c.payments?.[m.receipt_payment];
@@ -601,9 +609,10 @@ const Chat = (() => {
       let c;
       try { c = await get(id); } catch (e) { toast(e.message); return; }
       if (!c) { el.innerHTML = shell(`<div class="notice">${ico("circle-help")}<p>Conversation introuvable. <a href="#/chat">Retour</a></p></div>`); return; }
+      const adv = c.owner ? (await sb.rpc("chat_owner_name", { p_chat: c.id })).data?.[0] : null;
       const keep = el.querySelector("#chatInput")?.value || "", back = holdScroll(el);
       el.innerHTML = shell(`<div class="card chat-box">
-          <div class="chat-head"><div><strong>${esc(c.topic)}</strong><span class="small muted">Commencée ${when(c.created_at).toLowerCase()}</span></div>${badge(c.status)}</div>
+          <div class="chat-head"><div><strong>${esc(c.topic)}</strong><span class="small muted">Commencée ${when(c.created_at).toLowerCase()}</span>${adv ? `<span class="small chat-adviser">${ico("user-round-check")} Votre ${adv.gender === "f" ? "conseillère" : "conseiller"} : <strong>${esc(adv.first_name)}</strong></span>` : ""}</div>${badge(c.status)}</div>
           ${c.status !== "fermé" && typeof Alertes !== "undefined" ? Alertes.card() : ""}
           ${thread(c, false)}
           ${composer(c, false)}
@@ -638,7 +647,8 @@ const Chat = (() => {
     // Étiquettes côté équipe
     const ST = { demande: ["Nouvelle", "new"], ouvert: ["En cours", "ok"], "fermé": ["Clôturé", "muted"] };
     const stBadge = (s) => `<span class="badge chat-badge ${ST[s]?.[1] || ""}">${ST[s]?.[0] || esc(s)}</span>`;
-    let filter = "todo", view = "conv";
+    const me = Store.s.user, gerant = Store.me()?.role === "gerant";
+    let filter = "todo", view = "conv", scope = gerant ? "all" : "mine";
     const stamp = (iso) => { const d = new Date(iso), t = new Date(); return d.toDateString() === t.toDateString() ? hour(iso) : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }); };
 
     async function lastMessages() {
@@ -659,12 +669,19 @@ const Chat = (() => {
         catch (e) { pane.innerHTML = `<div class="notice">${ico("triangle-alert")}<p>${esc(e.message)}</p></div>`; return; }
         if (location.hash !== here) return;
       }
+      const staffList = await team(), first = Object.fromEntries(staffList.map(t => [t.id, t.first_name || "Conseiller"]));
+      const ownerName = (c) => c.owner ? (c.owner === me ? "Vous" : first[c.owner] || "Conseiller") : "Sans responsable";
+      // En retard : le client attend depuis plus de 24 h (marqué par le serveur, effacé dès que l'équipe répond)
+      const late = (c) => !!c.alert24_at && c.status !== "fermé";
       // « À traiter » : nouvelle demande, ou le client a écrit en dernier
       const waiting = (c) => c.status === "demande" || (c.status === "ouvert" && last[c.id] && !last[c.id].from_staff);
+      const inScope = (c) => scope === "all" || c.owner === me || !c.owner;
+      const byLate = (a, b) => late(b) - late(a);
+      const scoped = chats.filter(inScope);
       const sets = {
-        todo: chats.filter(waiting),
-        open: chats.filter(c => c.status === "ouvert"),
-        done: chats.filter(c => c.status === "fermé"),
+        todo: scoped.filter(waiting).sort(byLate),
+        open: scoped.filter(c => c.status === "ouvert").sort(byLate),
+        done: scoped.filter(c => c.status === "fermé"),
       };
       const preview = (c) => {
         const l = last[c.id];
@@ -675,11 +692,16 @@ const Chat = (() => {
         <span class="avatar" aria-hidden="true">${esc(initials(c.client))}</span>
         <span class="inbox-text"><span class="inbox-top"><strong>${esc(name(c.client))}</strong><span class="small muted">${stamp((last[c.id] || c).created_at || c.updated_at)}</span></span>
           <span class="small inbox-topic">${stBadge(c.status)} ${esc(c.topic)}</span>
+          ${late(c) ? `<span class="badge late">${ico("alarm-clock")} Prioritaire – sans réponse depuis 24 h</span>` : ""}
+          <span class="small inbox-owner ${c.owner ? "" : "none"}">${ico(c.owner ? "user-round" : "user-round-x")} ${esc(ownerName(c))}</span>
           <span class="small muted inbox-prev">${preview(c)}</span></span></a></li>`;
       const tabsHtml = [["todo", "À traiter"], ["open", "En cours"], ["done", "Clôturés"]]
         .map(([k, l]) => `<button type="button" class="inbox-tab ${filter === k ? "on" : ""}" data-filter="${k}">${l} <span>${sets[k].length}</span></button>`).join("");
       const xs = sets[filter];
-      const listHtml = `${typeof Alertes !== "undefined" ? Alertes.card() : ""}<div class="inbox-tabs" role="tablist">${tabsHtml}</div>
+      const scopeHtml = `<div class="inbox-scope" role="group" aria-label="Quels dossiers afficher">
+        <button type="button" class="seg ${scope === "mine" ? "on" : ""}" data-scope="mine" aria-pressed="${scope === "mine"}" title="Les vôtres, et ceux qui n'ont pas encore de responsable">Mes dossiers</button>
+        <button type="button" class="seg ${scope === "all" ? "on" : ""}" data-scope="all" aria-pressed="${scope === "all"}">Tous</button></div>`;
+      const listHtml = `${typeof Alertes !== "undefined" ? Alertes.card() : ""}${scopeHtml}<div class="inbox-tabs" role="tablist">${tabsHtml}</div>
         ${xs.length ? `<ul class="inbox-list">${xs.map(item).join("")}</ul>`
           : `<p class="small muted inbox-none">${filter === "todo" ? "Rien à traiter. Les nouvelles demandes des clients arrivent ici." : "Aucune conversation ici."}</p>`}`;
 
@@ -690,8 +712,9 @@ const Chat = (() => {
         if (refetch || opened?.id !== openId) {
           const owner = chats.find(x => x.id === openId)?.client;
           try {
-            const [cc, dd] = await Promise.all([get(openId), clientDocs(chats.filter(x => x.client === owner).map(x => x.id))]);
-            opened = { id: openId, c: cc, docs: dd };
+            const [cc, dd, ev] = await Promise.all([get(openId), clientDocs(chats.filter(x => x.client === owner).map(x => x.id)),
+              sb.from("chat_events").select("*").eq("chat_id", openId).order("created_at").then(r => r.data || [])]);
+            opened = { id: openId, c: cc, docs: dd, events: ev };
           } catch (e) { toast(e.message); }
           if (location.hash !== here) return;
         }
@@ -702,10 +725,28 @@ const Chat = (() => {
           const docs = opened.docs;
           const pieces = S.dossiers.filter(d => d.client === c.client).flatMap(d => d.files.map(f => ({ ...f, dossier: d.title })));
           const letters = S.letters.filter(l => l.client === c.client).slice().reverse();
-          const actions = c.status === "demande"
-            ? `<button class="btn btn-primary btn-sm" data-st="ouvert">${ico("check")} Accepter la demande</button><button class="btn btn-ghost btn-sm" data-st="fermé">${ico("x")} Refuser</button>`
-            : c.status === "ouvert" ? `<button class="btn btn-ghost btn-sm" data-st="fermé">${ico("lock")} Clôturer le dossier</button>`
-            : `<button class="btn btn-ghost btn-sm" data-st="ouvert">${ico("lock-open")} Rouvrir le dossier</button>`;
+          const events = opened.events || [];
+          const mineOwn = c.owner === me, canAct = mineOwn || gerant || !c.owner;
+          c.readOnly = !(mineOwn || gerant);   // seul le responsable (ou le gérant) écrit au client
+          c.names = first;
+          // à qui rendre : la personne d'avant, si le dossier m'a été passé (reprise ou transfert)
+          const lastIn = [...events].reverse().find(e => e.to_owner === c.owner);
+          const backTo = mineOwn && lastIn && ["repris", "transféré", "réattribué"].includes(lastIn.kind) && lastIn.from_owner
+            && staffList.find(t => t.id === lastIn.from_owner && t.active) ? lastIn.from_owner : null;
+          const others = staffList.filter(t => t.active && t.id !== c.owner);
+          const pickTo = (label, icon) => others.length ? `<details class="owner-pick"><summary class="btn btn-ghost btn-sm">${ico(icon)} ${label}</summary>
+              <div class="owner-pick-list" role="list">${others.map(t => `<button type="button" class="btn btn-ghost btn-sm" role="listitem" data-to="${esc(t.id)}">${esc(t.first_name || "Conseiller")}${t.id === me ? " (vous)" : ""}</button>`).join("")}</div></details>` : "";
+          const acts = [];
+          if (c.status === "demande" && !c.owner) acts.push(`<button class="btn btn-primary btn-sm" data-own="accept">${ico("check")} Accepter la demande</button>`);
+          if (c.status === "demande" && canAct) acts.push(`<button class="btn btn-ghost btn-sm" data-st="fermé">${ico("x")} Refuser</button>`);
+          if (c.status !== "demande" && !c.owner) acts.push(`<button class="btn btn-primary btn-sm" data-own="take">${ico("hand")} Prendre ce dossier</button>`);
+          if (c.owner && !mineOwn) acts.push(`<button class="btn btn-ghost btn-sm" data-own="retake">${ico("hand")} Reprendre le dossier</button>`);
+          if (backTo) acts.push(`<button class="btn btn-ghost btn-sm" data-own="back">${ico("undo-2")} Rendre à ${esc(first[backTo] || "Conseiller")}</button>`);
+          if (mineOwn) acts.push(pickTo("Transférer à…", "forward"));
+          else if (gerant) acts.push(pickTo("Réattribuer à…", "users"));
+          if (c.status === "ouvert" && canAct) acts.push(`<button class="btn btn-ghost btn-sm" data-st="fermé">${ico("lock")} Clôturer le dossier</button>`);
+          if (c.status === "fermé" && canAct) acts.push(`<button class="btn btn-ghost btn-sm" data-st="ouvert">${ico("lock-open")} Rouvrir le dossier</button>`);
+          const actions = acts.join("");
           const nDocs = docs.length + pieces.length;
           const seg = [["conv", ico("message-circle") + " Messages"], ["docs", ico("paperclip") + ` Documents <span>${nDocs}</span>`], ["hist", ico("history") + ` Historique <span>${mine.length - 1 + letters.length}</span>`]]
             .map(([k, l]) => `<button type="button" class="seg ${view === k ? "on" : ""}" data-view="${k}">${l}</button>`).join("");
@@ -723,20 +764,29 @@ const Chat = (() => {
               : `<p class="muted">Aucun document pour ce client. Les photos et PDF envoyés dans la conversation, par lui ou par vous, apparaissent ici.</p>`}</div>`;
           } else if (view === "hist") {
             const others = mine.filter(x => x.id !== c.id);
+            const VERB = { "accepté": "accepté la demande", "transféré": "transféré le dossier", "repris": "repris le dossier", "rendu": "rendu le dossier", "réattribué": "réattribué le dossier" };
+            const evName = (id) => id ? (id === me ? "vous" : first[id] || "un conseiller") : "";
+            const evLine = (e) => { const who = e.actor === me ? "Vous" : first[e.actor] || "Un conseiller";
+              const to = !["accepté", "repris"].includes(e.kind) && e.to_owner ? ` à ${esc(evName(e.to_owner))}` : "";
+              const from = e.kind === "repris" && e.from_owner ? ` (il était suivi par ${esc(evName(e.from_owner))})` : "";
+              return `<li><span>${ico("history")} <strong>${esc(who)}</strong> ${e.actor === me ? "avez" : "a"} ${VERB[e.kind] || esc(e.kind)}${to}${from}${e.reason ? ` — « ${esc(e.reason)} »` : ""}</span><span class="small muted">${esc(when(e.created_at))}</span></li>`; };
             body = `<div class="fiche-body stack">
+              <h4>Historique du dossier</h4>${events.length ? `<ul class="hist-list">${events.map(evLine).join("")}</ul>` : `<p class="small muted">Rien pour l'instant : ici s'inscriront l'acceptation, les transferts, reprises et rendus.</p>`}
               <h4>Ses demandes</h4>${others.length ? `<ul class="inbox-list">${others.map(item).join("")}</ul>` : `<p class="small muted">C'est sa première demande.</p>`}
               <h4>Ses courriers</h4>${letters.length ? `<ul class="hist-list">${letters.map(l => `<li><span>${ico("mail")} <strong>${esc(l.dest?.nom || l.subject || "Courrier")}</strong></span><span class="small muted">${fdate(l.created)} · ${esc(l.status || "")}</span></li>`).join("")}</ul>` : `<p class="small muted">Aucun courrier.</p>`}
             </div>`;
           } else {
             body = `${thread(c, true, name(c.client))}
-              ${c.status === "ouvert" ? composer(c, true) : `<p class="small muted chat-hint">${c.status === "demande" ? "Acceptez la demande pour répondre au client : il pourra alors vous écrire et vous envoyer ses documents." : "Dossier clôturé : le client ne peut plus écrire ici, il peut seulement relire. S'il revient, il doit faire une nouvelle demande, que vous accepterez ou non."}</p>`}`;
+              ${c.status === "ouvert" && c.readOnly ? `<div class="notice owner-ro">${ico("eye")}<p>Dossier suivi par <strong>${esc(ownerName(c))}</strong>. Vous pouvez le lire ; pour écrire au client, reprenez le dossier.</p><button type="button" class="btn btn-ghost btn-sm" data-own="retake">${ico("hand")} Reprendre</button></div>`
+              : c.status === "ouvert" ? composer(c, true) : `<p class="small muted chat-hint">${c.status === "demande" ? "Acceptez la demande pour répondre au client : il pourra alors vous écrire et vous envoyer ses documents." : "Dossier clôturé : le client ne peut plus écrire ici, il peut seulement relire. S'il revient, il doit faire une nouvelle demande, que vous accepterez ou non."}</p>`}`;
           }
           right = `<div class="card chat-box fiche">
             <div class="fiche-head">
               <span class="avatar lg" aria-hidden="true">${esc(initials(c.client))}</span>
               <div class="fiche-id"><strong>${esc(name(c.client))}</strong>
                 <span class="small">${who.email ? `<a href="mailto:${esc(who.email)}">${esc(who.email)}</a>` : ""}${who.phone ? ` · <a href="tel:${esc(who.phone)}">${esc(who.phone)}</a>` : ""}</span>
-                <span class="small muted">${esc(c.topic)} · depuis ${esc(day(c.created_at).toLowerCase())}</span></div>
+                <span class="small muted">${esc(c.topic)} · depuis ${esc(day(c.created_at).toLowerCase())}</span>
+                <span class="small inbox-owner ${c.owner ? "" : "none"}">${ico(c.owner ? "user-round" : "user-round-x")} ${c.owner ? "Responsable : " : ""}${esc(ownerName(c))}</span></div>
               ${stBadge(c.status)}</div>
             <div class="btn-row chat-actions">${actions}${typeof Sauvegarde !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-dossier-zip title="Conversation, documents et paiements dans un fichier .zip">${ico("download")} Télécharger le dossier</button>` : ""}</div>
             <div class="segs" role="tablist">${seg}</div>
@@ -749,6 +799,28 @@ const Chat = (() => {
         ${openId ? `<a class="btn btn-ghost btn-sm chat-back" href="#/admin/chat">${ico("arrow-left")} Toutes les demandes</a>` : ""}${right}</div></div>`;
       const ta = pane.querySelector("#chatInput"); if (ta && keep) ta.value = keep;
       pane.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => { filter = b.dataset.filter; draw(false, false); });
+      pane.querySelectorAll("[data-scope]").forEach(b => b.onclick = () => { scope = b.dataset.scope; draw(false, false); });
+      const ownDo = async (b, fn, args, ok) => {
+        b.disabled = true;
+        try { await owner(fn, args); toast(ok); } catch (e) { toast(e.message); }
+        draw(true);
+      };
+      pane.querySelectorAll("[data-own]").forEach(b => b.onclick = () => {
+        const k = b.dataset.own;
+        if (k === "accept") return ownDo(b, "chat_accept", { p_chat: c.id }, "Demande acceptée : vous en êtes responsable");
+        if (k === "take") return ownDo(b, "chat_take", { p_chat: c.id, p_reason: null }, "Dossier pris : vous en êtes responsable");
+        if (k === "retake") {
+          const r = prompt(`Reprendre le dossier suivi par ${ownerName(c)} ?\nRaison (facultative), par exemple « ${ownerName(c)} est absent » :`, "");
+          if (r === null) return;
+          return ownDo(b, "chat_take", { p_chat: c.id, p_reason: r.trim() || null }, "Dossier repris : vous en êtes responsable");
+        }
+        if (k === "back") return ownDo(b, "chat_give_back", { p_chat: c.id }, "Dossier rendu");
+      });
+      pane.querySelectorAll("[data-to]").forEach(b => b.onclick = () => {
+        const who = first[b.dataset.to] || "ce collègue";
+        if (!confirm(`Confier ce dossier à ${who} ? ${who === "Vous" ? "" : who + " sera prévenu et deviendra responsable."}`)) return;
+        ownDo(b, "chat_transfer", { p_chat: c.id, p_to: b.dataset.to }, "Dossier confié à " + who);
+      });
       pane.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { view = b.dataset.view; draw(view === "conv", false); });
       pane.querySelectorAll("[data-piece]").forEach(b => b.onclick = async () => {
         const f = S.dossiers.flatMap(d => d.files).find(x => x.id === b.dataset.piece);
@@ -766,7 +838,7 @@ const Chat = (() => {
         const st = b.dataset.st;
         if (st === "fermé" && !confirm(c.status === "demande" ? "Refuser cette demande ? Le client pourra en faire une nouvelle." : "Clôturer ce dossier ? Le client verra que son dossier est clôturé et ne pourra plus écrire dans cette conversation.")) return;
         b.disabled = true;
-        try { await setStatus(c.id, st); toast(st === "ouvert" ? (c.status === "fermé" ? "Dossier rouvert : le client peut de nouveau écrire" : "Demande acceptée : vous pouvez répondre") : (c.status === "demande" ? "Demande refusée" : "Dossier clôturé")); } catch (e) { toast(e.message); }
+        try { await setStatus(c.id, st); toast(st === "ouvert" ? "Dossier rouvert : le client peut de nouveau écrire" : (c.status === "demande" ? "Demande refusée" : "Dossier clôturé")); } catch (e) { toast(e.message); }
         if (st === "ouvert") filter = "open";
         draw(true);
       });
@@ -783,7 +855,7 @@ const Chat = (() => {
       clearTimeout(t); t = setTimeout(() => { if (location.hash === here) draw(view === "conv" && (down || p.resume)); down = false; }, 350); });
   }
 
-  return { mount, admin, STATUS };
+  return { mount, admin, team, STATUS };
 })();
 
 Views.chat = (el, [id], query) => Chat.mount(el, id, { query });
