@@ -34,8 +34,9 @@
     // Nouvelle page : on arrive tout en haut, d'un coup (pas d'animation qui s'arrête en route)
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     document.querySelectorAll(".main-nav a").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#/" + (name || "")));
-    document.querySelectorAll(".tabbar a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === (name || "")));
+    document.querySelectorAll(".tabbar a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === (name === "admin" ? "admin/" + (params[0] || "dashboard") : (name || ""))));
     document.getElementById("mainNav").classList.remove("open");
+    document.getElementById("burger")?.setAttribute("aria-expanded", "false");
     app.focus({ preventScroll: true });
   }
 
@@ -47,6 +48,10 @@
     const adm = document.getElementById("navAdmin");
     adm.classList.toggle("is-staff", Store.isStaff());
     document.getElementById("navAdminLabel").textContent = Store.isStaff() ? "Back-office" : "Espace conseillers";
+    // Équipe connectée : barre du bas de l'équipe ; tout le monde connecté : bouton « Me déconnecter »
+    document.querySelector(".tabbar:not(.tabbar-staff)").hidden = Store.isStaff();
+    document.querySelector(".tabbar-staff").hidden = !Store.isStaff();
+    document.getElementById("navLogout").hidden = !me;
     // Connexion ou déconnexion : on réaffiche la page (et on sort d'un retour d'e-mail)
     if (Store.s.ready && Store.s.user !== lastUser) {
       const first = lastUser === undefined; lastUser = Store.s.user;
@@ -58,6 +63,11 @@
   document.getElementById("burger").onclick = (e) => {
     const n = document.getElementById("mainNav"); n.classList.toggle("open");
     e.currentTarget.setAttribute("aria-expanded", n.classList.contains("open"));
+  };
+  document.getElementById("navLogout").onclick = async (e) => {
+    e.preventDefault(); document.getElementById("mainNav").classList.remove("open");
+    try { await Store.logout(); } catch (err) { console.error(err); }
+    toast("Vous êtes déconnecté"); location.hash = "#/";
   };
   document.getElementById("footBrand").textContent = BRAND.tagline;
   // Coordonnées : on n'affiche que les vraies (pas les exemples à compléter)

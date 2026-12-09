@@ -924,3 +924,5 @@ body.no-scroll { overflow: hidden; }
 /* Connexion de l'équipe */
 .staff-login { max-width: 440px; margin: 28px auto 8px; }
 .staff-login .staff-badge { display: inline-flex; align-items: center; gap: 8px; background: var(--ink); color: #fff; font-weight: 700; font-size: .8rem; letter-spacing: .04em; text-transform: uppercase; padding: 6px 12px; border-radius: 999px; }
+@media (max-width: 1060px) { .main-nav a.nav-logout { order: 51; color: var(--muted); } }
+@media (min-width: 1061px) { .main-nav a.nav-logout { display: none; } }
