@@ -355,12 +355,12 @@ async function teamPane(pane) {
     if (!st.supported) { autoBox.innerHTML = `<h4>${ico("calendar-clock")} Sauvegarde automatique</h4><p class="small muted">Disponible avec Chrome ou Edge sur un ordinateur.</p>`; return; }
     const last = st.last ? new Date(st.last).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : null;
     autoBox.innerHTML = `<h4>${ico("calendar-clock")} Sauvegarde automatique</h4>${st.dir
-      ? `<p class="small"><span class="badge ok">Activée</span> Chaque jour, dans le dossier <strong>« ${esc(st.dir)} »</strong> de cet ordinateur, quand l'espace conseiller est ouvert. Les 30 dernières sont gardées.</p>
+      ? `<p class="small"><span class="badge ok">Activée</span> Chaque jour où l'espace conseiller est ouvert sur cet ordinateur, le classement <strong>« ${esc(st.dir)} › Sauvegardes Papiers et Démarches »</strong> est mis à jour : un dossier par client, avec ses conversations et ses documents. Rien n'y est jamais effacé.</p>
          <p class="small muted">${last ? "Dernière sauvegarde : " + esc(last) + "." : "Pas encore de sauvegarde."}</p>
          <div class="btn-row"><button class="btn btn-ghost btn-sm" data-auto="now">${ico("refresh-cw")} Sauvegarder maintenant</button>
            <button class="btn btn-ghost btn-sm" data-auto="pick">${ico("folder-cog")} Changer de dossier</button>
            <button class="btn btn-ghost btn-sm" data-auto="off">${ico("x")} Arrêter</button></div>`
-      : `<p class="small muted">Choisissez un dossier de cet ordinateur (par exemple « Documents\\Sauvegardes P&amp;D ») : une sauvegarde complète s'y rangera chaque jour, tant que l'espace conseiller est ouvert sur cet ordinateur.</p>
+      : `<p class="small muted">Choisissez un dossier de cet ordinateur (par exemple « Documents ») : un dossier « Sauvegardes Papiers et Démarches » y sera créé, avec un dossier par client (ses conversations et ses documents), mis à jour chaque jour où l'espace conseiller est ouvert sur cet ordinateur.</p>
          <button class="btn btn-primary btn-sm" data-auto="pick">${ico("folder-plus")} Choisir le dossier</button>`}`;
     autoBox.querySelectorAll("[data-auto]").forEach(b => b.onclick = async () => {
       const k = b.dataset.auto; b.disabled = true;

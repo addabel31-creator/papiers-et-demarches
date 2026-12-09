@@ -37,32 +37,58 @@ const Sauvegarde = (() => {
 
   const person = (uid) => (Store.s.users || []).find(u => u.id === uid);
 
-  // Ajoute un dossier dans le zip (à la racine, ou dans un sous-dossier) ; renvoie le nombre de documents manquants
-  async function addChat(zip, { c, messages, payments }, folder, progress) {
+  // Où ranger un document : selon qui l'a envoyé, nommé avec sa date (toujours le même nom d'une fois sur l'autre)
+  const DOCS_CLIENT = "Envoyés par le client", DOCS_STAFF = "Envoyés par le conseiller";
+  const day10 = (iso) => new Date(iso).toLocaleDateString("fr-CA");
+
+  /* Range un dossier dans « sink » : { put(path, data), has(path, size) }
+     (un dossier du .zip, ou un vrai dossier de l'ordinateur). Renvoie le nombre de documents introuvables. */
+  async function addChat(sink, { c, messages, payments }, progress) {
     const who = person(c.client) || {};
     const used = new Set(), missing = [];
     const docs = messages.filter(m => m.attachment?.path);
     let n = 0;
     for (const m of docs) {
-      const a = m.attachment;
-      let name = clean(a.name || a.path.split("/").pop(), 80);
-      if (used.has(name.toLowerCase())) name = stamp(m.created_at) + " " + name;
-      used.add(name.toLowerCase());
-      m._file = "documents/" + name;
-      if (m.doc_state === "supprimé") { m._file = null; continue; }
-      const { data: blob } = await sb.storage.from("chat").download(a.path);
-      if (blob) folder.file(m._file, blob); else { missing.push(name); m._file = null; }
+      const a = m.attachment, dir = m.from_staff ? DOCS_STAFF : DOCS_CLIENT;
+      let name = day10(m.created_at) + " - " + clean(a.name || a.path.split("/").pop(), 80);
+      if (used.has((dir + name).toLowerCase())) name = stamp(m.created_at) + " - " + clean(a.name || "document", 80);
+      used.add((dir + name).toLowerCase());
+      m._file = dir + "/" + name;
       progress?.(++n, docs.length);
+      if (m.doc_state === "supprimé") { m._file = null; continue; }
+      if (await sink.has(m._file, a.size)) continue; // déjà sauvegardé : on ne le retélécharge pas
+      const { data: blob } = await sb.storage.from("chat").download(a.path);
+      if (blob) await sink.put(m._file, blob); else { missing.push(name); m._file = null; }
     }
-    folder.file("conversation.html", page(c, who, messages, payments, missing));
+    await sink.put("Conversation.html", page(c, who, messages, payments, missing));
     return missing.length;
   }
+  const zipSink = (folder) => ({ put: async (p, d) => { folder.file(p, d); }, has: async () => false });
+
+  // Fiche du client : qui c'est, et la liste de ses dossiers (liens vers chacun)
+  function clientPage(who, list) {
+    return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(who.name || "Client")}</title>
+<style>body{font-family:Arial,Helvetica,sans-serif;color:#131820;max-width:820px;margin:24px auto;padding:0 16px;line-height:1.5}.muted{color:#59626f}li{margin:6px 0}</style></head><body>
+<p class="muted">Papiers &amp; Démarches — mis à jour le ${esc(dt(new Date().toISOString()))}</p>
+<h1>${esc(who.name || "Client")}</h1>
+${who.email ? `<p>${esc(who.email)}</p>` : ""}${who.phone ? `<p>${esc(who.phone)}</p>` : ""}${who.created ? `<p class="muted">Client depuis le ${esc(dt(who.created))}</p>` : ""}
+<h2>Ses dossiers (${list.length})</h2><ul>${list.map(x => `<li><a href="${esc(encodeURI(x.dir))}/Conversation.html">${esc(x.c.topic)}</a> <span class="muted">— commencé le ${esc(dt(x.c.created_at))}, ${esc(STATUT[x.c.status] || x.c.status)}</span></li>`).join("")}</ul>
+<p class="muted">Dans chaque dossier : « Conversation.html » (les échanges) et les documents, rangés dans « ${DOCS_CLIENT} » et « ${DOCS_STAFF} ».</p></body></html>`;
+  }
+
+  // Noms des dossiers clients : « DUPONT Nadia » ; e-mail ajouté seulement pour deux clients du même nom
+  function clientNames(ids) {
+    const base = (id) => { const u = person(id) || {}; return clean(((u.last || "").toUpperCase() + " " + (u.first || "")).trim() || u.name || "Client", 50); };
+    const count = {}; ids.forEach(id => { const b = base(id); count[b] = (count[b] || 0) + 1; });
+    return Object.fromEntries(ids.map(id => { const b = base(id); return [id, count[b] > 1 ? clean(b + " - " + (person(id)?.email || id.slice(0, 8)), 90) : b]; }));
+  }
+  const chatDir = (c) => clean(day10(c.created_at) + " " + c.topic, 70);
 
   function page(c, who, messages, payments, missing) {
     const author = (m) => m.from_staff ? (person(m.author)?.first ? person(m.author).first + " (conseiller)" : "Conseiller") : (who.name || "Client");
     const rows = messages.map(m => {
       const a = m.attachment;
-      const file = a ? (m._file ? `<a href="${esc(m._file)}">📎 ${esc(a.name || "document")}</a>`
+      const file = a ? (m._file ? `<a href="${esc(encodeURI(m._file))}">📎 ${esc(a.name || "document")}</a>`
         : `<span class="muted">📎 ${esc(a.name || "document")} — ${m.doc_state === "supprimé" ? "supprimé" : "fichier introuvable"}</span>`) : "";
       const state = m.doc_state === "refusé" ? `<div class="muted">Document refusé${m.doc_note ? " : " + esc(m.doc_note) : ""}</div>` : "";
       return `<div class="msg ${m.from_staff ? "staff" : "client"}"><div class="meta"><strong>${esc(author(m))}</strong> · ${esc(dt(m.created_at))}</div>
@@ -89,7 +115,7 @@ ${c.question ? `<h2>Demande de départ</h2><div class="msg client">${esc(c.quest
 <h2>Conversation</h2>${rows || `<p class="muted">Aucun message.</p>`}
 ${pays}
 ${missing.length ? `<p class="muted">Fichiers introuvables au moment de la sauvegarde : ${missing.map(esc).join(", ")}</p>` : ""}
-<p class="muted" style="margin-top:32px;font-size:.85rem">Les documents sont dans le dossier « documents » à côté de ce fichier. Pour imprimer : Ctrl + P.</p>
+<p class="muted" style="margin-top:32px;font-size:.85rem">Les documents sont rangés à côté de ce fichier, dans « ${DOCS_CLIENT} » et « ${DOCS_STAFF} ». Pour imprimer : Ctrl + P.</p>
 </body></html>`;
   }
 
@@ -105,41 +131,72 @@ ${missing.length ? `<p class="muted">Fichiers introuvables au moment de la sauve
     const who = person(data.c.client) || {};
     const zip = new JSZip();
     toast("Préparation du dossier…");
-    const miss = await addChat(zip, data, zip, (i, n) => toast(`Préparation du dossier… document ${i} sur ${n}`));
+    const miss = await addChat(zipSink(zip), data, (i, n) => toast(`Préparation du dossier… document ${i} sur ${n}`));
     const blob = await zip.generateAsync({ type: "blob" });
     save(blob, `${clean(who.name || "Client", 40)} - ${clean(data.c.topic, 40)} - ${today()}.zip`);
     toast(miss ? `Dossier téléchargé (${miss} document${miss > 1 ? "s" : ""} introuvable${miss > 1 ? "s" : ""})` : "Dossier téléchargé");
     return blob;
   }
 
-  // Tous les dossiers : un dossier par client, un sous-dossier par demande
+  /* Parcourt tous les dossiers, client par client, et les range avec makeSink(chemin) :
+     « DUPONT Nadia/Fiche client.html » et « DUPONT Nadia/2026-12-01 Titre de séjour/… » */
+  async function eachClient(makeSink, onStep) {
+    const { data: chats, error } = await sb.from("chats").select("id, client, topic, status, created_at").order("created_at");
+    if (error) throw new Error("La liste des dossiers n'a pas pu être lue");
+    const all = chats || [], byClient = new Map();
+    all.forEach(c => { if (!byClient.has(c.client)) byClient.set(c.client, []); byClient.get(c.client).push(c); });
+    const names = clientNames([...byClient.keys()]);
+    let miss = 0, i = 0;
+    for (const [uid, list] of byClient) {
+      const used = new Set(), entries = [];
+      for (const c of list) {
+        i++; onStep?.(i, all.length);
+        let dir = chatDir(c); for (let k = 2; used.has(dir.toLowerCase()); k++) dir = chatDir(c) + " (" + k + ")";
+        used.add(dir.toLowerCase());
+        miss += await addChat(makeSink(names[uid] + "/" + dir), await fetchChat(c.id));
+        entries.push({ c, dir });
+      }
+      await makeSink(names[uid]).put("Fiche client.html", clientPage(person(uid) || {}, entries));
+    }
+    return { count: all.length, clients: byClient.size, miss };
+  }
+
+  // Tout dans un .zip (bouton « Tout sauvegarder »)
   async function tout(onStep) {
     const JSZip = await loadZip();
-    const { data: chats, error } = await sb.from("chats").select("id, client, topic, created_at").order("created_at");
-    if (error) throw new Error("La liste des dossiers n'a pas pu être lue");
-    const zip = new JSZip(), names = new Set();
-    let miss = 0, i = 0;
-    for (const ch of chats || []) {
-      i++; onStep?.(i, chats.length);
-      const who = person(ch.client) || {};
-      const base = `${clean(who.name || "Client", 40)}/${ch.created_at.slice(0, 10)} ${clean(ch.topic, 40)}`;
-      let dir = base; for (let k = 2; names.has(dir); k++) dir = base + " (" + k + ")";
-      names.add(dir);
-      miss += await addChat(zip, await fetchChat(ch.id), zip.folder(dir));
-    }
-    zip.file("LISEZ-MOI.txt", `Sauvegarde Papiers & Démarches du ${dt(new Date().toISOString())}\r\n${chats.length} dossier(s), rangés par client.\r\nDans chaque dossier : ouvrez « conversation.html » (double-clic) ; les pièces sont dans « documents ».\r\n`);
+    const zip = new JSZip();
+    const r = await eachClient((p) => zipSink(zip.folder(p)), onStep);
+    zip.file("LISEZ-MOI.txt", `Sauvegarde Papiers & Démarches du ${dt(new Date().toISOString())}\r\n${r.clients} client(s), ${r.count} dossier(s).\r\nUn dossier par client : ouvrez « Fiche client.html » (double-clic), puis chaque dossier et sa « Conversation.html ».\r\nLes documents sont rangés dans « ${DOCS_CLIENT} » et « ${DOCS_STAFF} ».\r\n`);
     const blob = await zip.generateAsync({ type: "blob" });
-    return { blob, name: `Sauvegarde Papiers et Démarches - ${today()}.zip`, count: chats.length, miss };
+    return { ...r, blob, name: `Sauvegarde Papiers et Démarches - ${today()}.zip` };
+  }
+
+  // Un vrai dossier de l'ordinateur : crée les sous-dossiers au besoin, ne supprime jamais rien
+  function dirSink(root, base) {
+    const parts = (p) => (base + "/" + p).split("/").filter(Boolean);
+    const walk = async (segs, create) => { let d = root; for (const s of segs) d = await d.getDirectoryHandle(s, { create }); return d; };
+    return {
+      async put(p, data) {
+        const segs = parts(p), file = segs.pop(), d = await walk(segs, true);
+        const w = await (await d.getFileHandle(file, { create: true })).createWritable(); await w.write(data); await w.close();
+      },
+      async has(p, size) {
+        try { const segs = parts(p), file = segs.pop(), d = await walk(segs, false); const f = await (await d.getFileHandle(file)).getFile(); return size == null || f.size === size; }
+        catch { return false; }
+      },
+    };
   }
 
   /* ---------------------------------------------------------
      Sauvegarde automatique dans un dossier de l'ordinateur
      (Chrome / Edge sur ordinateur). Le gérant choisit le dossier
-     une fois ; ensuite, une sauvegarde par jour s'y range quand
-     l'espace conseiller est ouvert. On garde les 30 dernières.
+     une fois ; ensuite, chaque jour où l'espace conseiller est
+     ouvert, le classement par client y est mis à jour
+     (« Sauvegardes Papiers et Démarches/DUPONT Nadia/… »).
+     Rien n'est jamais effacé de ce dossier.
      --------------------------------------------------------- */
-  const KEEP = 30, EVERY = 20 * 3600 * 1000; // au plus une par jour (20 h d'écart)
-  const PREFIX = "Sauvegarde Papiers et Démarches - ";
+  const EVERY = 20 * 3600 * 1000; // au plus une par jour (20 h d'écart)
+  const COMMON = "Sauvegardes Papiers et Démarches"; // le dossier commun, toujours le même nom
   const LAST = "pd_autosave_last";
   const supported = () => "showDirectoryPicker" in window;
   // Petit coffre IndexedDB : le « dossier choisi » ne peut pas aller dans localStorage
@@ -164,13 +221,8 @@ ${missing.length ? `<p class="muted">Fichiers introuvables au moment de la sauve
     return ask ? (await h.requestPermission(o)) === "granted" : false;
   }
   async function writeTo(h, onStep) {
-    const r = await tout(onStep);
-    const fh = await h.getFileHandle(r.name, { create: true });
-    const w = await fh.createWritable(); await w.write(r.blob); await w.close();
-    // On ne garde que les 30 sauvegardes les plus récentes (le nom contient la date)
-    const old = [];
-    for await (const [name, e] of h.entries()) if (e.kind === "file" && name.startsWith(PREFIX) && name.endsWith(".zip")) old.push(name);
-    old.sort().reverse().slice(KEEP).forEach(n => h.removeEntry(n).catch(() => {}));
+    const r = await eachClient((p) => dirSink(h, COMMON + "/" + p), onStep);
+    await dirSink(h, COMMON).put("LISEZ-MOI.txt", `Sauvegarde Papiers & Démarches, mise à jour le ${dt(new Date().toISOString())}\r\n${r.clients} client(s), ${r.count} dossier(s).\r\nUn dossier par client : ouvrez « Fiche client.html » (double-clic), puis chaque dossier et sa « Conversation.html ».\r\nLes documents sont rangés dans « ${DOCS_CLIENT} » et « ${DOCS_STAFF} ».\r\nCe classement est mis à jour chaque jour ; rien n'y est jamais effacé.\r\n`);
     localStorage.setItem(LAST, Date.now());
     return r;
   }
