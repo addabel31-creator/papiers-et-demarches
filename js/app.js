@@ -105,6 +105,7 @@
     const w = document.createElement("span"); w.className = "pw-wrap"; i.replaceWith(w); w.appendChild(i);
     const b = document.createElement("button"); b.type = "button"; b.className = "pw-eye";
     const set = (show) => { i.type = show ? "text" : "password"; b.setAttribute("aria-label", show ? "Masquer le mot de passe" : "Afficher le mot de passe"); b.setAttribute("aria-pressed", show); b.innerHTML = `<i data-lucide="${show ? "eye-off" : "eye"}"></i>`; };
+    b.onmousedown = (e) => e.preventDefault(); // garde le curseur dans le champ
     b.onclick = () => { set(i.type === "password"); i.focus(); };
     set(false); w.appendChild(b);
   });
