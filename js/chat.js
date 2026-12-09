@@ -738,7 +738,7 @@ const Chat = (() => {
                 <span class="small">${who.email ? `<a href="mailto:${esc(who.email)}">${esc(who.email)}</a>` : ""}${who.phone ? ` · <a href="tel:${esc(who.phone)}">${esc(who.phone)}</a>` : ""}</span>
                 <span class="small muted">${esc(c.topic)} · depuis ${esc(day(c.created_at).toLowerCase())}</span></div>
               ${stBadge(c.status)}</div>
-            <div class="btn-row chat-actions">${actions}</div>
+            <div class="btn-row chat-actions">${actions}${typeof Sauvegarde !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-save title="Conversation, documents et paiements dans un fichier .zip">${ico("download")} Télécharger le dossier</button>` : ""}</div>
             <div class="segs" role="tablist">${seg}</div>
             ${body}
           </div>`;
@@ -756,6 +756,12 @@ const Chat = (() => {
         if (!blob) return toast("Document introuvable");
         window.open(URL.createObjectURL(blob), "_blank");
       });
+      const sv = pane.querySelector("[data-save]");
+      if (sv && c) sv.onclick = async () => {
+        sv.disabled = true;
+        try { await Sauvegarde.dossier(c.id); } catch (e) { toast(e.message); }
+        sv.disabled = false;
+      };
       pane.querySelectorAll("[data-st]").forEach(b => b.onclick = async () => {
         const st = b.dataset.st;
         if (st === "fermé" && !confirm(c.status === "demande" ? "Refuser cette demande ? Le client pourra en faire une nouvelle." : "Clôturer ce dossier ? Le client verra que son dossier est clôturé et ne pourra plus écrire dans cette conversation.")) return;

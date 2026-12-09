@@ -306,7 +306,13 @@ async function teamPane(pane) {
   const me = Store.me(), people = data || [];
   const reload = () => teamPane(pane);
   const ROLE = (p) => p.role === "gerant" ? "Gérant" : p.gender === "f" ? "Conseillère" : "Conseiller";
-  pane.innerHTML = `<div class="card team-card">
+  pane.innerHTML = `<div class="card team-card save-card">
+      <h3 style="margin-top:0">${ico("hard-drive-download")} Sauvegarde</h3>
+      <p class="small muted" style="margin:0 0 10px">Télécharge tous les dossiers dans un seul fichier .zip, rangés par client : conversations lisibles et imprimables, documents et paiements. Rangez-le sur votre ordinateur, une clé USB ou un Drive.</p>
+      <button class="btn btn-primary btn-sm" id="saveAll">${ico("download")} Tout sauvegarder</button>
+      <span class="small muted" id="saveStep" aria-live="polite"></span>
+    </div>
+    <div class="card team-card">
       <h3 style="margin-top:0">${ico("users-round")} L'équipe (${people.filter(p => p.active).length})</h3>
       <ul class="team-list">${people.map(p => `<li class="team-row${p.active ? "" : " off"}">
         <span class="avatar" aria-hidden="true">${esc(((p.first_name || "?")[0] + ((p.last_name || "")[0] || "")).toUpperCase())}</span>
@@ -331,6 +337,16 @@ async function teamPane(pane) {
       <button class="btn btn-primary">${ico("user-plus")} Créer le compte</button>
     </form>`;
   const $ = (s) => pane.querySelector(s);
+  $("#saveAll").onclick = async () => {
+    const b = $("#saveAll"), step = $("#saveStep"); b.disabled = true;
+    try {
+      const r = await Sauvegarde.tout((i, n) => { step.textContent = ` Préparation : dossier ${i} sur ${n}…`; });
+      step.textContent = " Création du fichier…";
+      Sauvegarde.save(r.blob, r.name);
+      step.textContent = ` ${r.count} dossier${r.count > 1 ? "s" : ""} sauvegardé${r.count > 1 ? "s" : ""}${r.miss ? ` (${r.miss} document${r.miss > 1 ? "s" : ""} introuvable${r.miss > 1 ? "s" : ""})` : ""}.`;
+    } catch (e) { toast(e.message); step.textContent = ""; }
+    b.disabled = false;
+  };
   let loginTouched = false;
   $("#tLogin").oninput = () => { loginTouched = true; };
   $("#tFirst").oninput = () => { if (!loginTouched) $("#tLogin").value = loginFrom($("#tFirst").value); };
