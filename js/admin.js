@@ -6,18 +6,34 @@
    ========================================================= */
 Views.admin = (el, [tab, sub]) => {
   const me = Store.me();
-  if (!me) {
-    el.innerHTML = pageHead({ title: "Back-office" }) + `<div class="page-body"><div class="card stack" style="max-width:440px">
-      <h3>${ico("lock")} Espace réservé à l'équipe</h3>
-      <p class="muted">Connectez-vous avec votre compte de l'agence pour accéder au back-office.</p>
-      <a class="btn btn-primary" href="#/compte?next=admin">${ico("log-in")} Se connecter</a></div></div>`;
-    return;
-  }
-  if (!Store.isStaff()) {
-    el.innerHTML = pageHead({ title: "Back-office" }) + `<div class="page-body"><div class="card stack" style="max-width:440px">
-      <h3>${ico("lock")} Accès réservé à l'équipe</h3>
-      <p class="muted">Cet espace est réservé aux membres de l'agence.</p>
-      <a class="btn btn-ghost" href="#/">${ico("house")} Retour à l'accueil</a></div></div>`;
+  // Connexion de l'équipe : séparée de l'espace client
+  if (!me || !Store.isStaff()) {
+    el.innerHTML = `<div class="page-body"><div class="card stack staff-login">
+      <span class="staff-badge">${ico("shield-check")} Espace conseillers</span>
+      <h1 style="font-size:1.6rem;margin:4px 0 0">Connexion de l'équipe</h1>
+      <p class="muted" style="margin:0">Réservé aux conseillers et à l'administrateur de l'agence. Les clients se connectent dans <a href="#/compte">Mon espace</a>.</p>
+      ${me ? `<div class="notice warn">${ico("lock")}<p>Vous êtes connecté avec un <strong>compte client</strong> (${esc(me.email || "")}). Déconnectez-vous pour entrer avec votre compte de l'équipe.</p></div>
+        <button type="button" class="btn btn-primary" id="staffOut">${ico("log-out")} Me déconnecter</button>`
+      : `<form id="fStaff" class="stack" novalidate>
+        <div class="field"><label for="sEmail">E-mail de l'équipe</label><input id="sEmail" type="email" autocomplete="username" required></div>
+        <div class="field"><label for="sPw">Mot de passe</label><input id="sPw" type="password" autocomplete="current-password" required></div>
+        <button class="btn btn-primary">${ico("log-in")} Entrer dans le back-office</button>
+        <p class="small" style="margin:0;text-align:center"><a href="#/compte/oubli">Mot de passe oublié ?</a></p></form>`}
+      </div></div>`;
+    const out = el.querySelector("#staffOut");
+    if (out) out.onclick = async () => { await Store.logout(); };
+    const f = el.querySelector("#fStaff");
+    if (f) f.onsubmit = async (e) => {
+      e.preventDefault();
+      const email = el.querySelector("#sEmail").value.trim().toLowerCase(), pw = el.querySelector("#sPw").value;
+      if (!email || !pw) return toast("Indiquez votre e-mail et votre mot de passe");
+      const btn = f.querySelector("button.btn-primary"); btn.disabled = true;
+      let r; try { r = await Store.signIn(email, pw); } catch { r = { ok: false }; }
+      btn.disabled = false;
+      if (!r.ok) return toast("E-mail ou mot de passe incorrect");
+      if (!Store.isStaff()) { await Store.logout(); return toast("Ce compte n'est pas un compte de l'équipe"); }
+      toast("Bonjour " + (r.user?.first || ""));
+    };
     return;
   }
 

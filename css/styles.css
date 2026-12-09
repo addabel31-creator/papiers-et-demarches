@@ -913,3 +913,14 @@ body.no-scroll { overflow: hidden; }
 .ik { display: inline-flex; vertical-align: middle; border: 1.5px solid currentColor; border-radius: 7px; padding: 2px 6px; margin: 0 2px; background: var(--soft); }
 @media (min-width: 761px) { .nav-install { display: none !important; } }
 .essai-flag { position: fixed; top: 0; left: 50%; transform: translateX(-50%); z-index: 60; background: #e2622b; color: #fff; font-weight: 700; font-size: .72rem; letter-spacing: .04em; text-transform: uppercase; padding: 3px 12px; border-radius: 0 0 10px 10px; pointer-events: none; }
+
+/* ---------- Entrée « Espace conseillers » du menu ---------- */
+.main-nav a.nav-admin { display: inline-flex; align-items: center; gap: 8px; }
+@media (min-width: 1061px) { .main-nav a.nav-admin:not(.is-staff) { display: none; } }
+@media (max-width: 1060px) {
+  .main-nav a.nav-admin { order: 50; margin-top: 10px; border-top: 1px solid var(--rule); border-radius: 0; padding-top: 16px; color: var(--muted); }
+  .main-nav a.nav-admin.is-staff { color: var(--accent-ink); }
+}
+/* Connexion de l'équipe */
+.staff-login { max-width: 440px; margin: 28px auto 8px; }
+.staff-login .staff-badge { display: inline-flex; align-items: center; gap: 8px; background: var(--ink); color: #fff; font-weight: 700; font-size: .8rem; letter-spacing: .04em; text-transform: uppercase; padding: 6px 12px; border-radius: 999px; }

@@ -44,7 +44,9 @@
     document.getElementById("cartCount").textContent = Store.s.cart.length;
     const me = Store.me();
     document.getElementById("navAccount").textContent = me ? (me.first || me.name.split(" ")[0]) : "Mon espace";
-    document.getElementById("navAdmin").hidden = !Store.isStaff();
+    const adm = document.getElementById("navAdmin");
+    adm.classList.toggle("is-staff", Store.isStaff());
+    document.getElementById("navAdminLabel").textContent = Store.isStaff() ? "Back-office" : "Espace conseillers";
     // Connexion ou déconnexion : on réaffiche la page (et on sort d'un retour d'e-mail)
     if (Store.s.ready && Store.s.user !== lastUser) {
       const first = lastUser === undefined; lastUser = Store.s.user;
