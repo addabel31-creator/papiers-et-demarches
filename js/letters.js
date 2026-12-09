@@ -114,8 +114,12 @@ Views.courrier = (el, _p, query) => {
   const civs = () => type().title.split(" / ");
   const head = () => pageHead({ title: "Écrire à l'administration", sub: "Rédigez votre lettre gratuitement avec nos modèles, ou confiez la rédaction et l'envoi à un conseiller." });
 
+  let shownStep = null;
   function render() {
     if (!st.civ || !civs().includes(st.civ)) st.civ = civs()[0];
+    // Étape suivante : on remonte en haut de la page pour la voir
+    if (shownStep !== null && shownStep !== st.step) requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: "instant" }));
+    shownStep = st.step;
     if (!st.kind) return chooser();
     const title = st.kind === "pro" ? `${ico("pen-line")} ${LETTER_SERVICE.label} · ${priceOr(Store.letterServicePrice(), "tarif à définir")}` : `${ico("file-text")} Je rédige moi-même · gratuit`;
     el.innerHTML = head() + `<div class="page-body"><div class="sheet" style="padding:16px 22px 4px;margin-bottom:18px">

@@ -9,6 +9,14 @@ const subOf = (c, id) => c?.subs.find(s => s.id === id);
 const demOf = (id) => DEMARCHES.find(d => d.id === id);
 const minPrice = (d) => Math.min(...["verif", "complet"].map(f => Store.demPrice(d, f)).filter(p => p > 0));
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+/* Amène un bloc en haut de l'écran, juste sous l'en-tête collant */
+function scrollToBlock(node) {
+  if (!node) return;
+  const head = document.querySelector(".site-header")?.offsetHeight || 0;
+  const y = node.getBoundingClientRect().top + window.scrollY - head - 12;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: Math.max(0, y), behavior: calm ? "auto" : "smooth" });
+}
 const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /* Une démarche dans une liste : titre, résumé, gratuit, prix */
@@ -63,8 +71,8 @@ Views.home = (el) => {
   const g = { step: "cat", cat: null, sub: null, dem: null, a: {}, hist: [] };
   const tile = (attrs, icon, label, hint = "") => `<button type="button" class="tile" ${attrs}>
     <span class="tile-ico">${ico(icon)}</span><span class="tile-text"><strong>${esc(label)}</strong>${hint ? `<span>${esc(hint)}</span>` : ""}</span>${ico("chevron-right")}</button>`;
-  const total = 6; // thème, sujet, démarche, 3 questions
-  const stepIndex = () => ({ cat: 1, sub: 2, dem: 3, etat: 4, urgence: 5, aide: 6 })[g.step] || total;
+  const total = 7; // thème, sujet, démarche, pièces, 3 questions
+  const stepIndex = () => ({ cat: 1, sub: 2, dem: 3, pieces: 4, etat: 5, urgence: 6, aide: 7 })[g.step] || total;
 
   function go(step) { g.hist.push(g.step); g.step = step; draw(true); }
   function back() { g.step = g.hist.pop() || "cat"; draw(true); }
@@ -79,10 +87,30 @@ Views.home = (el) => {
       <div class="tiles">${c.subs.map(x => tile(`data-sub="${x.id}"`, x.icon || c.icon, x.label, plural(DEMARCHES.filter(d => d.sub === x.id).length, "démarche", "démarches"))).join("")}</div>`;
     if (g.step === "dem") return `<h2 class="guide-q" tabindex="-1">Quelle démarche ?</h2>
       <div class="tiles">${DEMARCHES.filter(d => d.cat === g.cat && d.sub === g.sub).map(d => tile(`data-dem="${d.id}"`, s?.icon || c.icon, d.title, d.summary)).join("")}</div>`;
+    if (g.step === "pieces") return pieces();
     const q = GUIDE_QUESTIONS.find(x => x.id === g.step);
     if (q) return `<h2 class="guide-q" tabindex="-1">${q.title}</h2>
       <div class="tiles" role="radiogroup" aria-label="${esc(q.title)}">${q.options.map(o => tile(`data-ans="${o.v}" role="radio" aria-checked="${g.a[q.id] === o.v}"`, o.icon, o.label, o.hint || "")).join("")}</div>`;
     return result();
+  }
+
+  /* Les pièces à fournir, à cocher : c'est gratuit, on les montre tout de suite */
+  function pieces() {
+    const d = demOf(g.dem);
+    return `<h2 class="guide-q" tabindex="-1">Les pièces à fournir</h2>
+      <p class="guide-dem">${ico("file-text")} ${esc(d.title)}</p>
+      <section class="printable guide-pieces">
+        <p class="muted small" style="margin:0">Cochez ce que vous avez déjà. C'est gratuit, et gardé sur cet appareil.</p>
+        <ul class="checklist" id="gcl">${d.docs.map((x, i) => `<li><input type="checkbox" id="gcl${i}" data-i="${i}"><label for="gcl${i}">${esc(x)}</label></li>`).join("")}</ul>
+        <div class="progress" aria-hidden="true"><span id="gclBar"></span></div>
+        <p class="progress-line" id="gclProgress"></p>
+      </section>
+      ${d.official ? `<p class="small" style="margin:12px 0 0">${ico("external-link")} La démarche se fait sur <a href="${d.official.url}" target="_blank" rel="noopener">${esc(d.official.label)}</a>${d.officialFree ? ", gratuitement" : ""}.</p>` : ""}
+      <div class="guide-next">
+        <button type="button" class="btn btn-primary" data-next-help>Me faire aider pour ce dossier ${ico("arrow-right")}</button>
+        <div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-print>${ico("printer")} Imprimer la liste</button>
+          <a class="btn btn-ghost btn-sm" href="#/demarche/${d.id}">${ico("file-text")} Formulaires et tarifs</a></div>
+      </div>`;
   }
 
   /* Recommandation selon les réponses (orientation, pas un avis juridique) */
@@ -134,7 +162,23 @@ Views.home = (el) => {
     box.querySelectorAll("[data-link]").forEach(b => b.onclick = () => location.hash = b.dataset.link);
     box.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => { g.cat = b.dataset.cat; const c = catOf(g.cat); if (c.subs.length === 1) { g.sub = c.subs[0].id; afterSub(); } else go("sub"); });
     box.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => { g.sub = b.dataset.sub; afterSub(); });
-    box.querySelectorAll("[data-dem]").forEach(b => b.onclick = () => { g.dem = b.dataset.dem; go("etat"); });
+    box.querySelectorAll("[data-dem]").forEach(b => b.onclick = () => { g.dem = b.dataset.dem; go("pieces"); });
+    box.querySelector("[data-next-help]")?.addEventListener("click", () => go("etat"));
+    box.querySelector("[data-print]")?.addEventListener("click", () => window.print());
+    const gcl = box.querySelector("#gcl");
+    if (gcl) { // même mémoire que la fiche démarche
+      const d = demOf(g.dem), k = "pd_cl_" + d.id;
+      let checked = []; try { checked = JSON.parse(localStorage.getItem(k) || "[]"); } catch {}
+      const upd = () => {
+        box.querySelector("#gclProgress").innerHTML = checked.length === d.docs.length ? `${ico("circle-check")} <strong>Toutes les pièces sont réunies</strong>` : `<strong>${checked.length} / ${d.docs.length}</strong> pièces réunies`;
+        box.querySelector("#gclBar").style.width = (checked.length / d.docs.length * 100) + "%";
+      };
+      gcl.querySelectorAll("input").forEach(i => {
+        i.checked = checked.includes(+i.dataset.i);
+        i.onchange = () => { checked = [...gcl.querySelectorAll("input:checked")].map(x => +x.dataset.i); try { localStorage.setItem(k, JSON.stringify(checked)); } catch {} upd(); };
+      });
+      upd();
+    }
     box.querySelectorAll("[data-ans]").forEach(b => b.onclick = () => {
       g.a[g.step] = b.dataset.ans;
       const order = GUIDE_QUESTIONS.map(q => q.id), n = order.indexOf(g.step);
@@ -145,25 +189,14 @@ Views.home = (el) => {
       Store.addToCart({ kind: "demarche", ref: d.id, formula: f, title: `${d.title} – ${FORMULAS[f].label}`, price: Store.demPrice(d, f) });
       toast("Ajouté au panier"); location.hash = "#/panier";
     });
-    if (focus) { box.querySelector(".guide-q")?.focus({ preventScroll: true }); box.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    if (focus) { box.querySelector(".guide-q")?.focus({ preventScroll: true }); scrollToBlock(box); }
   }
   function afterSub() {
     const ds = DEMARCHES.filter(d => d.cat === g.cat && d.sub === g.sub);
-    if (ds.length === 1) { g.dem = ds[0].id; g.hist.push(g.step); g.step = "etat"; draw(true); }
+    if (ds.length === 1) { g.dem = ds[0].id; g.hist.push(g.step); g.step = "pieces"; draw(true); }
     else go("dem");
   }
 
-  /* Situations du mur : une démarche précise, un point de départ du parcours, ou une page */
-  const SITUATIONS = [
-    { art: "courrier", title: "J'ai reçu une lettre que je ne comprends pas", go: "On vous l'explique au téléphone", href: "#/rdv" },
-    { art: "argent", title: "La CAF ou les impôts me réclament de l'argent", go: "Contester ou demander un délai", href: "#/courrier" },
-    { art: "retraite", title: "Je prépare ma retraite", go: "La demande, les trimestres", href: "#/demarche/retraite" },
-    { art: "titre", title: "Mon titre de séjour expire bientôt", go: "Le renouveler à temps", href: "#/demarche/renouvellement" },
-    { art: "logement", title: "Je cherche un logement", go: "La demande de logement social", href: "#/demarche/logement-social" },
-    { art: "vehicule", title: "Mon permis, ma carte grise", go: "Échange, perte, immatriculation", start: ["identite"] },
-    { art: "travail", title: "Je cherche du travail", go: "CV, lettre, France Travail", start: ["emploi"] },
-    { art: "appel", title: "Je ne sais pas par où commencer", go: "Un conseiller vous appelle", href: "#/rdv" },
-  ];
   const STORY = [
     { h: "Mardi, 8 h. Une lettre officielle.", p: "La CAF, les impôts, la préfecture… Des mots compliqués, une date limite. Vous ne savez pas par où commencer. Ça arrive à tout le monde." },
     { h: "Le lendemain, un conseiller vous appelle.", p: "Au créneau que vous avez choisi. Il lit la lettre avec vous et vous dit, simplement, ce qu'il faut faire." },
@@ -187,17 +220,11 @@ Views.home = (el) => {
       <span class="bubble bubble-2">On regarde ensemble ?</span>
     </div>
   </section>
-  <p class="langs">${ico("languages")}<span>On vous répond en <strong>français</strong> ou en <strong>darija</strong>. En <strong>anglais</strong> sur demande, avec un conseiller qui le parle.</span></p>
-
-  <section class="section" aria-labelledby="sitTitle">
-    <h2 id="sitTitle" class="home-h2">Vous vous reconnaissez ?</h2>
-    <p class="home-sub">Touchez votre situation : on vous emmène au bon endroit.</p>
-    <ul class="sit-wall">
-      ${SITUATIONS.map((x, i) => `<li><a class="sit" href="${x.href || "#guide"}" ${x.start ? `data-start="${x.start.join("/")}"` : ""}>
-        <span class="sit-art">${ART.sit[x.art]()}</span>
-        <span class="sit-text"><strong>${esc(x.title)}</strong><span>${esc(x.go)}&nbsp;${ico("arrow-right")}</span></span></a></li>`).join("")}
-    </ul>
+  <section class="guide-section" aria-label="Trouver ma démarche">
+    <div class="guide card" id="guide" aria-live="polite"></div>
+    <p class="guide-alt">Vous connaissez déjà votre démarche ? <a href="#/demarches">Voir toutes les démarches</a></p>
   </section>
+  <p class="langs">${ico("languages")}<span>On vous répond en <strong>français</strong> ou en <strong>darija</strong>. En <strong>anglais</strong> sur demande, avec un conseiller qui le parle.</span></p>
 
   <section class="section" aria-labelledby="storyTitle">
     <h2 id="storyTitle" class="home-h2">Comment ça se passe, en vrai</h2>
@@ -209,29 +236,11 @@ Views.home = (el) => {
     </ol>
   </section>
 
-  <section class="section guide-section" aria-labelledby="guideTitle">
-    <h2 id="guideTitle" class="home-h2">Trouvons votre démarche</h2>
-    <p class="home-sub">Quelques questions, rien à écrire : touchez les cases. Nous vous disons quoi faire, et ce qui est gratuit.</p>
-    <div class="guide card" id="guide" aria-live="polite"></div>
-    <p class="guide-alt">Vous connaissez déjà votre démarche ? <a href="#/demarches">Voir toutes les démarches</a></p>
-  </section>
-
   <section class="section">
     <div class="notice info">${ico("info")}<p><strong>En toute transparence :</strong> nous sommes une entreprise privée. La plupart des démarches peuvent être faites gratuitement sur les sites officiels (ANEF, ANTS, casier-judiciaire.justice.gouv.fr…). Nos tarifs paient uniquement notre accompagnement ; les taxes et timbres fiscaux restent dus à l'État.</p></div>
   </section>`;
 
-  const toGuide = () => el.querySelector("#guide").scrollIntoView({ behavior: "smooth", block: "start" });
-  el.querySelectorAll("[data-scroll-guide]").forEach(a => a.onclick = (e) => { e.preventDefault(); toGuide(); el.querySelector("#guide .tile")?.focus({ preventScroll: true }); });
-  el.querySelectorAll("[data-start]").forEach(a => a.onclick = (e) => {
-    e.preventDefault();
-    const [cat, sub] = a.dataset.start.split("/");
-    const c = catOf(cat);
-    Object.assign(g, { cat, sub: null, dem: null, a: {} });
-    // Même historique que si la personne avait touché les cases elle-même
-    if (sub) { Object.assign(g, { sub, step: "sub", hist: ["cat"] }); afterSub(); }
-    else if (c.subs.length === 1) { Object.assign(g, { sub: c.subs[0].id, step: "cat", hist: [] }); afterSub(); }
-    else { Object.assign(g, { step: "sub", hist: ["cat"] }); draw(true); }
-  });
+  el.querySelectorAll("[data-scroll-guide]").forEach(a => a.onclick = (e) => { e.preventDefault(); scrollToBlock(el.querySelector("#guide")); el.querySelector("#guide .tile")?.focus({ preventScroll: true }); });
   draw(false);
 };
 
@@ -276,6 +285,11 @@ Views.demarches = (el, [cat, sub], query) => {
     for (const k of CATEGORIES) for (const x of k.subs) {
       const ds = found.filter(d => d.cat === k.id && d.sub === x.id);
       if (ds.length) groups.push({ k, x, ds });
+    }
+    if (!c && !nq && matchMedia("(max-width: 900px)").matches) {
+      el.querySelector("#list").innerHTML = `<div class="tiles" style="margin-top:14px">${CATEGORIES.map(k => `<a class="tile" href="#/demarches/${k.id}">
+        <span class="tile-ico">${ico(k.icon)}</span><span class="tile-text"><strong>${esc(k.label)}</strong><span>${esc(k.desc)}</span></span>${ico("chevron-right")}</a>`).join("")}</div>`;
+      return;
     }
     const label = (g) => c && !nq ? esc(g.x.label) : `${esc(g.k.label)} ${ico("chevron-right")} ${esc(g.x.label)}`;
     el.querySelector("#list").innerHTML = (nq ? `<p class="muted small" style="margin:14px 0 0">${plural(found.length, "résultat", "résultats")} pour « ${esc(q)} » dans toutes les catégories.</p>` : "") +
@@ -478,24 +492,25 @@ Views.tarifs = (el) => {
   <div class="page-body">
   <section class="section" style="margin-top:0">
     <h2>Quelle aide choisir ?</h2>
-    <div class="card table-wrap compare" style="padding:0"><table>
+    <div class="card table-wrap compare" style="padding:0"><table class="stack-table">
       <thead><tr><th>Qui fait quoi</th><th>Gratuit</th><th>${FORMULAS.verif.label}</th><th>${FORMULAS.complet.label}</th></tr></thead>
       <tbody>
-        <tr><td>Liste des pièces, formulaires et lien officiel</td><td>${ico("check")}<span class="sr-only">Oui</span></td><td>${ico("check")}<span class="sr-only">Oui</span></td><td>${ico("check")}<span class="sr-only">Oui</span></td></tr>
-        <tr><td>Préparer le dossier (pièces et formulaires)</td><td>Vous</td><td>Vous</td><td><strong>Le conseiller</strong> remplit les formulaires</td></tr>
-        <tr><td>Vérifier que le dossier correspond à votre situation</td><td><span class="muted" aria-label="Non">—</span></td><td>${ico("check")}<span class="sr-only">Oui</span> puis appel pour vous dire quoi corriger</td><td>${ico("check")}<span class="sr-only">Oui</span></td></tr>
-        <tr><td>Déposer la demande</td><td>Vous</td><td>Vous</td><td><strong>Le conseiller</strong></td></tr>
-        <tr><td>Suivre le dossier jusqu'à la décision</td><td><span class="muted" aria-label="Non">—</span></td><td><span class="muted" aria-label="Non">—</span></td><td>${ico("check")}<span class="sr-only">Oui</span></td></tr>
+        <tr><td>Liste des pièces, formulaires et lien officiel</td><td data-l="Gratuit">${ico("check")}<span class="sr-only">Oui</span></td><td data-l="${FORMULAS.verif.label}">${ico("check")}<span class="sr-only">Oui</span></td><td data-l="${FORMULAS.complet.label}">${ico("check")}<span class="sr-only">Oui</span></td></tr>
+        <tr><td>Préparer le dossier (pièces et formulaires)</td><td data-l="Gratuit">Vous</td><td data-l="${FORMULAS.verif.label}">Vous</td><td data-l="${FORMULAS.complet.label}"><strong>Le conseiller</strong> remplit les formulaires</td></tr>
+        <tr><td>Vérifier que le dossier correspond à votre situation</td><td data-l="Gratuit"><span class="muted" aria-label="Non">—</span></td><td data-l="${FORMULAS.verif.label}">${ico("check")}<span class="sr-only">Oui</span> puis appel pour vous dire quoi corriger</td><td data-l="${FORMULAS.complet.label}">${ico("check")}<span class="sr-only">Oui</span></td></tr>
+        <tr><td>Déposer la demande</td><td data-l="Gratuit">Vous</td><td data-l="${FORMULAS.verif.label}">Vous</td><td data-l="${FORMULAS.complet.label}"><strong>Le conseiller</strong></td></tr>
+        <tr><td>Suivre le dossier jusqu'à la décision</td><td data-l="Gratuit"><span class="muted" aria-label="Non">—</span></td><td data-l="${FORMULAS.verif.label}"><span class="muted" aria-label="Non">—</span></td><td data-l="${FORMULAS.complet.label}">${ico("check")}<span class="sr-only">Oui</span></td></tr>
       </tbody></table></div>
     <p class="small muted" style="margin-top:10px">${FORMULAS.verif.note}</p>
   </section>
   <h2 class="section">Prix par démarche</h2>
-  <div class="sheet table-wrap" style="padding:0"><table>
+  <p class="small muted">La liste des pièces à fournir est toujours gratuite.</p>
+  <div class="sheet table-wrap" style="padding:0"><table class="stack-table">
     <thead><tr><th>Démarche</th><th>Liste des pièces</th><th>${FORMULAS.verif.label}</th><th>${FORMULAS.complet.label}</th></tr></thead>
     <tbody>${CATEGORIES.map(c => {
       const ds = DEMARCHES.filter(d => d.cat === c.id); if (!ds.length) return "";
       return `<tr class="cat-row" data-c="${c.id}"><td colspan="4">${ico(c.icon)} ${esc(c.label)}</td></tr>` +
-        ds.map(d => `<tr><td><a href="#/demarche/${d.id}">${esc(d.title)}</a></td><td>Gratuit</td><td>${Store.demPrice(d, "verif") ? euro(Store.demPrice(d, "verif")) : "—"}</td><td><strong>${euro(Store.demPrice(d, "complet"))}</strong></td></tr>`).join("");
+        ds.map(d => `<tr><td><a href="#/demarche/${d.id}">${esc(d.title)}</a></td><td data-l="Liste des pièces">Gratuit</td><td data-l="${FORMULAS.verif.label}">${Store.demPrice(d, "verif") ? euro(Store.demPrice(d, "verif")) : "—"}</td><td data-l="${FORMULAS.complet.label}"><strong>${euro(Store.demPrice(d, "complet"))}</strong></td></tr>`).join("");
     }).join("")}</tbody></table></div>
   <div class="grid-2 section">
     <div class="sheet"><h2>Courriers</h2><table><tbody><tr><td>Rédiger moi-même avec nos modèles<br><span class="small muted">Vous imprimez et envoyez la lettre vous-même.</span></td><td><strong>Gratuit</strong></td></tr><tr><td>${LETTER_SERVICE.label}<br><span class="small muted">Questionnaire en ligne, lettre écrite par un conseiller, envoi par e-mail compris.</span></td><td><strong>${priceOr(Store.letterServicePrice())}</strong></td></tr>${Object.entries(LETTER_TARIFS).filter(([, t]) => t.postal).map(([k, t]) => `<tr><td>Envoi : ${t.label.toLowerCase()}</td><td><strong>${priceOr(Store.letterPrice(k))}</strong> + tarif La Poste</td></tr>`).join("")}</tbody></table>

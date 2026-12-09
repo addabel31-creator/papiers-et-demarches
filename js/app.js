@@ -24,9 +24,11 @@
     const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
     const [name, ...params] = path.split("/").filter(Boolean);
     const view = routes[name || ""] || Views.notFound;
-    window.scrollTo(0, 0);
     view(app, params.map(decodeURIComponent), new URLSearchParams(qs || ""));
+    // Nouvelle page : on arrive tout en haut, d'un coup (pas d'animation qui s'arrête en route)
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     document.querySelectorAll(".main-nav a").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#/" + (name || "")));
+    document.querySelectorAll(".tabbar a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === (name || "")));
     document.getElementById("mainNav").classList.remove("open");
     app.focus({ preventScroll: true });
   }
@@ -50,7 +52,9 @@
     e.currentTarget.setAttribute("aria-expanded", n.classList.contains("open"));
   };
   document.getElementById("footBrand").textContent = BRAND.tagline;
-  document.getElementById("footContact").innerHTML = `${esc(BRAND.address)}<br>${esc(BRAND.phone)}<br>${esc(BRAND.email)}<br>${esc(BRAND.hours)}`;
+  // Coordonnées : on n'affiche que les vraies (pas les exemples à compléter)
+  const real = [BRAND.address, BRAND.phone, BRAND.email, BRAND.hours].filter(v => v && !isPlaceholder(v));
+  document.getElementById("footContact").innerHTML = real.length ? real.map(esc).join("<br>") : `<a href="#/rdv">Être appelé par un conseiller</a>`;
 
   // Remplace les <i data-lucide> par des SVG à chaque modification du DOM
   let raf = 0;

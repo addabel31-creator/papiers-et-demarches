@@ -5,6 +5,9 @@
    depuis le back-office (#/admin).
    ========================================================= */
 
+/* Vrai si une coordonnée est encore un exemple à remplacer */
+const isPlaceholder = (v) => /exemple|00 00 00|à compléter|votre-domaine|000 000/i.test(String(v));
+
 const BRAND = {
   name: "Papiers & Démarches",
   short: "P&D",

@@ -47,7 +47,7 @@ Views.rdv = (el, _p, query) => {
         <div class="card"><h3>1. Durée et sujet</h3>
           <div class="field"><label>Durée</label><select id="dur">${RDV_DURATIONS.map(d => `<option value="${d.id}" ${d.id === st.dur ? "selected" : ""}>${d.label} – ${euro(Store.rdvPrice(d.id))}</option>`).join("")}</select></div>
           <div class="grid-2"><div class="field"><label>Démarche concernée</label><select id="dem"><option value="">Je ne sais pas / autre</option>${DEMARCHES.map(d => `<option value="${d.id}" ${d.id === st.demarche ? "selected" : ""}>${esc(d.title)}</option>`).join("")}</select></div>
-          <div class="field"><label>Conseiller</label><select id="adv"><option value="any">Premier disponible</option>${ADVISORS.map(a => `<option value="${a.id}" ${a.id === st.advisor ? "selected" : ""}>${esc(a.name)} – ${esc(a.spec)}</option>`).join("")}</select></div></div></div>
+          ${ADVISORS.some(a => /^Conseiller d/.test(a.name)) ? "" : `<div class="field"><label>Conseiller</label><select id="adv"><option value="any">Premier disponible</option>${ADVISORS.map(a => `<option value="${a.id}" ${a.id === st.advisor ? "selected" : ""}>${esc(a.name)} – ${esc(a.spec)}</option>`).join("")}</select></div>`}</div></div>
         <div class="card"><h3>2. Date et heure</h3>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
             <button class="btn btn-ghost btn-sm" id="prevM" aria-label="Mois précédent">${ico("chevron-left")}</button><strong>${st.month.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}</strong><button class="btn btn-ghost btn-sm" id="nextM" aria-label="Mois suivant">${ico("chevron-right")}</button></div>
@@ -75,7 +75,7 @@ Views.rdv = (el, _p, query) => {
     const changeMonth = (delta) => { st.month.setMonth(st.month.getMonth() + delta); render(); loadSlots(); };
     el.querySelector("#dur").onchange = (e) => { st.dur = e.target.value; render(); };
     el.querySelector("#dem").onchange = (e) => { st.demarche = e.target.value; render(); };
-    el.querySelector("#adv").onchange = (e) => { st.advisor = e.target.value; st.time = null; render(); };
+    el.querySelector("#adv") && (el.querySelector("#adv").onchange = (e) => { st.advisor = e.target.value; st.time = null; render(); });
     el.querySelector("#prevM").onclick = () => { const t = new Date(); if (st.month > t) changeMonth(-1); };
     el.querySelector("#nextM").onclick = () => changeMonth(1);
     el.querySelector("#cal").onclick = (e) => { const b = e.target.closest("[data-d]"); if (b && !b.disabled) { st.date = b.dataset.d; st.time = null; render(); } };
