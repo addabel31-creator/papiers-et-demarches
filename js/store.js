@@ -9,10 +9,14 @@
    Les clients déjà connectés avant la séparation gardent leur session (copie unique). */
 const AUTH_KEY = "pd-auth-" + ESPACE;
 try {
+  // Une seule fois : sinon, après « Me déconnecter », une ancienne copie (vieil onglet
+  // encore ouvert) reconnecterait la personne toute seule.
   const old = "sb-" + new URL(SUPABASE_URL).hostname.split(".")[0] + "-auth-token";
-  if (ESPACE === "client" && !localStorage.getItem(AUTH_KEY) && localStorage.getItem(old)) {
-    localStorage.setItem(AUTH_KEY, localStorage.getItem(old)); localStorage.removeItem(old);
+  if (ESPACE === "client" && !localStorage.getItem("pd-auth-migrated")) {
+    if (!localStorage.getItem(AUTH_KEY) && localStorage.getItem(old)) localStorage.setItem(AUTH_KEY, localStorage.getItem(old));
+    localStorage.setItem("pd-auth-migrated", "1");
   }
+  localStorage.removeItem(old);
 } catch {}
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: ESPACE === "client", flowType: "implicit", storageKey: AUTH_KEY },
@@ -144,7 +148,17 @@ const Store = (() => {
     async resendConfirmation(email) { const { error } = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: location.origin + location.pathname } }); return !error; },
     async sendReset(email) { await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); },
     async setPassword(pw) { const { error } = await sb.auth.updateUser({ password: pw }); return !error; },
-    async logout() { await sb.auth.signOut(); await load(); },
+    /* Déconnexion de CET espace seulement (l'autre appli reste connectée).
+       Si le serveur ne répond pas, on efface quand même la session du téléphone. */
+    async logout() {
+      let r; try { r = await sb.auth.signOut({ scope: "local" }); } catch (e) { r = { error: e }; }
+      if (r?.error) {
+        console.error(r.error);
+        try { localStorage.removeItem(AUTH_KEY); localStorage.removeItem(AUTH_KEY + "-code-verifier"); } catch {}
+        location.reload(); return;
+      }
+      await load();
+    },
     async updateMe(patch) {
       const row = {};
       if ("phone" in patch) row.phone = patch.phone;
