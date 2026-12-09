@@ -46,26 +46,44 @@ const Chat = (() => {
     fail(error, "Message non envoyé : la conversation est peut-être fermée");
   }
   /* Document : rangé dans le dossier de la conversation, espace privé */
-  async function sendDoc(chatId, blob, name) {
+  async function sendDoc(chatId, blob, name, thumbBlob) {
     const mime = blob.type || "image/jpeg", ext = mime === "application/pdf" ? "pdf" : mime === "image/png" ? "png" : "jpg";
-    const path = `${chatId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const base = `${chatId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, path = `${base}.${ext}`;
+    let thumb;
+    if (thumbBlob) {
+      const { error } = await sb.storage.from("chat").upload(base + "-apercu.jpg", thumbBlob, { contentType: "image/jpeg", upsert: false });
+      if (!error) thumb = base + "-apercu.jpg";
+    }
     const { error: e1 } = await sb.storage.from("chat").upload(path, blob, { contentType: mime, upsert: false });
     fail(e1, "Le document n'a pas pu être envoyé (10 Mo maximum)");
-    const { error: e2 } = await sb.from("chat_messages").insert({ chat_id: chatId, body: "", attachment: { path, name, mime, size: blob.size } });
+    const { error: e2 } = await sb.from("chat_messages").insert({ chat_id: chatId, body: "", attachment: { path, name, mime, size: blob.size, ...(thumb ? { thumb } : {}) } });
     fail(e2, "Le document n'a pas pu être envoyé");
+  }
+  async function removeDoc(msg, state, note) {
+    const { error } = await sb.from("chat_messages").update({ doc_state: state, doc_note: note || null }).eq("id", msg.id);
+    fail(error, "Action impossible pour le moment");
+    const a = msg.attachment || {}, paths = [a.path, a.thumb].filter(Boolean);
+    if (paths.length) await sb.storage.from("chat").remove(paths); // le fichier est effacé
+  }
+  async function urlFor(path) {
+    const c = urlCache.get(path); if (c?.until > Date.now()) return c.url;
+    const { data } = await sb.storage.from("chat").createSignedUrl(path, 3600);
+    if (data?.signedUrl) urlCache.set(path, { url: data.signedUrl, until: Date.now() + 50 * 60000 });
+    return data?.signedUrl;
   }
   /* Liens temporaires (1 h) pour afficher les documents d'un fil */
   const urlCache = new Map(); // chemin → { url, until } : on ne redemande pas un lien encore valable
   async function fillDocs(root) {
-    const links = [...root.querySelectorAll("[data-doc]")];
-    if (!links.length) return;
-    const now = Date.now(), set = (a, url) => { a.href = url; const img = a.querySelector("img"); if (img && img.src !== url) img.src = url; };
-    const missing = [...new Set(links.map(a => a.dataset.doc).filter(p => !(urlCache.get(p)?.until > now)))];
+    const links = [...root.querySelectorAll("a[data-doc]")], imgs = [...root.querySelectorAll("img[data-thumb]")];
+    if (!links.length && !imgs.length) return;
+    const now = Date.now();
+    const missing = [...new Set([...links.map(a => a.dataset.doc), ...imgs.map(i => i.dataset.thumb)].filter(p => !(urlCache.get(p)?.until > now)))];
     if (missing.length) {
       const { data } = await sb.storage.from("chat").createSignedUrls(missing, 3600);
       (data || []).forEach((r, i) => { if (r.signedUrl) urlCache.set(missing[i], { url: r.signedUrl, until: now + 50 * 60000 }); });
     }
-    links.forEach(a => { const u = urlCache.get(a.dataset.doc); if (u) set(a, u.url); });
+    links.forEach(a => { const u = urlCache.get(a.dataset.doc); if (u) a.href = u.url; });
+    imgs.forEach(i => { const u = urlCache.get(i.dataset.thumb); if (u && i.src !== u.url) i.src = u.url; });
   }
 
   async function setStatus(id, status) {
@@ -81,7 +99,7 @@ const Chat = (() => {
       const ping = (p) => onLive && onLive(p);
       channel = sb.channel("chat-live")
         .on("postgres_changes", { event: "*", schema: "public", table: "chats" }, ping)
-        .on("postgres_changes", { event: "INSERT", schema: "public", table: "chat_messages" }, ping)
+        .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, ping)
         .subscribe();
     }
   }
@@ -89,6 +107,58 @@ const Chat = (() => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden && onLive) onLive({ resume: true }); });
 
   /* ---- Fil de messages (client et équipe) ---- */
+  /* Un document : aperçu + boutons (ouvrir/imprimer, enregistrer, supprimer ou refuser) */
+  function docCard(m, staff, c) {
+    const att = m.attachment;
+    if (m.doc_state) {
+      const refused = m.doc_state === "refusé";
+      return `<div class="msg-doc-gone ${refused ? "refused" : ""}">${ico(refused ? "file-x" : "trash-2")}<span><strong>${refused ? "Document refusé par le conseiller" : "Document supprimé"}</strong>
+        ${refused && m.doc_note ? `<br>Motif : ${esc(m.doc_note)}` : ""}${refused && !staff ? "<br>Merci d\x27en envoyer un nouveau." : ""}</span></div>`;
+    }
+    const pdf = att.mime === "application/pdf", thumb = att.thumb || (pdf ? "" : att.path);
+    const mineDoc = m.author === Store.s.user;
+    const acts = [
+      `<a class="btn btn-ghost btn-sm" data-doc="${esc(att.path)}" target="_blank" rel="noopener">${ico(staff ? "printer" : "eye")} ${staff ? "Ouvrir · imprimer" : "Ouvrir"}</a>`,
+      `<button type="button" class="btn btn-ghost btn-sm" data-save="${esc(m.id)}">${ico("download")} Enregistrer</button>`,
+      staff && !m.from_staff ? `<button type="button" class="btn btn-ghost btn-sm danger" data-refuse="${esc(m.id)}">${ico("file-x")} Refuser</button>` : "",
+      mineDoc && c.status === "ouvert" ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del="${esc(m.id)}">${ico("trash-2")} Supprimer</button>` : "",
+    ].join("");
+    return `<div class="msg-file">
+      <a class="msg-doc" data-doc="${esc(att.path)}" target="_blank" rel="noopener" aria-label="Ouvrir le document">${thumb ? `<img data-thumb="${esc(thumb)}" alt="Aperçu du document" loading="lazy">` : `<span class="msg-pdf">${ico("file-text")} PDF</span>`}</a>
+      <span class="msg-file-name">${ico(pdf ? "file-text" : "image")} ${esc(att.name || "Document")}</span>
+      <div class="msg-file-acts">${acts}</div></div>`;
+  }
+  /* Boutons des documents : un seul branchement pour le client et l'équipe */
+  function wireDocs(root, c, reload) {
+    const find = (id) => c.messages.find(x => x.id === id);
+    root.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
+      const m = find(b.dataset.save); if (!m) return;
+      b.disabled = true;
+      try {
+        const url = await urlFor(m.attachment.path); if (!url) throw new Error();
+        const blob = await (await fetch(url)).blob(), a = document.createElement("a");
+        a.href = URL.createObjectURL(blob); a.download = m.attachment.name || "document.pdf";
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        toast("Document enregistré dans vos téléchargements");
+      } catch { toast("Enregistrement impossible, réessayez"); }
+      b.disabled = false;
+    });
+    root.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+      const m = find(b.dataset.del); if (!m || !confirm("Supprimer ce document ? Le conseiller ne le verra plus.")) return;
+      b.disabled = true;
+      try { await removeDoc(m, "supprimé"); toast("Document supprimé"); } catch (e) { toast(e.message); }
+      reload(false);
+    });
+    root.querySelectorAll("[data-refuse]").forEach(b => b.onclick = async () => {
+      const m = find(b.dataset.refuse); if (!m) return;
+      const note = prompt("Pourquoi refusez-vous ce document ? Le client verra ce motif.", "Photo floue ou illisible");
+      if (note === null) return;
+      b.disabled = true;
+      try { await removeDoc(m, "refusé", note.trim().slice(0, 300)); toast("Document refusé : le client est prévenu"); } catch (e) { toast(e.message); }
+      reload(false);
+    });
+  }
+
   function thread(c, staff, clientName) {
     const me = Store.s.user;
     const first = { id: "q", from_staff: false, author: c.client, body: c.question, created_at: c.created_at };
@@ -98,9 +168,7 @@ const Chat = (() => {
       const d = day(m.created_at), sep = d !== lastDay ? `<li class="chat-day">${esc(d)}</li>` : "";
       lastDay = d;
       const who = m.from_staff ? (staff && m.author === me ? "Vous" : "Conseiller") : (staff ? esc(clientName || "Client") : "Vous");
-      const att = m.attachment, doc = att ? (att.mime === "application/pdf"
-        ? `<a class="msg-doc msg-pdf" data-doc="${esc(att.path)}" target="_blank" rel="noopener">${ico("file-text")} ${esc(att.name || "Document PDF")}</a>`
-        : `<a class="msg-doc" data-doc="${esc(att.path)}" target="_blank" rel="noopener" aria-label="Ouvrir le document en grand"><img alt="Document envoyé" loading="lazy"></a>`) : "";
+      const doc = m.attachment ? docCard(m, staff, c) : "";
       return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${doc}${m.body ? `<div class="msg-bubble">${esc(m.body).replace(/\n/g, "<br>")}</div>` : ""}
         <span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
     }).join("");
@@ -135,14 +203,15 @@ const Chat = (() => {
     if (pick) pick.onchange = async () => {
       const file = pick.files[0]; pick.value = ""; if (!file) return;
       try {
-        let blob = file, name = file.name;
+        let blob = file, name = file.name, thumb = null;
         if (file.type.startsWith("image/")) {
-          blob = await Scan.open(file); if (!blob) return; // annulé
-          name = "Document scanné " + new Date().toLocaleDateString("fr-FR") + ".jpg";
+          const r = await Scan.open(file); if (!r) return; // annulé
+          blob = r.pdf; thumb = r.thumb;
+          name = "Document scanné du " + new Date().toLocaleDateString("fr-FR").replace(/\//g, "-") + ".pdf";
         } else if (file.type !== "application/pdf") return toast("Envoyez une photo ou un PDF");
         if (blob.size > 10 * 1024 * 1024) return toast("Document trop lourd (10 Mo maximum)");
         toast("Envoi du document…");
-        await sendDoc(c.id, blob, name); toast("Document envoyé"); await reload(true);
+        await sendDoc(c.id, blob, name, thumb); toast("Document envoyé"); await reload(true);
       } catch (err) { toast(err.message); }
     };
     f.onsubmit = async (e) => {
@@ -250,7 +319,7 @@ const Chat = (() => {
           ${composer(c, false)}
         </div>${pastList(chats, c.id, "#/chat/")}`);
       const ta = el.querySelector("#chatInput"); if (ta && keep) ta.value = keep;
-      wireCompose(el, c, render);
+      wireCompose(el, c, render); wireDocs(el, c, render);
       fillDocs(el);
       if (scroll) toBottom(el);
     };
@@ -284,8 +353,8 @@ const Chat = (() => {
     }
     async function clientDocs(ids) {
       if (!ids.length) return [];
-      const { data } = await sb.from("chat_messages").select("chat_id,attachment,from_staff,created_at").in("chat_id", ids).not("attachment", "is", null).order("created_at", { ascending: false });
-      return data || [];
+      const { data } = await sb.from("chat_messages").select("chat_id,attachment,from_staff,created_at,doc_state").in("chat_id", ids).not("attachment", "is", null).order("created_at", { ascending: false });
+      return (data || []).filter(d => !d.doc_state); // les documents supprimés ou refusés ne comptent plus
     }
 
     let opened = null; // { id, c, docs } : la fiche affichée
@@ -351,7 +420,7 @@ const Chat = (() => {
             const tile = (d) => {
               const a = d.attachment, pdf = a.mime === "application/pdf";
               return `<li><a class="doc-tile" data-doc="${esc(a.path)}" target="_blank" rel="noopener">
-                ${pdf ? `<span class="doc-pdf">${ico("file-text")}<span>PDF</span></span>` : `<img alt="" loading="lazy">`}
+                ${a.thumb || !pdf ? `<img data-thumb="${esc(a.thumb || a.path)}" alt="" loading="lazy">` : `<span class="doc-pdf">${ico("file-text")}<span>PDF</span></span>`}
                 <span class="small"><strong>${d.from_staff ? "Envoyé par vous" : "Reçu du client"}</strong><br><span class="muted">${esc(day(d.created_at))}</span></span></a></li>`;
             };
             body = `<div class="fiche-body">${nDocs ? `<ul class="doc-grid">${docs.map(tile).join("")}${pieces.map(f => `<li><button type="button" class="doc-tile" data-piece="${esc(f.id)}">
@@ -401,7 +470,7 @@ const Chat = (() => {
         if (st === "ouvert") filter = "open";
         draw(true);
       });
-      if (c && view === "conv") wireCompose(pane, c, draw);
+      if (c && view === "conv") { wireCompose(pane, c, draw); wireDocs(pane, c, draw); }
       fillDocs(pane);
       if (scroll && view === "conv") toBottom(pane);
     };

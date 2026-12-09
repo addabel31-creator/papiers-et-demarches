@@ -979,3 +979,23 @@ a.inbox-item:hover { background: var(--soft); color: var(--ink); }
   .adm-layout + * { margin-top: 0; }
 }
 .chat-closed { align-self: center; display: inline-flex; align-items: center; gap: 6px; margin: 10px auto 4px; padding: 6px 14px; border-radius: 999px; background: var(--soft); color: var(--ink-2); font-weight: 700; font-size: .85rem; list-style: none; }
+.scan-wait { flex: 1; display: grid; place-content: center; justify-items: center; gap: 14px; color: #fff; font-weight: 700; }
+.scan-spin { width: 44px; height: 44px; border-radius: 50%; border: 4px solid rgba(255, 255, 255, .25); border-top-color: #fff; animation: scanspin .8s linear infinite; }
+@keyframes scanspin { to { transform: rotate(360deg); } }
+.scan-foot { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* ---------- Documents dans la conversation ---------- */
+.msg-file { display: grid; gap: 6px; max-width: 260px; margin-bottom: 4px; }
+.msg.mine .msg-file { justify-items: end; }
+.msg-file .msg-doc { margin: 0; }
+.msg-file .msg-doc img { width: 200px; }
+.msg-pdf { display: inline-flex; align-items: center; gap: 8px; padding: 18px 22px; font-weight: 800; color: var(--accent-ink); }
+.msg-file-name { font-size: .82rem; color: var(--muted); display: inline-flex; align-items: center; gap: 5px; }
+.msg-file-name svg { width: 14px; height: 14px; }
+.msg-file-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.msg.mine .msg-file-acts { justify-content: flex-end; }
+.msg-file-acts .btn { padding: 6px 10px; min-height: 36px; font-size: .84rem; }
+.btn.danger { color: #b3261e; }
+.msg-doc-gone { display: flex; gap: 8px; align-items: flex-start; padding: 10px 14px; border-radius: 14px; border: 1px dashed var(--rule); color: var(--muted); font-size: .9rem; max-width: 300px; margin-bottom: 4px; }
+.msg-doc-gone.refused { border-color: #e7a99f; background: #fdf1ef; color: #8c2a1f; }
+.msg-doc-gone svg { flex: none; width: 18px; height: 18px; margin-top: 2px; }
