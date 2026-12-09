@@ -37,19 +37,24 @@ Views.admin = (el, [tab, sub]) => {
     return;
   }
 
-  tab = tab || "dashboard";
+  tab = tab || (PAID_OFFERS ? "dashboard" : "chat");
   const S = Store.s;
   const cli = (id) => S.users.find(u => u.id === id);
   const unread = S.notifications.filter(n => !n.read);
-  const tabs = {
+  const tabs = !PAID_OFFERS ? {
+    chat: ico("inbox") + " Demandes",
+    clients: ico("users") + " Clients",
+    notifications: ico("bell") + " Alertes" + (unread.length ? ` <span class="badge accent">${unread.length}</span>` : ""),
+    courriers: ico("mail") + " Courriers",
+  } : {
     dashboard: ico("layout-dashboard") + " Tableau de bord",
     notifications: ico("bell") + " Notifications" + (unread.length ? ` <span class="badge accent">${unread.length}</span>` : ""),
     chat: ico("message-circle") + " Conversations",
     dossiers: ico("folder") + " Dossiers", rdv: ico("calendar-days") + " Rendez-vous", courriers: ico("mail") + " Courriers",
     commandes: ico("credit-card") + " Commandes", clients: ico("users") + " Clients", tarifs: ico("tag") + " Tarifs",
   };
-  el.innerHTML = pageHead({ title: "Back-office" }) + `<div class="page-body"><div class="with-side">
-    <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<button data-out>${ico("arrow-left")} Retour au site</button></nav>
+  el.innerHTML = pageHead({ title: "Espace conseillers" }) + `<div class="page-body"><div class="with-side adm-layout">
+    <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<button data-out>${ico("eye")} Voir le site client</button></nav>
     <section id="pane"></section></div></div>`;
   el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => location.hash = "#/admin/" + b.dataset.tab);
   el.querySelector("[data-out]").onclick = () => { location.hash = "#/"; };
@@ -68,6 +73,15 @@ Views.admin = (el, [tab, sub]) => {
         ${n.link ? `<a class="btn btn-ghost btn-sm" href="${esc(n.link)}">${ico("eye")} Voir</a>` : ""}
       </div></li>`;
 
+  const qrCard = () => (() => { /* QR code : ouvrir le site sur un téléphone, puis l'ajouter à l'écran d'accueil */
+      if (!window.qrcode || typeof SITE_URL === "undefined") return "";
+      const qr = qrcode(0, "M"); qr.addData(SITE_URL + "?installer"); qr.make();
+      return `<div class="card adm-qr" style="margin-top:20px">
+        <div class="adm-qr-code">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
+        <div><h3>${ico("smartphone")} L'appli sur votre téléphone</h3>
+          <p>Scannez ce code avec l'appareil photo du téléphone. Le site s'ouvre avec un bandeau <strong>« Installer »</strong> en bas : touchez-le, et l'icône arrive sur l'écran d'accueil. Si le bandeau ne vient pas :</p>
+          <ul class="small" style="margin:0 0 10px;padding-left:18px"><li><strong>iPhone</strong> (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».</li><li><strong>Android</strong> (Chrome) : menu ⋮, puis « Ajouter à l'écran d'accueil ».</li></ul>
+          <p class="small muted" style="margin:0">Adresse : <a href="${esc(SITE_URL)}">${esc(SITE_URL)}</a></p></div></div>`; })();
   if (tab === "chat") { Chat.admin(pane, sub || null); return; }
 
   if (tab === "dashboard") {
@@ -95,15 +109,7 @@ Views.admin = (el, [tab, sub]) => {
     <div class="card" style="margin-top:20px"><div class="card-head"><h3 style="margin:0">Derniers dossiers</h3><a class="small" href="#/admin/dossiers">Tous les dossiers</a></div>
       ${S.dossiers.length ? `<ul class="adm-recent">${S.dossiers.slice().sort((x, y) => (y.updated || y.created).localeCompare(x.updated || x.created)).slice(0, 6).map(d => `<li><a href="#/admin/dossiers"><span><strong>${esc(d.title)}</strong><br><span class="small muted">${esc(cli(d.client)?.name || "—")} · ${fdate(d.updated || d.created)}</span></span><span>${d.files.some(x => x.seen === false) ? '<span class="badge accent">nouvelles pièces</span> ' : ""}${badge(d.status)}</span></a></li>`).join("")}</ul>` : `<p class="muted" style="margin:10px 0 0">Aucun dossier pour l'instant.</p>`}
     </div>
-    ${(() => { /* QR code : ouvrir le site sur un téléphone, puis l'ajouter à l'écran d'accueil */
-      if (!window.qrcode || typeof SITE_URL === "undefined") return "";
-      const qr = qrcode(0, "M"); qr.addData(SITE_URL + "?installer"); qr.make();
-      return `<div class="card adm-qr" style="margin-top:20px">
-        <div class="adm-qr-code">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
-        <div><h3>${ico("smartphone")} L'appli sur votre téléphone</h3>
-          <p>Scannez ce code avec l'appareil photo du téléphone. Le site s'ouvre avec un bandeau <strong>« Installer »</strong> en bas : touchez-le, et l'icône arrive sur l'écran d'accueil. Si le bandeau ne vient pas :</p>
-          <ul class="small" style="margin:0 0 10px;padding-left:18px"><li><strong>iPhone</strong> (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».</li><li><strong>Android</strong> (Chrome) : menu ⋮, puis « Ajouter à l'écran d'accueil ».</li></ul>
-          <p class="small muted" style="margin:0">Adresse : <a href="${esc(SITE_URL)}">${esc(SITE_URL)}</a></p></div></div>`; })()}`;
+`;
   }
 
   if (tab === "notifications") {
@@ -113,6 +119,7 @@ Views.admin = (el, [tab, sub]) => {
         ${unread.length ? `<button class="btn btn-ghost btn-sm" id="readall">${ico("check-check")} Tout marquer comme lu</button>` : ""}</div>
       ${ns.length ? `<ul style="list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px">${ns.map(notifItem).join("")}</ul>` : `<p class="muted" style="margin:10px 0 0">Aucune notification pour l'instant.</p>`}
     </div>`;
+    pane.insertAdjacentHTML("beforeend", qrCard());
     const ra = pane.querySelector("#readall");
     if (ra) ra.onclick = () => { ra.disabled = true; run(() => Store.markNotificationsRead(), "Notifications marquées comme lues"); };
   }
@@ -225,6 +232,24 @@ Views.admin = (el, [tab, sub]) => {
     pane.innerHTML = S.orders.length ? `<div class="card table-wrap" style="padding:0"><table><thead><tr><th>Réf.</th><th>Date</th><th>Client</th><th>Prestations</th><th>Paiement</th><th>Total</th></tr></thead><tbody>
       ${S.orders.slice().reverse().map(o => `<tr><td class="small">${esc(ref(o))}</td><td class="small">${fdate(o.date)}</td><td class="small">${esc(cli(o.client)?.name || "")}</td><td class="small">${o.items.map(i => esc(i.title)).join("<br>")}</td><td class="small">${esc(o.payment)}</td><td><strong>${euro(o.total)}</strong></td></tr>`).join("")}
       <tr class="total-row"><td colspan="5">Total encaissé</td><td>${euro(S.orders.reduce((t, o) => t + o.total, 0))}</td></tr></tbody></table></div>` : `<div class="card empty">Aucune commande.</div>`;
+  }
+
+  if (tab === "clients" && !PAID_OFFERS) {
+    // Liste simple : chaque client ouvre sa fiche (sa dernière demande)
+    const people = S.users.filter(u => !u.role || u.role === "client");
+    pane.innerHTML = `<div class="card"><p class="muted">Chargement…</p></div>`;
+    sb.from("chats").select("id,client,updated_at").order("updated_at", { ascending: false }).then(({ data }) => {
+      const lastChat = {}; (data || []).forEach(c => { if (!lastChat[c.client]) lastChat[c.client] = c.id; });
+      const ini = (u) => ((u.first || "")[0] || "") + ((u.last || "")[0] || "") || "?";
+      pane.innerHTML = people.length ? `<ul class="inbox-list client-list">${people.map(u => `<li>${lastChat[u.id]
+        ? `<a class="inbox-item" href="#/admin/chat/${lastChat[u.id]}">` : `<div class="inbox-item">`}
+          <span class="avatar" aria-hidden="true">${esc(ini(u).toUpperCase())}</span>
+          <span class="inbox-text"><span class="inbox-top"><strong>${esc(u.name)}</strong><span class="small muted">${u.created ? "inscrit le " + fdate(u.created) : ""}</span></span>
+            <span class="small muted">${esc(u.email || "")}${u.phone ? " · " + esc(u.phone) : ""}</span>
+            <span class="small">${lastChat[u.id] ? `${ico("folder-open")} Ouvrir sa fiche` : `<span class="muted">Pas encore de demande</span>`}</span></span>
+        ${lastChat[u.id] ? "</a>" : "</div>"}</li>`).join("")}</ul>` : `<div class="card empty">Aucun client pour l'instant.</div>`;
+    });
+    return;
   }
 
   if (tab === "clients") {

@@ -34,7 +34,7 @@
     // Nouvelle page : on arrive tout en haut, d'un coup (pas d'animation qui s'arrête en route)
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     document.querySelectorAll(".main-nav a").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#/" + (name || "")));
-    document.querySelectorAll(".tabbar a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === (name === "admin" ? "admin/" + (params[0] || "dashboard") : (name || ""))));
+    document.querySelectorAll(".tabbar a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === (name === "admin" ? "admin/" + (params[0] || (PAID_OFFERS ? "dashboard" : "chat")) : (name || ""))));
     document.getElementById("mainNav").classList.remove("open");
     document.getElementById("burger")?.setAttribute("aria-expanded", "false");
     app.focus({ preventScroll: true });
@@ -47,7 +47,7 @@
     document.getElementById("navAccount").textContent = me ? (me.first || me.name.split(" ")[0]) : "Mon espace";
     const adm = document.getElementById("navAdmin");
     adm.classList.toggle("is-staff", Store.isStaff());
-    document.getElementById("navAdminLabel").textContent = Store.isStaff() ? "Back-office" : "Espace conseillers";
+    document.getElementById("navAdminLabel").textContent = Store.isStaff() ? "Mes demandes clients" : "Espace conseillers";
     // Équipe connectée : barre du bas de l'équipe ; tout le monde connecté : bouton « Me déconnecter »
     document.querySelector(".tabbar:not(.tabbar-staff)").hidden = Store.isStaff();
     document.querySelector(".tabbar-staff").hidden = !Store.isStaff();

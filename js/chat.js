@@ -108,11 +108,12 @@ const Chat = (() => {
   function composer(c, staff) {
     if (c.status === "ouvert") return `<form class="chat-compose" data-compose>
         <label class="sr-only" for="chatInput">Votre message</label>
-        ${staff ? "" : `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un document (photo scannée ou PDF)">${ico("camera")}</button>
+        ${staff ? `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un fichier au client (PDF ou photo)" title="Envoyer un fichier au client">${ico("paperclip")}</button>
+        <input type="file" accept="image/*,application/pdf" data-file hidden>` : `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un document (photo scannée ou PDF)">${ico("camera")}</button>
         <input type="file" accept="image/*,application/pdf" data-file hidden>`}
         <textarea id="chatInput" rows="1" maxlength="4000" placeholder="Écrire un message…" required></textarea>
         <button class="btn btn-primary" aria-label="Envoyer">${ico("send")}</button></form>
-        ${staff ? "" : `<p class="chat-tip small muted">${ico("camera")} Une lettre, un papier ? Prenez-le en photo, même de travers : il sera redressé comme un scan.</p>`}`;
+        ${staff ? `<p class="chat-tip small muted">${ico("paperclip")} Envoyez au client un PDF ou la photo d'un courrier (une photo est redressée comme un scan).</p>` : `<p class="chat-tip small muted">${ico("camera")} Une lettre, un papier ? Prenez-le en photo, même de travers : il sera redressé comme un scan.</p>`}`;
     if (c.status === "demande") return staff ? "" : `<div class="notice">${ico("clock")}<p><strong>Votre demande est envoyée.</strong> Un conseiller va ouvrir la conversation ; vous pourrez alors échanger ici. Vous pouvez fermer cette page, votre demande est gardée.</p></div>`;
     return staff ? "" : `<div class="notice">${ico("lock")}<p><strong>Cette conversation est fermée.</strong> Vous pouvez la relire, mais plus y écrire.</p></div>
       <a class="btn btn-primary" href="#/chat/nouveau">${ico("plus")} Nouvelle demande</a>`;
@@ -144,7 +145,7 @@ const Chat = (() => {
     f.onsubmit = async (e) => {
       e.preventDefault();
       const body = ta.value.trim(); if (!body) return;
-      const btn = f.querySelector("button"); btn.disabled = true;
+      const btn = f.querySelector("button.btn-primary"); btn.disabled = true;
       try { await send(c.id, body); ta.value = ""; await reload(true); }
       catch (err) { toast(err.message); btn.disabled = false; }
     };
@@ -263,55 +264,132 @@ const Chat = (() => {
      ========================================================= */
   async function admin(pane, openId) {
     const S = Store.s;
-    const name = (uid) => S.users.find(u => u.id === uid)?.name || "Client";
+    const person = (uid) => S.users.find(u => u.id === uid);
+    const name = (uid) => person(uid)?.name || "Client";
+    const initials = (uid) => (name(uid).split(/\s+/).map(w => w[0] || "").join("").slice(0, 2) || "?").toUpperCase();
     const here = location.hash;
-    let chats = [];
-    const draw = async (scroll) => {
-      try { chats = await list(); } catch (e) { pane.innerHTML = `<div class="notice">${ico("triangle-alert")}<p>${esc(e.message)}</p></div>`; return; }
-      const groups = [["demande", "Demandes en attente"], ["ouvert", "Conversations ouvertes"], ["fermé", "Fermées"]];
-      const item = (c) => `<li><a class="chat-item ${c.id === openId ? "on" : ""}" href="#/admin/chat/${c.id}">
-        <span><strong>${esc(name(c.client))}</strong><span class="small">${esc(c.topic)}</span><span class="small muted">${when(c.updated_at)}</span></span>${badge(c.status)}</a></li>`;
-      const listHtml = groups.map(([st, label]) => {
-        const xs = chats.filter(c => c.status === st);
-        if (st === "fermé" && !xs.length) return "";
-        return `<h3 class="chat-group">${label} <span class="muted">(${xs.length})</span></h3>${xs.length ? `<ul class="chat-list">${xs.slice(0, st === "fermé" ? 20 : 200).map(item).join("")}</ul>` : `<p class="small muted">Aucune.</p>`}`;
-      }).join("");
+    // Étiquettes côté équipe
+    const ST = { demande: ["Nouvelle", "new"], ouvert: ["En cours", "ok"], "fermé": ["Terminée", "muted"] };
+    const stBadge = (s) => `<span class="badge chat-badge ${ST[s]?.[1] || ""}">${ST[s]?.[0] || esc(s)}</span>`;
+    let filter = "todo", view = "conv";
+    const stamp = (iso) => { const d = new Date(iso), t = new Date(); return d.toDateString() === t.toDateString() ? hour(iso) : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }); };
 
-      let right = `<div class="card chat-empty"><p class="muted">${ico("message-circle")} Choisissez une conversation à gauche.</p></div>`;
+    async function lastMessages() {
+      const { data } = await sb.from("chat_messages").select("chat_id,body,attachment,from_staff,created_at").order("created_at", { ascending: false }).limit(1000);
+      const m = {}; (data || []).forEach(x => { if (!m[x.chat_id]) m[x.chat_id] = x; }); return m;
+    }
+    async function clientDocs(ids) {
+      if (!ids.length) return [];
+      const { data } = await sb.from("chat_messages").select("chat_id,attachment,from_staff,created_at").in("chat_id", ids).not("attachment", "is", null).order("created_at", { ascending: false });
+      return data || [];
+    }
+
+    const draw = async (scroll) => {
+      let chats, last;
+      try { [chats, last] = await Promise.all([list(), lastMessages()]); }
+      catch (e) { pane.innerHTML = `<div class="notice">${ico("triangle-alert")}<p>${esc(e.message)}</p></div>`; return; }
+      // « À traiter » : nouvelle demande, ou le client a écrit en dernier
+      const waiting = (c) => c.status === "demande" || (c.status === "ouvert" && last[c.id] && !last[c.id].from_staff);
+      const sets = {
+        todo: chats.filter(waiting),
+        open: chats.filter(c => c.status === "ouvert"),
+        done: chats.filter(c => c.status === "fermé"),
+      };
+      const preview = (c) => {
+        const l = last[c.id];
+        if (!l) return esc(c.question);
+        return (l.from_staff ? "Vous : " : "") + (l.attachment ? "📎 Document" : esc(l.body));
+      };
+      const item = (c) => `<li><a class="inbox-item ${c.id === openId ? "on" : ""} ${waiting(c) ? "unread" : ""}" href="#/admin/chat/${c.id}">
+        <span class="avatar" aria-hidden="true">${esc(initials(c.client))}</span>
+        <span class="inbox-text"><span class="inbox-top"><strong>${esc(name(c.client))}</strong><span class="small muted">${stamp((last[c.id] || c).created_at || c.updated_at)}</span></span>
+          <span class="small inbox-topic">${stBadge(c.status)} ${esc(c.topic)}</span>
+          <span class="small muted inbox-prev">${preview(c)}</span></span></a></li>`;
+      const tabsHtml = [["todo", "À traiter"], ["open", "En cours"], ["done", "Terminées"]]
+        .map(([k, l]) => `<button type="button" class="inbox-tab ${filter === k ? "on" : ""}" data-filter="${k}">${l} <span>${sets[k].length}</span></button>`).join("");
+      const xs = sets[filter];
+      const listHtml = `<div class="inbox-tabs" role="tablist">${tabsHtml}</div>
+        ${xs.length ? `<ul class="inbox-list">${xs.map(item).join("")}</ul>`
+          : `<p class="small muted inbox-none">${filter === "todo" ? "Rien à traiter. Les nouvelles demandes des clients arrivent ici." : "Aucune conversation ici."}</p>`}`;
+
+      let right = `<div class="card chat-empty"><p class="muted">${ico("inbox")} Touchez une demande pour ouvrir la fiche du client.</p></div>`;
       let c = null;
       if (openId) {
         try { c = await get(openId); } catch (e) { toast(e.message); }
         if (c) {
-          const who = S.users.find(u => u.id === c.client);
+          const who = person(c.client) || {};
+          const mine = chats.filter(x => x.client === c.client);
+          const docs = await clientDocs(mine.map(x => x.id));
+          const pieces = S.dossiers.filter(d => d.client === c.client).flatMap(d => d.files.map(f => ({ ...f, dossier: d.title })));
+          const letters = S.letters.filter(l => l.client === c.client).slice().reverse();
           const actions = c.status === "demande"
-            ? `<button class="btn btn-primary btn-sm" data-st="ouvert">${ico("message-circle")} Ouvrir la conversation</button><button class="btn btn-ghost btn-sm" data-st="fermé">${ico("x")} Refuser</button>`
-            : c.status === "ouvert" ? `<button class="btn btn-ghost btn-sm" data-st="fermé">${ico("lock")} Fermer la conversation</button>`
-            : `<button class="btn btn-ghost btn-sm" data-st="ouvert">${ico("lock-open")} Rouvrir</button>`;
-          right = `<div class="card chat-box">
-            <div class="chat-head"><div><strong>${esc(name(c.client))}</strong><span class="small">${esc(c.topic)}</span>
-              <span class="small muted">${who?.email ? esc(who.email) : ""}${who?.phone ? " · " + esc(who.phone) : ""}</span></div>${badge(c.status)}</div>
+            ? `<button class="btn btn-primary btn-sm" data-st="ouvert">${ico("check")} Accepter la demande</button><button class="btn btn-ghost btn-sm" data-st="fermé">${ico("x")} Refuser</button>`
+            : c.status === "ouvert" ? `<button class="btn btn-ghost btn-sm" data-st="fermé">${ico("circle-check")} Terminer</button>`
+            : `<button class="btn btn-ghost btn-sm" data-st="ouvert">${ico("rotate-ccw")} Reprendre</button>`;
+          const nDocs = docs.length + pieces.length;
+          const seg = [["conv", ico("message-circle") + " Messages"], ["docs", ico("paperclip") + ` Documents <span>${nDocs}</span>`], ["hist", ico("history") + ` Historique <span>${mine.length - 1 + letters.length}</span>`]]
+            .map(([k, l]) => `<button type="button" class="seg ${view === k ? "on" : ""}" data-view="${k}">${l}</button>`).join("");
+          let body;
+          if (view === "docs") {
+            const tile = (d) => {
+              const a = d.attachment, pdf = a.mime === "application/pdf";
+              return `<li><a class="doc-tile" data-doc="${esc(a.path)}" target="_blank" rel="noopener">
+                ${pdf ? `<span class="doc-pdf">${ico("file-text")}<span>PDF</span></span>` : `<img alt="" loading="lazy">`}
+                <span class="small"><strong>${d.from_staff ? "Envoyé par vous" : "Reçu du client"}</strong><br><span class="muted">${esc(day(d.created_at))}</span></span></a></li>`;
+            };
+            body = `<div class="fiche-body">${nDocs ? `<ul class="doc-grid">${docs.map(tile).join("")}${pieces.map(f => `<li><button type="button" class="doc-tile" data-piece="${esc(f.id)}">
+                <span class="doc-pdf">${ico("file")}<span>${esc((f.name || "").split(".").pop().toUpperCase().slice(0, 4) || "DOC")}</span></span>
+                <span class="small"><strong>${esc(f.name)}</strong><br><span class="muted">${esc(f.dossier || "")}</span></span></button></li>`).join("")}</ul>`
+              : `<p class="muted">Aucun document pour ce client. Les photos et PDF envoyés dans la conversation, par lui ou par vous, apparaissent ici.</p>`}</div>`;
+          } else if (view === "hist") {
+            const others = mine.filter(x => x.id !== c.id);
+            body = `<div class="fiche-body stack">
+              <h4>Ses demandes</h4>${others.length ? `<ul class="inbox-list">${others.map(item).join("")}</ul>` : `<p class="small muted">C'est sa première demande.</p>`}
+              <h4>Ses courriers</h4>${letters.length ? `<ul class="hist-list">${letters.map(l => `<li><span>${ico("mail")} <strong>${esc(l.dest?.nom || l.subject || "Courrier")}</strong></span><span class="small muted">${fdate(l.created)} · ${esc(l.status || "")}</span></li>`).join("")}</ul>` : `<p class="small muted">Aucun courrier.</p>`}
+            </div>`;
+          } else {
+            body = `${thread(c, true, name(c.client))}
+              ${c.status === "ouvert" ? composer(c, true) : `<p class="small muted chat-hint">${c.status === "demande" ? "Acceptez la demande pour répondre au client : il pourra alors vous écrire et vous envoyer ses documents." : "Demande terminée : le client peut relire la conversation mais plus y écrire. Il peut faire une nouvelle demande."}</p>`}`;
+          }
+          right = `<div class="card chat-box fiche">
+            <div class="fiche-head">
+              <span class="avatar lg" aria-hidden="true">${esc(initials(c.client))}</span>
+              <div class="fiche-id"><strong>${esc(name(c.client))}</strong>
+                <span class="small">${who.email ? `<a href="mailto:${esc(who.email)}">${esc(who.email)}</a>` : ""}${who.phone ? ` · <a href="tel:${esc(who.phone)}">${esc(who.phone)}</a>` : ""}</span>
+                <span class="small muted">${esc(c.topic)} · depuis ${esc(day(c.created_at).toLowerCase())}</span></div>
+              ${stBadge(c.status)}</div>
             <div class="btn-row chat-actions">${actions}</div>
-            ${thread(c, true, name(c.client))}
-            ${c.status === "ouvert" ? composer(c, true) : `<p class="small muted chat-hint">${c.status === "demande" ? "Le client ne peut pas encore écrire. Ouvrez la conversation pour lui répondre." : "Conversation fermée : le client peut la relire mais plus y écrire. Il peut faire une nouvelle demande."}</p>`}
+            <div class="segs" role="tablist">${seg}</div>
+            ${body}
           </div>`;
         }
       }
       const keep = pane.querySelector("#chatInput")?.value || "";
-      pane.innerHTML = `<div class="chat-admin ${openId ? "has-open" : ""}"><div class="chat-side">${listHtml}</div><div class="chat-main">
-        ${openId ? `<a class="btn btn-ghost btn-sm chat-back" href="#/admin/chat">${ico("arrow-left")} Toutes les conversations</a>` : ""}${right}</div></div>`;
+      pane.innerHTML = `<div class="chat-admin inbox ${openId ? "has-open" : ""}"><div class="chat-side">${listHtml}</div><div class="chat-main">
+        ${openId ? `<a class="btn btn-ghost btn-sm chat-back" href="#/admin/chat">${ico("arrow-left")} Toutes les demandes</a>` : ""}${right}</div></div>`;
       const ta = pane.querySelector("#chatInput"); if (ta && keep) ta.value = keep;
+      pane.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => { filter = b.dataset.filter; draw(false); });
+      pane.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { view = b.dataset.view; draw(view === "conv"); });
+      pane.querySelectorAll("[data-piece]").forEach(b => b.onclick = async () => {
+        const f = S.dossiers.flatMap(d => d.files).find(x => x.id === b.dataset.piece);
+        const blob = f && await Store.fileBlob(f);
+        if (!blob) return toast("Document introuvable");
+        window.open(URL.createObjectURL(blob), "_blank");
+      });
       pane.querySelectorAll("[data-st]").forEach(b => b.onclick = async () => {
         const st = b.dataset.st;
-        if (st === "fermé" && !confirm(c.status === "demande" ? "Refuser cette demande ? Le client pourra en faire une nouvelle." : "Fermer la conversation ? Le client ne pourra plus y écrire.")) return;
+        if (st === "fermé" && !confirm(c.status === "demande" ? "Refuser cette demande ? Le client pourra en faire une nouvelle." : "Terminer cette demande ? Le client ne pourra plus y écrire (il pourra en faire une nouvelle).")) return;
         b.disabled = true;
-        try { await setStatus(c.id, st); toast(st === "ouvert" ? "Conversation ouverte" : "Conversation fermée"); } catch (e) { toast(e.message); }
+        try { await setStatus(c.id, st); toast(st === "ouvert" ? "Demande acceptée : vous pouvez répondre" : "Demande terminée"); } catch (e) { toast(e.message); }
+        if (st === "ouvert") filter = "open";
         draw(true);
       });
-      if (c) { wireCompose(pane, c, draw); fillDocs(pane); }
-      if (scroll) toBottom(pane);
+      if (c && view === "conv") wireCompose(pane, c, draw);
+      fillDocs(pane);
+      if (scroll && view === "conv") toBottom(pane);
     };
     await draw(true);
-    live((p) => { if (location.hash === here) draw(true); });
+    live(() => { if (location.hash === here) draw(view === "conv"); });
   }
 
   return { mount, admin, STATUS };
