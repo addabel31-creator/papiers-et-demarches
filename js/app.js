@@ -62,6 +62,16 @@
   const real = [BRAND.address, BRAND.phone, BRAND.email, BRAND.hours].filter(v => v && !isPlaceholder(v));
   document.getElementById("footContact").innerHTML = real.length ? real.map(esc).join("<br>") : `<a href="#/chat">Écrire à un conseiller</a>`;
 
+  // Nouvelle version publiée ? On recharge (téléphones et appli de l'écran d'accueil gardent l'ancienne en mémoire)
+  const VERSION = document.querySelector('meta[name="version"]')?.content || "dev";
+  const checkVersion = () => {
+    if (VERSION === "dev" || document.hidden) return;
+    fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : null)
+      .then(v => { if (v && v.trim() && v.trim() !== VERSION) location.reload(); }).catch(() => {});
+  };
+  checkVersion();
+  document.addEventListener("visibilitychange", checkVersion);
+
   // Remplace les <i data-lucide> par des SVG à chaque modification du DOM
   let raf = 0;
   const icons = () => { raf = 0; if (window.lucide) lucide.createIcons({ attrs: { "aria-hidden": "true" } }); };
