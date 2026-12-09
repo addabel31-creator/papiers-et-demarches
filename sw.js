@@ -1,4 +1,4 @@
-/* v5 — Rend l'appli installable, et affiche les alertes (nouveaux messages).
+/* v6 — Rend l'appli installable, et affiche les alertes (nouveaux messages).
    Il ne garde rien en mémoire : chaque page vient toujours du site à jour. */
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
@@ -21,7 +21,10 @@ self.addEventListener("push", (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { title: "Papiers & Démarches", body: e.data && e.data.text() }; }
   const base = self.registration.scope;
-  const icon = new URL((base.endsWith("/conseiller/") ? "../" : "") + "assets/icons/" + (d.espace === "conseiller" ? "conseiller" : "icon") + "-192.png", base).href;
+  const root = base.endsWith("/conseiller/") ? "../" : "";
+  const icon = new URL(root + "assets/icons/" + (d.espace === "conseiller" ? "conseiller" : "icon") + "-192.png", base).href;
+  // Petite icône de la barre d'état : Android n'en garde que la forme (blanche sur transparent)
+  const badge = new URL(root + "assets/icons/badge-96.png", base).href;
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     // L'appli concernée (client ou conseiller) est-elle ouverte à l'écran ?
@@ -29,7 +32,7 @@ self.addEventListener("push", (e) => {
     const visible = wins.filter(w => w.visibilityState === "visible" && mine(w.url));
     if (visible.length) { visible.forEach(w => w.postMessage({ type: "alerte", ...d })); return; }
     await self.registration.showNotification(d.title || "Papiers & Démarches", {
-      body: d.body || "", icon, badge: icon, tag: d.tag || "pd", renotify: true,
+      body: d.body || "", icon, badge, tag: d.tag || "pd", renotify: true,
       data: { url: d.url || base }, vibrate: [120, 60, 120],
     });
   })());
