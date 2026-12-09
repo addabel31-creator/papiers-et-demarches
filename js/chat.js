@@ -517,6 +517,16 @@ const Chat = (() => {
 
     if (!me) {
       if (sujet) sessionStorage.setItem("pd_chat_sujet", sujet);
+      // Arrivée par le lien d'un e-mail (#/chat/<dossier>) : la personne a déjà un compte,
+      // on lui propose de se connecter et on la ramène sur ce dossier.
+      if (id && /^[0-9a-f-]{36}$/i.test(id)) {
+        el.innerHTML = shell(`<div class="card chat-gate">
+          <span class="tile-ico">${ico("mail-open")}</span>
+          <h2>Votre conseiller vous a répondu</h2>
+          <p>Connectez-vous pour lire son message et lui répondre. Utilisez le même compte que sur votre téléphone : vous retrouverez toute la conversation.</p>
+          <div class="btn-row"><a class="btn btn-primary" href="#/compte?next=chat/${id}">${ico("log-in")} Me connecter</a></div></div>`);
+        return;
+      }
       el.innerHTML = shell(`<div class="card chat-gate">
         <span class="tile-ico">${ico("message-circle")}</span>
         <h2>Le chat est réservé aux personnes inscrites</h2>
