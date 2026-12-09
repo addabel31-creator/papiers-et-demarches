@@ -978,3 +978,4 @@ a.inbox-item:hover { background: var(--soft); color: var(--ink); }
   .adm-layout > .side-nav { display: none; }
   .adm-layout + * { margin-top: 0; }
 }
+.chat-closed { align-self: center; display: inline-flex; align-items: center; gap: 6px; margin: 10px auto 4px; padding: 6px 14px; border-radius: 999px; background: var(--soft); color: var(--ink-2); font-weight: 700; font-size: .85rem; list-style: none; }
