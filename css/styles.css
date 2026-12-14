@@ -1173,3 +1173,13 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 @media (max-width: 760px) { .tabbar.tabbar-staff { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .tabbar a.tab-msgs { position: relative; }
 .tab-dot { position: absolute; top: 2px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #c4321f; color: #fff; font-size: .68rem; font-weight: 700; line-height: 18px; text-align: center; }
+
+/* Qui est connecté (espace conseiller) */
+.staff-who { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; padding: 4px 12px 4px 4px; border-radius: 999px; background: rgba(255, 255, 255, .12); color: #fff; line-height: 1.1; white-space: nowrap; }
+.staff-who[hidden] { display: none; }
+.staff-who-ava { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #cfeee8; color: #12302c; font-size: .78rem; font-weight: 800; }
+.staff-who-txt { display: flex; flex-direction: column; }
+.staff-who-txt strong { font-size: .92rem; }
+.staff-who-txt span { font-size: .72rem; color: #cfeee8; }
+@media (max-width: 760px) { .staff-who { padding-right: 10px; min-width: 0; } .staff-who-txt { min-width: 0; } .staff-who-txt strong { overflow: hidden; text-overflow: ellipsis; max-width: 90px; } .staff-who-txt span { display: none; } body.staff-in .staff-header .staff-tag { display: none; } }
+@media (max-width: 360px) { .staff-who-txt { display: none; } .staff-who { padding-right: 4px; } }

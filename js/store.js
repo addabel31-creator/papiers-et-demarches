@@ -38,7 +38,7 @@ const Store = (() => {
     id: p.id, email: p.email, first: p.first_name, last: p.last_name,
     name: `${p.first_name || ""} ${p.last_name || ""}`.trim() || p.email,
     birth: p.birth_date, phone: p.phone || "", address: p.address || {}, type: p.account_type,
-    role: p.role, homonym: p.homonym, created: p.created_at, verified: true,
+    role: p.role, gender: p.gender, homonym: p.homonym, created: p.created_at, verified: true,
   });
   const mapFile = (f) => ({ id: f.id, dossier: f.dossier_id, name: f.name, size: f.size, type: f.mime, path: f.path, seen: f.seen, date: f.created_at });
   const mapDossier = (d, files) => ({

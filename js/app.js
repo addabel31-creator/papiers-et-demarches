@@ -59,6 +59,18 @@
       document.body.classList.toggle("staff-in", Store.isStaff());
       const team = document.getElementById("navTeam"); if (team) team.hidden = me?.role !== "gerant";
       const msgs = document.getElementById("navMsgs"); if (msgs) msgs.hidden = !Store.isStaff();
+      // Qui est connecté : prénom et rôle, toujours visibles en haut
+      const who = document.getElementById("staffWho");
+      if (who) {
+        const on = Store.isStaff() && !!me; who.hidden = !on;
+        if (on) {
+          const role = me.role === "gerant" ? "Gérant" : me.gender === "f" ? "Conseillère" : "Conseiller";
+          const ini = ((me.first || "?")[0] + ((me.last || "")[0] || "")).toUpperCase();
+          who.innerHTML = `<span class="staff-who-ava" aria-hidden="true">${esc(ini)}</span><span class="staff-who-txt"><strong>${esc(me.first || me.name || "")}</strong><span>${role}</span></span>`;
+          who.title = "Connecté : " + (me.name || "") + " (" + role + ")";
+          who.setAttribute("aria-label", who.title);
+        }
+      }
     } else {
       document.getElementById("cartCount").textContent = Store.s.cart.length;
       document.getElementById("navAccount").textContent = me ? (me.first || me.name.split(" ")[0]) : "Mon espace";

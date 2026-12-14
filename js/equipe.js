@@ -122,11 +122,13 @@ const Equipe = (() => {
             <span class="msg-file-name">${ico("paperclip")} ${esc(a.name || "Fichier")}</span>
             <div class="msg-file-acts"><a class="btn btn-ghost btn-sm" data-doc="${esc(a.path)}" target="_blank" rel="noopener">${ico("eye")} Ouvrir</a></div></div>` : "";
           return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${m.chat_link ? linkCard(m.chat_link) : ""}${file}${m.body ? `<div class="msg-bubble">${esc(m.body).replace(/\n/g, "<br>")}</div>` : ""}
-            <span class="msg-meta">${mine ? "Vous" : esc(first[m.author] || "Ancien collègue")} · ${hour(m.created_at)}</span></li>`;
+            <span class="msg-meta">${mine ? esc(first[me()] || "Vous") + " (vous)" : esc(first[m.author] || "Ancien collègue")} · ${hour(m.created_at)}</span></li>`;
         }).join("");
         const pend = draft?.thread === cur.id ? draft.chat_link : null;
         main = `<div class="card chat-box team-box">
-          <div class="chat-head"><div><strong>${esc(label(cur))}</strong><span class="small muted">${cur.kind === "groupe" ? "Groupe de toute l'équipe" : ico("lock") + " Conversation privée : vous deux seulement"}</span></div></div>
+          <div class="chat-head"><div><strong>${esc(label(cur))}</strong><span class="small muted">${cur.kind === "groupe"
+            ? "Groupe de toute l'équipe : " + esc(team.filter(t => t.active).map(t => t.id === me() ? (t.first_name || "?") + " (vous)" : t.first_name || "?").join(", "))
+            : ico("lock") + " Conversation privée entre " + esc(first[me()] || "vous") + " (vous) et " + esc(label(cur))}</span></div></div>
           <ol class="chat-thread" aria-label="Messages">${bubbles || `<li class="chat-day">Pas encore de message. Écrivez le premier !</li>`}</ol>
           ${pend ? `<div class="team-draft-link">${linkCard(pend)}<button type="button" class="btn btn-ghost btn-sm" data-unlink aria-label="Retirer le lien du dossier">${ico("x")}</button></div>` : ""}
           <form class="chat-compose" data-tcompose>
