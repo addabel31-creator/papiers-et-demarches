@@ -74,7 +74,8 @@ const Boutique = (() => {
         b.disabled = true;
         try {
           const { data: blob, error: e } = await sb.storage.from("depots").download(b.dataset.dl); if (e || !blob) throw e;
-          const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = b.dataset.name || "document";
+          const ext = b.dataset.dl.split(".").pop(), base = (b.dataset.name || "document").replace(/\.[^.]*$/, "");
+          const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = base + "." + ext;
           document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
           toast("Document enregistré dans vos téléchargements");
         } catch { toast("Enregistrement impossible, réessayez"); }
