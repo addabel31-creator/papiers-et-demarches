@@ -1201,3 +1201,12 @@ input::-ms-reveal, input::-ms-clear { display: none; }
   .msg-file-acts .btn { justify-content: center; min-height: 44px; font-size: .86rem; }
   .msg-file-acts .btn:first-child { grid-column: 1 / -1; }
 }
+/* Un nom de fichier long sans espaces (photo de téléphone) se coupe au lieu de pousser les boutons hors de l'écran */
+.msg, .msg-file { min-width: 0; }
+.msg-file-name { display: block; max-width: 100%; overflow-wrap: anywhere; word-break: break-all; }
+.msg-file-name svg { vertical-align: -2px; margin-right: 4px; }
+@media (max-width: 760px) { .msg-file-acts { min-width: min(240px, 100%); } }
+@media (max-width: 760px) {
+  .msg-file-acts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .msg-file-acts .btn { min-width: 0; white-space: normal; text-align: center; line-height: 1.2; }
+}
