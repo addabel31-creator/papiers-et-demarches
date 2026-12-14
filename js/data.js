@@ -107,7 +107,7 @@ const DEMARCHES = [
   { id: "cnf", cat: "sejour", sub: "nationalite", title: "Certificat de nationalité française",
     summary: "Obtenir un certificat de nationalité française auprès du tribunal judiciaire.",
     official: { label: "Service-Public.fr", url: "https://www.service-public.fr/particuliers/vosdroits/F1051" },
-    officialFree: true, cerfa: [{ num: "15584", label: "Demande de certificat de nationalité française" }], delay: "3 à 12 mois",
+    officialFree: true, cerfa: [{ num: "16237", label: "Demande de certificat de nationalité française" }], delay: "3 à 12 mois",
     docs: ["Pièce d'identité", "Acte de naissance", "Actes de naissance et de mariage des parents", "Justificatif de domicile"],
     price: { verif: 39, complet: 129 } },
 
@@ -144,7 +144,7 @@ const DEMARCHES = [
   { id: "echange-permis", cat: "identite", sub: "permis", title: "Échange de permis étranger",
     summary: "Échanger votre permis de conduire étranger contre un permis français (délai d'un an après le premier titre de séjour).",
     official: { label: "ANTS", url: "https://ants.gouv.fr/" },
-    officialFree: true, cerfa: [{ num: "14879", label: "Demande d'échange de permis de conduire" }], delay: "3 à 12 mois",
+    officialFree: true, cerfa: [], delay: "3 à 12 mois",
     docs: ["Permis étranger original + traduction officielle", "Titre de séjour", "Justificatif de domicile", "Photo d'identité numérique (code ePhoto)", "Attestation de droits à conduire du pays d'origine"],
     price: { verif: 49, complet: 129 } },
   { id: "carte-grise", cat: "identite", sub: "vehicule", title: "Carte grise (certificat d'immatriculation)",

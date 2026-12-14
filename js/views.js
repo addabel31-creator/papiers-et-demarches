@@ -422,16 +422,41 @@ function toolAnnuaire(box) {
   box.querySelector("#aCity").onkeydown = (e) => { if (e.key === "Enter") go(); };
 }
 
+/* Liens d'un CERFA : page officielle (toujours) + PDF direct (si service-public le propose) */
+function cerfaLiens(num) {
+  const n = String(num).match(/\d{4,5}/)?.[0];
+  const L = typeof CERFAS !== "undefined" && n ? CERFAS : [];
+  const c = L.find(x => x.n.startsWith(n)) || L.find(x => x.n.includes("(" + n + ")")) || L.find(x => x.n.includes("(" + n)) || null;
+  return c ? { fiche: "https://www.service-public.gouv.fr/particuliers/vosdroits/" + c.r, pdf: c.pdf ? "https://www.formulaires.service-public.gouv.fr/gf/cerfa_" + c.pdf + ".do" : null, cerfa: c } : null;
+}
+function cerfaBoutons(num) {
+  const l = cerfaLiens(num);
+  if (!l) return `<span class="small muted">Pas de formulaire papier : démarche en ligne</span>`;
+  return `<span class="cerfa-btns">${l.pdf ? `<a class="btn btn-sm" target="_blank" rel="noopener" href="${l.pdf}">${ico("download")} PDF</a>` : ""}
+    <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${l.fiche}">${ico("external-link")} Page officielle</a></span>`;
+}
+
 function toolCerfa(box) {
-  const all = DEMARCHES.flatMap(d => d.cerfa.map(c => ({ ...c, dem: d })));
-  box.innerHTML = `<div class="sheet"><div class="field" style="max-width:520px"><label for="cq">Numéro ou mot-clé</label><input id="cq" placeholder="ex. 12753, naturalisation"></div>
-    <div class="table-wrap"><table><thead><tr><th>N°</th><th>Formulaire</th><th>Démarche</th><th></th></tr></thead><tbody id="ct"></tbody></table></div>
-    <p class="muted small" style="margin-top:12px">Vous ne trouvez pas votre formulaire ? <a href="https://www.service-public.fr/particuliers/recherche?keyword=cerfa" target="_blank" rel="noopener">Recherche complète sur service-public.fr</a></p></div>`;
+  const list = typeof CERFAS !== "undefined" ? CERFAS : [];
+  const ORDRE = ["sejour", "identite", "etatcivil", "caf", "vehicule", "impots", "sante", "retraite", "justice", "travail", "urbanisme", "association", "autre"];
+  const cats = (typeof CERFA_CATS !== "undefined" ? CERFA_CATS : []).slice().sort((a, b) => ORDRE.indexOf(a.id) - ORDRE.indexOf(b.id));
+  const norm = (s) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  box.innerHTML = `<div class="sheet">
+    <div class="field" style="max-width:520px"><label for="cq">Numéro ou mot-clé</label><input id="cq" type="search" placeholder="ex. 13750, carte grise, naturalisation"></div>
+    <p class="small muted" style="margin:0 0 12px">${list.length} formulaires officiels. « PDF » télécharge le formulaire ; « Page officielle » ouvre sa page sur service-public (notice, version en ligne).</p>
+    <div id="ct"></div></div>`;
   const render = (q) => {
-    q = (q || "").toLowerCase();
-    box.querySelector("#ct").innerHTML = all.filter(c => !q || (c.num + c.label + c.dem.title).toLowerCase().includes(q)).map(c => `<tr>
-      <td><strong>${c.num}</strong></td><td>${esc(c.label)}</td><td><a href="#/demarche/${c.dem.id}">${esc(c.dem.title)}</a></td>
-      <td><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://www.service-public.fr/particuliers/recherche?keyword=cerfa%20${c.num}">${ico("download")} Télécharger</a></td></tr>`).join("");
+    // mots de tous les jours -> mots des titres officiels
+    const SYN = { "carte grise": "immatriculation", "cni": "carte d'identite", "apl": "logement", "chomage": "emploi", "mutuelle": "complementaire sante", "hlm": "logement social", "acte de naissance": "etat civil", "papiers": "titre de sejour", "impot": "revenus" };
+    const nq = norm(q || "").trim();
+    const alt = Object.entries(SYN).find(([k]) => nq.includes(k))?.[1];
+    const found = list.filter(c => { if (!nq) return true; const h = norm(c.n + " " + c.t + " " + (cats.find(k => k.id === c.c)?.label || "")); return h.includes(nq) || (alt && h.includes(alt)); });
+    box.querySelector("#ct").innerHTML = found.length ? cats.map(k => {
+      const rows = found.filter(c => c.c === k.id);
+      return rows.length ? `<h3 class="cerfa-cat">${ico(k.icon)} ${esc(k.label)}</h3><ul class="cerfa-list">${rows.map(c => `<li class="cerfa-item">
+        <div><strong>CERFA ${esc(c.n)}</strong><span>${esc(c.t)}</span></div>${cerfaBoutons(c.n)}</li>`).join("")}</ul>` : "";
+    }).join("") : `<p class="muted">Aucun formulaire trouvé. Essayez un autre mot, ou cherchez sur <a href="https://www.service-public.gouv.fr/particuliers/recherche?keyword=${encodeURIComponent(q)}" target="_blank" rel="noopener">service-public.gouv.fr</a>.</p>`;
+    if (window.lucide) lucide.createIcons();
   };
   box.querySelector("#cq").oninput = (e) => render(e.target.value);
   render();

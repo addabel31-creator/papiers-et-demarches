@@ -66,7 +66,7 @@ const Outils = (() => {
           ${p.note ? `<p class="small outil-note">${ico("info")} ${esc(p.note)}</p>` : ""}
           ${p.docs.length ? `<button type="button" class="btn btn-sm" data-copy>${ico("copy")} Copier la liste pour le client</button>` : ""}
           ${p.cerfa.length ? `<h4>Formulaires CERFA</h4>${p.cerfa.map(f => `<div class="cerfa-row"><div><strong>CERFA n° ${esc(f.num)}</strong><br><span class="muted small">${esc(f.label)}</span></div>
-            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://www.service-public.gouv.fr/particuliers/recherche?keyword=cerfa%20${encodeURIComponent(String(f.num).split(" ")[0])}">${ico("download")} Télécharger</a></div>`).join("")}` : ""}
+            ${cerfaBoutons(f.num)}</div>`).join("")}` : ""}
         </section>`;
       res.querySelector("[data-retour]").onclick = () => { cur = null; liste(); };
       res.querySelector("[data-print]").onclick = () => window.print();

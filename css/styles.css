@@ -1320,3 +1320,11 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .outil-note { margin: 10px 0; color: var(--muted, #555); }
 .outil-fiche [data-copy] { margin-top: 10px; }
 @media print { .outil-fiche [data-copy] { display: none; } }
+/* Catalogue CERFA (Outils conseiller) */
+.cerfa-cat { display: flex; align-items: center; gap: 8px; margin: 22px 0 8px; font-size: 1.05rem; }
+.cerfa-cat svg { width: 18px; height: 18px; color: var(--accent); }
+.cerfa-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.cerfa-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.cerfa-item > div { display: grid; gap: 2px; min-width: 0; flex: 1 1 260px; }
+.cerfa-item span { overflow-wrap: anywhere; }
+.cerfa-btns { display: flex; gap: 6px; flex-wrap: wrap; }
