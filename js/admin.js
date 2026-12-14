@@ -146,6 +146,7 @@ Views.admin = (el, [tab, sub]) => {
       ${ns.length ? `<ul style="list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px">${ns.map(notifItem).join("")}</ul>` : `<p class="muted" style="margin:10px 0 0">Aucune notification pour l'instant.</p>`}
     </div>`;
     pane.insertAdjacentHTML("beforeend", qrCard());
+    if (typeof Alertes !== "undefined" && Alertes.sonCard) { pane.insertAdjacentHTML("beforeend", Alertes.sonCard()); Alertes.wireSons(pane); }
     const ra = pane.querySelector("#readall");
     if (ra) ra.onclick = () => { ra.disabled = true; run(() => Store.markNotificationsRead(), "Notifications marquées comme lues"); };
     // Prendre une alerte en charge : la base note le nom du conseiller et l'heure

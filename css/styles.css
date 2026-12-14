@@ -1278,3 +1278,11 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .taken { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-ink); margin-top: 2px; }
 .taken .lucide { width: 14px; height: 14px; }
 .notif-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Choix de la sonnerie */
+.son-card { margin-bottom: 14px; }
+.son-card h3 { display: flex; align-items: center; gap: 8px; }
+.son-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.son-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 10px; }
+.son-list li:has(input:checked) { background: var(--accent-soft, #e6f2ef); }
+.son-opt { display: flex; align-items: center; gap: 10px; min-height: 44px; flex: 1; cursor: pointer; }
+.son-opt input { width: 20px; height: 20px; accent-color: var(--accent, #0f5c52); }

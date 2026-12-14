@@ -57,21 +57,57 @@ const Alertes = (() => {
   let ac = null;
   const unlock = () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === "suspended") ac.resume(); } catch {} };
   ["pointerdown", "keydown"].forEach(t => document.addEventListener(t, unlock, { passive: true }));
+  /* Sonneries au choix (fabriquées par le navigateur, aucun fichier) : [fréquence, départ, durée, forme, volume] */
+  const SONS = {
+    carillon: { label: "Carillon", notes: [[880, 0, .45, "sine", .18], [1320, .12, .45, "sine", .18]] },
+    cloche: { label: "Cloche", notes: [[1046, 0, 1.2, "triangle", .2], [784, .25, 1.2, "triangle", .2], [659, .5, 1.4, "triangle", .2]] },
+    xylophone: { label: "Xylophone", notes: [[523, 0, .3, "triangle", .22], [659, .1, .3, "triangle", .22], [784, .2, .3, "triangle", .22], [1046, .3, .5, "triangle", .22]] },
+    sonnette: { label: "Sonnette", notes: [[1318, 0, .18, "sine", .16], [1046, .2, .18, "sine", .16], [1318, .4, .18, "sine", .16], [1046, .6, .3, "sine", .16]] },
+    bip: { label: "Bip-bip", notes: [[1000, 0, .1, "square", .07], [1000, .18, .1, "square", .07]] },
+    douce: { label: "Note douce", notes: [[523, 0, 1.3, "sine", .22]] },
+    alarme: { label: "Alarme (forte)", notes: [[880, 0, .14, "sawtooth", .09], [660, .16, .14, "sawtooth", .09], [880, .32, .14, "sawtooth", .09], [660, .48, .14, "sawtooth", .09], [880, .64, .2, "sawtooth", .09]] },
+    aucun: { label: "Aucun son (vibration seulement)", notes: [] },
+  };
+  const KEY_SON = "pd_sonnerie";
+  const choix = () => SONS[localStorage.getItem(KEY_SON)] ? localStorage.getItem(KEY_SON) : "carillon";
+  function play(id) {
+    try {
+      unlock();
+      if (ac) {
+        const t = ac.currentTime;
+        (SONS[id] || SONS.carillon).notes.forEach(([f, d, dur, type, vol]) => {
+          const o = ac.createOscillator(), g = ac.createGain();
+          o.type = type; o.frequency.value = f;
+          g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(vol, t + d + .02); g.gain.exponentialRampToValueAtTime(.0001, t + d + dur);
+          o.connect(g).connect(ac.destination); o.start(t + d); o.stop(t + d + dur + .05);
+        });
+      }
+      if (navigator.vibrate) navigator.vibrate(id === "aucun" ? [120, 80, 120] : 80);
+    } catch {}
+  }
   let last = 0;
   function ding() {
     if (Date.now() - last < 3000) return; // un seul son si l'alerte arrive par deux chemins
     last = Date.now();
-    try {
-      unlock(); if (!ac) return;
-      const t = ac.currentTime;
-      [[880, 0], [1320, .12]].forEach(([f, d]) => {
-        const o = ac.createOscillator(), g = ac.createGain();
-        o.type = "sine"; o.frequency.value = f;
-        g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.18, t + d + .02); g.gain.exponentialRampToValueAtTime(.0001, t + d + .45);
-        o.connect(g).connect(ac.destination); o.start(t + d); o.stop(t + d + .5);
-      });
-      if (navigator.vibrate) navigator.vibrate(80);
-    } catch {}
+    play(choix());
+  }
+
+  /* ---- Réglage « Ma sonnerie » (enregistré sur cet appareil) ---- */
+  function sonCard() {
+    const c = choix();
+    const items = Object.entries(SONS).map(([id, s]) => `<li>
+        <label class="son-opt"><input type="radio" name="sonnerie" value="${id}" ${id === c ? "checked" : ""}> <span>${s.label}</span></label>
+        ${id === "aucun" ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-son-test="${id}" aria-label="Écouter : ${s.label}">${ico("play")} Écouter</button>`}</li>`).join("");
+    return `<div class="card son-card" data-sons><div class="card-head"><h3 style="margin:0">${ico("music")} Ma sonnerie</h3></div>
+      <p class="small muted" style="margin:6px 0 10px">Le son joué à chaque nouveauté pendant que l'espace conseiller est ouvert. Ce choix vaut pour cet appareil.</p>
+      <ul class="son-list">${items}</ul></div>`;
+  }
+  function wireSons(root) {
+    const box = root.querySelector("[data-sons]"); if (!box) return;
+    box.querySelectorAll("[data-son-test]").forEach(b => b.onclick = () => play(b.dataset.sonTest));
+    box.querySelectorAll("input[name=sonnerie]").forEach(r => r.onchange = () => {
+      localStorage.setItem(KEY_SON, r.value); play(r.value); toast("Sonnerie choisie : " + SONS[r.value].label);
+    });
   }
 
   // Message du service : appli ouverte → son + bandeau ; clic sur une alerte → ouvrir la page
@@ -108,5 +144,5 @@ const Alertes = (() => {
     };
   }
 
-  return { ok, state, enable, sync, off, ding, card, wire };
+  return { ok, state, enable, sync, off, ding, card, wire, sonCard, wireSons };
 })();
