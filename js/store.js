@@ -7,6 +7,13 @@
    ========================================================= */
 /* Connexion propre à chaque espace : client et conseiller ne se mélangent pas.
    Les clients déjà connectés avant la séparation gardent leur session (copie unique). */
+/* Langues que le client peut choisir pour lire les réponses (nom écrit dans la langue elle-même) */
+const LANGUES_CLIENT = [
+  { id: "FR", nom: "Français", fr: "français" },
+  { id: "AR", nom: "العربية", fr: "arabe", dir: "rtl" },
+  { id: "EN", nom: "English", fr: "anglais" },
+  { id: "ES", nom: "Español", fr: "espagnol" },
+];
 const AUTH_KEY = "pd-auth-" + ESPACE;
 try {
   // Une seule fois : sinon, après « Me déconnecter », une ancienne copie (vieil onglet
@@ -38,7 +45,7 @@ const Store = (() => {
     id: p.id, email: p.email, first: p.first_name, last: p.last_name,
     name: `${p.first_name || ""} ${p.last_name || ""}`.trim() || p.email,
     birth: p.birth_date, phone: p.phone || "", address: p.address || {}, type: p.account_type,
-    role: p.role, gender: p.gender, homonym: p.homonym, created: p.created_at, verified: true,
+    role: p.role, gender: p.gender, homonym: p.homonym, created: p.created_at, verified: true, lang: p.lang || "FR",
   });
   const mapFile = (f) => ({ id: f.id, dossier: f.dossier_id, name: f.name, size: f.size, type: f.mime, path: f.path, seen: f.seen, date: f.created_at });
   const mapDossier = (d, files) => ({
@@ -167,6 +174,7 @@ const Store = (() => {
       if ("phone" in patch) row.phone = patch.phone;
       if ("address" in patch) row.address = patch.address;
       if ("type" in patch) row.account_type = patch.type;
+      if ("lang" in patch) row.lang = ["AR", "EN", "ES"].includes(patch.lang) ? patch.lang : null;
       const { error } = await sb.from("profiles").update(row).eq("id", state.user);
       if (error && /phone_uniq|duplicate/i.test(error.message)) throw new Error("Ce numéro est déjà utilisé par un autre compte");
       fail(error, "Profil non enregistré"); await load();

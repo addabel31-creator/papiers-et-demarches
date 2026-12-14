@@ -38,7 +38,9 @@ const Chat = (() => {
       sb.from("cv_forms").select("*").eq("chat_id", id),
     ]);
     fail(e1 || e2, "Impossible de charger la conversation");
-    return c ? { ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])), cvForms: Object.fromEntries((cvs || []).map(x => [x.id, x])) } : null;
+    let clientLang = null; // langue choisie par le client pour lire les réponses (vide = français)
+    if (c?.client) { const { data: pr } = await sb.from("profiles").select("lang").eq("id", c.client).maybeSingle(); clientLang = pr?.lang && pr.lang !== "FR" ? pr.lang : null; }
+    return c ? { clientLang, ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])), cvForms: Object.fromEntries((cvs || []).map(x => [x.id, x])) } : null;
   }
   async function request(topic, question) {
     const { data, error } = await sb.from("chats").insert({ client: Store.s.user, topic, question }).select().single();
@@ -385,9 +387,6 @@ const Chat = (() => {
     });
     if (change) redraw();
   }
-  // Langue du client : celle de son dernier message écrit dans une autre langue que le français
-  const langueClient = (c) => [...(c.messages || [])].reverse().find(m => !m.from_staff && m.lang && m.lang !== "FR")?.lang
-    || (c.question_lang && c.question_lang !== "FR" ? c.question_lang : null);
 
   function thread(c, staff, clientName) {
     const me = Store.s.user;
@@ -425,9 +424,8 @@ const Chat = (() => {
   };
 
   function composer(c, staff) {
-    const lc = staff ? langueClient(c) : null;
-    const trBar = lc ? `<div class="chat-tr-bar">${ico("languages")}<span>Ce client écrit en <strong>${esc(LANGUE(lc))}</strong>. Écrivez votre réponse en français, puis :</span>
-      <button type="button" class="btn btn-primary btn-sm" data-trad="${esc(lc)}">${ico("languages")} Traduire en ${esc(LANGUE(lc))}</button></div>` : "";
+    const lc = staff ? c.clientLang : null;
+    const trBar = lc && c.status === "ouvert" ? `<p class="chat-tr-bar">${ico("languages")}<span>Ce client lit en <strong>${esc(LANGUE(lc))}</strong> : écrivez en français, vos messages sont traduits automatiquement.</span></p>` : "";
     if (c.status === "ouvert") return `${trBar}<form class="chat-compose" data-compose>
         <label class="sr-only" for="chatInput">Votre message</label>
         ${staff ? `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un fichier au client (PDF ou photo)" title="Envoyer un fichier au client">${ico("paperclip")}</button>
@@ -569,32 +567,26 @@ const Chat = (() => {
         await sendDoc(c.id, blob, file.name || "Document", null); toast("Fichier envoyé"); await reload(true);
       } catch (err) { toast(err.message); }
     };
-    const trb = root.querySelector("[data-trad]");
-    if (trb) trb.onclick = async () => {
-      const fr = ta.value.trim();
-      if (!fr) { toast("Écrivez d'abord votre réponse en français"); ta.focus(); return; }
-      const vers = trb.dataset.trad, nom = LANGUE(vers);
-      trb.disabled = true;
-      try {
-        const { data, error } = await sb.functions.invoke("traduire", { body: { texte: fr, vers } });
-        if (error) { let msg = "La traduction n'a pas marché, réessayez"; try { msg = (await error.context.json()).erreur || msg; } catch { /* rien */ } throw new Error(msg); }
-        const ok = await confirmApercu({ titre: `Aperçu de votre réponse en ${nom}`,
-          intro: `Le client recevra ce texte en ${nom}. Vous et l'équipe verrez votre texte en français.`,
-          html: `<p class="small muted" style="margin:0 0 4px">Votre texte :</p><div class="msg-bubble">${esc(fr).replace(/\n/g, "<br>")}</div>
-            <p class="small muted" style="margin:12px 0 4px">Ce que le client recevra :</p><div class="msg-bubble" dir="auto" lang="${esc(vers.toLowerCase())}">${esc(data.texte).replace(/\n/g, "<br>")}</div>`,
-          ok: `Envoyer en ${nom}` });
-        if (!ok) return;
-        const { error: e2 } = await sb.from("chat_messages").insert({ chat_id: c.id, body: data.texte, body_fr: fr, lang: vers });
-        fail(e2, "Message non envoyé : la conversation est peut-être fermée");
-        ta.value = ""; toast("Réponse envoyée en " + nom); await reload(true);
-      } catch (err) { toast(err.message); }
-      finally { trb.disabled = false; }
-    };
     f.onsubmit = async (e) => {
       e.preventDefault();
       const body = ta.value.trim(); if (!body) return;
       const btn = f.querySelector(":scope > button.btn-primary"); btn.disabled = true;
-      try { await send(c.id, body); ta.value = ""; await reload(true); }
+      try {
+        // Conseiller → client qui lit dans une autre langue : traduit automatiquement avant l'envoi
+        const vers = Store.isStaff() ? c.clientLang : null;
+        if (vers) {
+          const nom = LANGUE(vers);
+          const { data, error } = await sb.functions.invoke("traduire", { body: { texte: body, vers } });
+          let raison = "";
+          if (error) { raison = "la traduction n'a pas marché"; try { raison = (await error.context.json()).erreur || raison; } catch { /* rien */ } }
+          if (!error && data?.texte) {
+            const { error: e2 } = await sb.from("chat_messages").insert({ chat_id: c.id, body: data.texte, body_fr: body, lang: vers });
+            fail(e2, "Message non envoyé : la conversation est peut-être fermée");
+          } else if (confirm(`Impossible de traduire en ${nom} (${raison}).\n\nEnvoyer le message en français quand même ?`)) await send(c.id, body);
+          else { btn.disabled = false; return; }
+        } else await send(c.id, body);
+        ta.value = ""; await reload(true);
+      }
       catch (err) { toast(err.message); btn.disabled = false; }
     };
   }
@@ -717,6 +709,19 @@ const Chat = (() => {
     draw();
   }
 
+  /* Le client choisit la langue dans laquelle il lit les réponses (gardée dans son compte) */
+  const choixLangue = () => {
+    const cur = Store.me()?.lang || "FR";
+    return `<div class="chat-lang"><label for="chatLang">${ico("languages")} Je lis les réponses en :</label>
+      <select id="chatLang" data-lang>${LANGUES_CLIENT.map(l => `<option value="${l.id}" ${l.id === cur ? "selected" : ""} lang="${l.id.toLowerCase()}">${esc(l.nom)}</option>`).join("")}</select></div>`;
+  };
+  async function changerLangue(sel) {
+    const l = LANGUES_CLIENT.find(x => x.id === sel.value) || LANGUES_CLIENT[0];
+    sel.disabled = true;
+    try { await Store.updateMe({ lang: l.id }); toast(l.id === "FR" ? "Les réponses arriveront en français" : `Les réponses de votre conseiller arriveront en ${l.fr} (${l.nom})`); }
+    catch (err) { toast(err.message); sel.value = Store.me()?.lang || "FR"; }
+    finally { sel.disabled = false; }
+  }
   async function conversation(el, shell, id, chats, opts) {
     const here = location.hash;
     const render = async (scroll) => {
@@ -728,11 +733,13 @@ const Chat = (() => {
       el.innerHTML = shell(`<div class="card chat-box">
           <div class="chat-head"><div><strong>${esc(c.topic)}</strong><span class="small muted">Commencée ${when(c.created_at).toLowerCase()}</span>${adv ? `<span class="small chat-adviser">${ico("user-round-check")} Votre ${adv.gender === "f" ? "conseillère" : "conseiller"} : <strong>${esc(adv.first_name)}</strong></span>` : ""}</div>${badge(c.status)}</div>
           ${c.status !== "fermé" && typeof Alertes !== "undefined" ? Alertes.card() : ""}
+          ${choixLangue()}
           ${thread(c, false)}
           ${composer(c, false)}
         </div>${pastList(chats, c.id, "#/chat/")}`);
       const ta = el.querySelector("#chatInput"); if (ta && keep) ta.value = keep;
       wireCompose(el, c, render); wireDocs(el, c, render);
+      const ls = el.querySelector("[data-lang]"); if (ls) ls.onchange = () => changerLangue(ls);
       if (typeof Alertes !== "undefined") Alertes.wire(el);
       if (!document.hidden) sb.rpc("chat_seen", { p_chat: c.id }).then(() => {}, () => {}); // lu : pas d'e-mail de rappel
       fillDocs(el);

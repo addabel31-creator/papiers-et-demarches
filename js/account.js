@@ -410,6 +410,8 @@ Views.compte = (el, [tab], query) => {
         <div class="field"><label for="pfCity">Ville</label><input id="pfCity" name="city" autocomplete="address-level2" value="${esc(a.city)}"></div></div>
       </fieldset>
       <div class="field"><label for="pfType">Type de compte</label><select id="pfType" name="type"><option value="particulier" ${me.type === "particulier" ? "selected" : ""}>Particulier</option><option value="entreprise" ${me.type === "entreprise" ? "selected" : ""}>Entreprise</option></select></div>
+      <div class="field"><label for="pfLang">Langue des réponses de votre conseiller</label><select id="pfLang" name="lang">${LANGUES_CLIENT.map(l => `<option value="${l.id}" ${l.id === (me.lang || "FR") ? "selected" : ""} lang="${l.id.toLowerCase()}">${esc(l.nom)}</option>`).join("")}</select>
+        <p class="small muted" style="margin:6px 0 0">Votre conseiller vous écrit en français : ses messages sont traduits automatiquement dans cette langue.</p></div>
       <button class="btn btn-primary">Enregistrer</button></form></div>`;
     pane.querySelector("#fp").onsubmit = async (e) => {
       e.preventDefault();
@@ -421,7 +423,7 @@ Views.compte = (el, [tab], query) => {
       const address = { street: f.street.trim(), extra: f.extra.trim(), zip, city: f.city.trim() };
       const btn = e.target.querySelector("button.btn-primary");
       btn.disabled = true;
-      try { await Store.updateMe({ phone, address, type: f.type }); toast("Profil enregistré"); }
+      try { await Store.updateMe({ phone, address, type: f.type, lang: f.lang }); toast("Profil enregistré"); }
       catch (err) { toast(err.message); }
       finally { btn.disabled = false; }
     };
