@@ -61,7 +61,6 @@ Views.admin = (el, [tab, sub], query) => {
     chat: ico("inbox") + ' Demandes <span class="nav-dot" data-count="demandes" hidden></span>',
     clients: ico("users") + ' Clients <span class="nav-dot" data-count="clients" hidden></span>',
     notifications: ico("bell") + ' Alertes <span class="nav-dot" data-count="alertes" hidden></span>',
-    courriers: ico("mail") + ' Courriers <span class="nav-dot" data-count="courriers" hidden></span>',
     depots: ico("store") + ' Boutique <span class="nav-dot" data-count="boutique" hidden></span>',
   } : {
     dashboard: ico("layout-dashboard") + " Tableau de bord",
@@ -70,6 +69,8 @@ Views.admin = (el, [tab, sub], query) => {
     dossiers: ico("folder") + " Dossiers", rdv: ico("calendar-days") + " Rendez-vous", courriers: ico("mail") + " Courriers",
     commandes: ico("credit-card") + " Commandes", clients: ico("users") + " Clients", tarifs: ico("tag") + " Tarifs",
   };
+  // ancien onglet Courriers : retiré (les lettres se font dans Outils → Courriers)
+  if (!PAID_OFFERS && tab === "courriers") { location.replace("#/admin/outils/courrier"); return; }
   if (typeof Outils !== "undefined") tabs.outils = ico("wrench") + " Outils";
   if (typeof Equipe !== "undefined") tabs.messages = ico("messages-square") + ` Messages de l'équipe <span class="badge accent" data-team-badge hidden></span>`;
   if (me.role === "gerant") tabs.equipe = ico("users-round") + " Équipe";

@@ -75,7 +75,6 @@ const Alertes = (() => {
     client: { label: "Nouveau client", ico: "user-plus", def: "cloche" },
     boutique: { label: "Dépôt en boutique", ico: "store", def: "sonnette" },
     equipe: { label: "Message de l'équipe", ico: "users", def: "douce" },
-    courrier: { label: "Demande de courrier", ico: "mail", def: "carillon" },
     autre: { label: "Autres alertes (rendez-vous, paiements, transferts…)", ico: "bell", def: "bip" },
   };
   const KEY_SON = "pd_sonnerie";
@@ -86,7 +85,7 @@ const Alertes = (() => {
   // Type d'une alerte de la base (colonne kind + titre)
   function typeDe(kind, title) {
     if (kind === "chat") return /demande de conversation/i.test(title || "") ? "demande" : /message/i.test(title || "") ? "message" : "autre";
-    return ({ depot: "boutique", courrier: "courrier", redaction: "courrier", dossier: "demande", piece: "demande", demarche: "demande", pro: "demande", abonnement: "demande", devis: "demande" })[kind] || "autre";
+    return ({ depot: "boutique", dossier: "demande", piece: "demande", demarche: "demande", pro: "demande", abonnement: "demande", devis: "demande" })[kind] || "autre";
   }
   // Type d'une alerte du téléphone (envoyée par le serveur)
   function typePush(d) {

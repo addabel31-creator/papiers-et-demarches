@@ -6,7 +6,6 @@ const Pastilles = (() => {
   const NOMS = {
     demandes: (n) => `${n} demande${n > 1 ? "s" : ""}`,
     clients: (n) => `${n} nouveau${n > 1 ? "x" : ""} client${n > 1 ? "s" : ""}`,
-    courriers: (n) => `${n} courrier${n > 1 ? "s" : ""}`,
     boutique: (n) => `${n} dépôt${n > 1 ? "s" : ""} en boutique`,
     messages: (n) => `${n} message${n > 1 ? "s" : ""} de l'équipe`,
   };
@@ -29,7 +28,7 @@ const Pastilles = (() => {
         const plus = Object.keys(NOMS).filter(k => (+c[k] || 0) > (+prev[k] || 0)).map(k => NOMS[k](c[k] - prev[k]));
         const alerte = (+c.alertes || 0) > (+prev.alertes || 0);
         if (plus.length || alerte) {
-          const TYPE = { demandes: "demande", clients: "client", courriers: "courrier", boutique: "boutique", messages: "equipe" };
+          const TYPE = { demandes: "demande", clients: "client", boutique: "boutique", messages: "equipe" };
           const k = Object.keys(TYPE).find(k => (+c[k] || 0) > (+prev[k] || 0));
           if (typeof Alertes !== "undefined") Alertes.ding(k ? TYPE[k] : "autre");
           toast(plus.length ? "Nouveau : " + plus.join(", ") : "Nouvelle alerte");
