@@ -364,6 +364,17 @@ const Chat = (() => {
     return `<ol class="chat-thread" aria-label="Messages">${bubbles}${closed}</ol>`;
   }
 
+  /* Démarche liée à la conversation (le sujet = titre de la démarche) */
+  const demDuChat = (c) => (typeof DEMARCHES !== "undefined" && typeof piecesOf === "function")
+    ? DEMARCHES.find(d => d.title === c.topic) || null : null;
+  const texteDem = (d) => {
+    const p = piecesOf(d);
+    const docs = p.docs.length ? p.docs.map(x => "- " + x).join("\n") : "- [document]";
+    return `Bonjour {prenom},\n\nPour votre démarche « ${d.title} », j'ai besoin des documents suivants :\n${docs}\n\n`
+      + (p.source ? `La liste officielle est ici : ${p.source.url}\n\n` : "")
+      + `Vous pouvez simplement les prendre en photo avec le bouton appareil photo, ici dans la conversation.`;
+  };
+
   function composer(c, staff) {
     if (c.status === "ouvert") return `<form class="chat-compose" data-compose>
         <label class="sr-only" for="chatInput">Votre message</label>
@@ -373,6 +384,7 @@ const Chat = (() => {
         <div class="tpl-panel" id="tplPanel" role="dialog" aria-label="Messages tout prêts" hidden>
           <div class="tpl-head"><strong>Messages tout prêts</strong><button type="button" class="btn btn-ghost btn-sm" data-tpl-x aria-label="Fermer">${ico("x")}</button></div>
           <p class="small muted">Touchez un message : il s'écrit dans la zone de texte. Complétez les passages entre [crochets], puis envoyez.</p>
+          ${demDuChat(c) ? `<h4>${ico("files")} Cette démarche</h4><ul><li><button type="button" class="tpl-item" data-tpl-dem>Pièces pour « ${esc(demDuChat(c).title)} »</button></li></ul>` : ""}
           ${MODELES.map((g, gi) => `<h4>${ico(g.icone)} ${esc(g.groupe)}</h4><ul>${g.messages.map((m, mi) => `<li><button type="button" class="tpl-item" data-tpl-i="${gi}.${mi}">${esc(m.titre)}</button></li>`).join("")}</ul>`).join("")}
         </div>` : ""}
         <button type="button" class="btn btn-ghost chat-photo" data-pay aria-label="Demander un paiement" aria-expanded="false" aria-controls="payPanel" title="Demander un paiement">${ico("credit-card")}</button>
@@ -434,8 +446,9 @@ const Chat = (() => {
       tb.onclick = () => open(panel.hidden);
       panel.querySelector("[data-tpl-x]").onclick = () => { open(false); tb.focus(); };
       panel.onkeydown = (e) => { if (e.key === "Escape") { open(false); tb.focus(); } };
-      panel.querySelectorAll("[data-tpl-i]").forEach(b => b.onclick = () => {
-        const [gi, mi] = b.dataset.tplI.split(".").map(Number), m = MODELES[gi].messages[mi];
+      panel.querySelectorAll("[data-tpl-i], [data-tpl-dem]").forEach(b => b.onclick = () => {
+        const m = b.hasAttribute("data-tpl-dem") ? { texte: texteDem(demDuChat(c)) }
+          : (([gi, mi]) => MODELES[gi].messages[mi])(b.dataset.tplI.split(".").map(Number));
         const S = Store.s, cl = S.users.find(u => u.id === c.client);
         // prénom inconnu : « Bonjour {prenom}, » devient « Bonjour, »
         const txt = m.texte.replace(/ ?\{prenom\}/g, cl?.first ? " " + cl.first : "")

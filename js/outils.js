@@ -52,20 +52,29 @@ const Outils = (() => {
     };
     const fiche = () => {
       const d = DEMARCHES.find(x => x.id === cur); if (!d) { cur = null; return liste(); }
+      const p = typeof piecesOf === "function" ? piecesOf(d) : { precise: false, docs: d.docs, source: d.official, extra: [], cerfa: d.cerfa, note: "" };
+      const lien = (l) => `<a class="outil-src" href="${esc(l.url)}" target="_blank" rel="noopener">${ico("external-link")} ${esc(l.label)}</a>`;
       res.innerHTML = `<button type="button" class="btn btn-ghost btn-sm" data-retour style="margin-bottom:12px">${ico("arrow-left")} Toutes les démarches</button>
         <section class="card printable outil-fiche">
           <div class="card-head"><h3 style="margin:0">${esc(d.title)}</h3>
             <button type="button" class="btn btn-ghost btn-sm" data-print>${ico("printer")} Imprimer</button></div>
           <p class="muted small" style="margin:4px 0 12px">${esc(d.summary)}</p>
           <p class="small" style="margin:0 0 12px">${ico("clock")} Délai indicatif : <strong>${esc(d.delay)}</strong>${d.feeNote ? ` · ${ico("receipt")} ${esc(d.feeNote)}` : ""}</p>
-          <h4>Pièces à fournir</h4>
-          <ul class="outil-docs">${d.docs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
-          ${d.cerfa.length ? `<h4>Formulaires CERFA</h4>${d.cerfa.map(f => `<div class="cerfa-row"><div><strong>CERFA n° ${f.num}</strong><br><span class="muted small">${esc(f.label)}</span></div>
-            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://www.service-public.fr/particuliers/recherche?keyword=cerfa%20${f.num}">${ico("download")} Télécharger</a></div>`).join("")}` : ""}
-          ${d.official ? `<h4>Site officiel</h4><p class="small" style="margin:0"><a href="${d.official.url}" target="_blank" rel="noopener">${esc(d.official.label)} ${ico("external-link")}</a>${d.officialFree ? " · démarche gratuite" : ""}</p>` : ""}
+          ${p.source ? `<div class="outil-off"><strong>${ico("landmark")} Liste officielle des pièces</strong>${lien(p.source)}${p.extra.map(lien).join("")}</div>` : ""}
+          <h4>Pièces à fournir${p.precise ? "" : ` <span class="outil-warn">indicatif, à vérifier sur le site officiel</span>`}</h4>
+          ${p.docs.length ? `<ul class="outil-docs">${p.docs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+          ${p.note ? `<p class="small outil-note">${ico("info")} ${esc(p.note)}</p>` : ""}
+          ${p.docs.length ? `<button type="button" class="btn btn-sm" data-copy>${ico("copy")} Copier la liste pour le client</button>` : ""}
+          ${p.cerfa.length ? `<h4>Formulaires CERFA</h4>${p.cerfa.map(f => `<div class="cerfa-row"><div><strong>CERFA n° ${esc(f.num)}</strong><br><span class="muted small">${esc(f.label)}</span></div>
+            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://www.service-public.gouv.fr/particuliers/recherche?keyword=cerfa%20${encodeURIComponent(String(f.num).split(" ")[0])}">${ico("download")} Télécharger</a></div>`).join("")}` : ""}
         </section>`;
       res.querySelector("[data-retour]").onclick = () => { cur = null; liste(); };
       res.querySelector("[data-print]").onclick = () => window.print();
+      res.querySelector("[data-copy]")?.addEventListener("click", async () => {
+        const txt = `Bonjour,\n\nPour votre démarche « ${d.title} », j'ai besoin des documents suivants :\n${p.docs.map(x => "- " + x).join("\n")}\n\n${p.source ? `La liste officielle est ici : ${p.source.url}\n\n` : ""}Vous pouvez les prendre en photo ici, dans la conversation.`;
+        try { await navigator.clipboard.writeText(txt); toast("Liste copiée : collez-la dans la conversation du client"); }
+        catch { toast("Copie impossible sur cet appareil"); }
+      });
       if (window.lucide) lucide.createIcons();
     };
     box.querySelector("#pq").oninput = (e) => { q = e.target.value; cur = null; liste(); };
