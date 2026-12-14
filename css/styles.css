@@ -1251,3 +1251,15 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .dep-file-acts .btn { padding: 5px 9px; min-height: 36px; font-size: .82rem; }
 .dep-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 @media (max-width: 760px) { .dep-files { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .dep-file img, .dep-file .dep-pdf { height: 100px; } }
+
+/* Points rouges : ce qui reste à voir ou à traiter (un seul rouge partout) */
+.nav-dot { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #c4321f; color: #fff; font-size: .72rem; font-weight: 800; line-height: 1; margin-left: 4px; vertical-align: 1px; }
+.nav-dot[hidden], .tab-dot[hidden] { display: none; }
+.side-nav button .nav-dot { margin-left: auto; }
+.burger { position: relative; }
+.burger-dot { top: -6px; left: auto; right: -6px; }
+.client-new { color: #c4321f; font-weight: 800; display: inline-flex; align-items: center; gap: 4px; }
+.client-new .lucide { width: 14px; height: 14px; }
+.client-list [data-mark-seen] { margin-left: 6px; min-height: 32px; padding: 3px 9px; font-size: .8rem; }
+tr.row-todo td { background: #fff8f0; font-weight: 700; }
+.todo-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #c4321f; margin-right: 6px; vertical-align: 1px; }

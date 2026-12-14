@@ -718,6 +718,7 @@ const Chat = (() => {
             const [cc, dd, ev] = await Promise.all([get(openId), clientDocs(chats.filter(x => x.client === owner).map(x => x.id)),
               sb.from("chat_events").select("*").eq("chat_id", openId).order("created_at").then(r => r.data || [])]);
             opened = { id: openId, c: cc, docs: dd, events: ev };
+            if (cc.client) sb.rpc("client_mark_seen", { p_client: cc.client }).then(() => typeof Pastilles !== "undefined" && Pastilles.refresh({ silent: true }));
           } catch (e) { toast(e.message); }
           if (location.hash !== here) return;
         }

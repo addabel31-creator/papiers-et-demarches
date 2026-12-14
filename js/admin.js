@@ -58,11 +58,11 @@ Views.admin = (el, [tab, sub]) => {
   const cli = (id) => S.users.find(u => u.id === id);
   const unread = S.notifications.filter(n => !n.read);
   const tabs = !PAID_OFFERS ? {
-    chat: ico("inbox") + " Demandes",
-    clients: ico("users") + " Clients",
-    notifications: ico("bell") + " Alertes" + (unread.length ? ` <span class="badge accent">${unread.length}</span>` : ""),
-    courriers: ico("mail") + " Courriers",
-    depots: ico("store") + ` Boutique <span class="badge accent" data-dep-badge hidden></span>`,
+    chat: ico("inbox") + ' Demandes <span class="nav-dot" data-count="demandes" hidden></span>',
+    clients: ico("users") + ' Clients <span class="nav-dot" data-count="clients" hidden></span>',
+    notifications: ico("bell") + ' Alertes <span class="nav-dot" data-count="alertes" hidden></span>',
+    courriers: ico("mail") + ' Courriers <span class="nav-dot" data-count="courriers" hidden></span>',
+    depots: ico("store") + ' Boutique <span class="nav-dot" data-count="boutique" hidden></span>',
   } : {
     dashboard: ico("layout-dashboard") + " Tableau de bord",
     notifications: ico("bell") + " Notifications" + (unread.length ? ` <span class="badge accent">${unread.length}</span>` : ""),
@@ -102,7 +102,7 @@ Views.admin = (el, [tab, sub]) => {
           <p class="small muted" style="margin:0">Adresse : <a href="${esc(SITE_URL)}conseiller/">${esc(SITE_URL)}conseiller/</a></p></div></div>`; })();
   if (typeof Equipe !== "undefined") { Equipe.refreshBadge(); if (tab !== "messages") Equipe.live(() => Equipe.refreshBadge()); }
   if (tab === "messages" && typeof Equipe !== "undefined") { Equipe.mount(pane, sub || null); return; }
-  if (typeof Boutique !== "undefined") Boutique.badge().catch(() => {});
+  if (typeof Pastilles !== "undefined") { Pastilles.start(); Pastilles.refresh({ silent: true }); }
   if (tab === "depots" && typeof Boutique !== "undefined") { Boutique.mount(pane); return; }
   if (tab === "chat") { Chat.admin(pane, sub || null); return; }
   if (tab === "equipe" && me.role === "gerant") { teamPane(pane); return; }
@@ -236,7 +236,7 @@ Views.admin = (el, [tab, sub]) => {
     const RED_STATUSES = ["demande de rédaction", "en rédaction", "envoyée par e-mail", "à expédier", "expédiée"];
     const ls = S.letters.filter(l => l.status !== "en attente de paiement").slice().reverse();
     pane.innerHTML = ls.length ? `<div class="card table-wrap" style="padding:0"><table><thead><tr><th>Date</th><th>Expéditeur / Destinataire</th><th>Envoi</th><th>Statut / suivi</th><th></th></tr></thead><tbody>
-      ${ls.map(l => `<tr><td class="small">${fdate(l.created)}</td><td class="small"><strong>${esc(l.sender?.name || cli(l.client)?.name || "—")}</strong><br>${ico("corner-down-right")} ${esc(l.dest?.nom || "—")}</td>
+      ${ls.map(l => `<tr class="${["demande de rédaction", "à expédier"].includes(l.status) ? "row-todo" : ""}"><td class="small">${["demande de rédaction", "à expédier"].includes(l.status) ? '<span class="todo-dot" title="À traiter"></span>' : ""}${fdate(l.created)}</td><td class="small"><strong>${esc(l.sender?.name || cli(l.client)?.name || "—")}</strong><br>${ico("corner-down-right")} ${esc(l.dest?.nom || "—")}</td>
         <td class="small">${l.kind === "redaction" ? "<span class='badge accent'>Rédaction demandée</span><br>" : ""}${l.mode ? esc(letterMode(l.mode)?.label || l.mode) : "—"}</td>
         <td>${l.kind === "redaction" ? sel(RED_STATUSES.includes(l.status) ? RED_STATUSES : [l.status, ...RED_STATUSES], l.status, `data-ls="${l.id}" aria-label="Statut de la demande"`) : badge(l.status)}${l.mode !== "pdf" && l.status === "à expédier" ? `<div style="display:flex;gap:6px;margin-top:6px"><input data-trk="${l.id}" placeholder="N° de suivi / recommandé" aria-label="Numéro de suivi" style="padding:6px 8px"><button class="btn btn-primary btn-sm" data-ship="${l.id}">Expédiée</button></div>` : l.tracking ? `<br><span class="small">${esc(l.tracking)}</span>` : ""}</td>
         <td>${l.html ? `<button class="btn btn-ghost btn-sm" data-view="${l.id}">${l.kind === "redaction" ? "Voir la demande" : "Imprimer"}</button>` : ""}</td></tr>`).join("")}</tbody></table></div><div id="lv" style="margin-top:20px"></div>` : `<div class="card empty">Aucun courrier ni demande de rédaction.</div>`;
@@ -261,16 +261,36 @@ Views.admin = (el, [tab, sub]) => {
     // Liste simple : chaque client ouvre sa fiche (sa dernière demande)
     const people = S.users.filter(u => !u.role || u.role === "client");
     pane.innerHTML = `<div class="card"><p class="muted">Chargement…</p></div>`;
-    sb.from("chats").select("id,client,updated_at").order("updated_at", { ascending: false }).then(({ data }) => {
+    Promise.all([
+      sb.from("chats").select("id,client,updated_at").order("updated_at", { ascending: false }),
+      sb.from("clients_vus").select("client,seen_by,seen_at"),
+      sb.rpc("staff_directory"),
+    ]).then(([{ data }, { data: vus }, { data: staff }]) => {
       const lastChat = {}; (data || []).forEach(c => { if (!lastChat[c.client]) lastChat[c.client] = c.id; });
+      const vu = Object.fromEntries((vus || []).map(v => [v.client, v]));
+      const who = (id) => id === me.id ? "vous" : (staff || []).find(t => t.id === id)?.first_name || "un conseiller";
+      const seenLine = (u) => vu[u.id]
+        ? `<span class="small muted">${ico("eye")} Ouvert par ${esc(who(vu[u.id].seen_by))}, le ${fdate(vu[u.id].seen_at)}</span>`
+        : `<span class="small client-new">${ico("circle-dot")} Nouveau client, pas encore ouvert</span>`;
+      // Les clients pas encore ouverts d'abord
+      people.sort((a, b) => (!!vu[a.id]) - (!!vu[b.id]));
       const ini = (u) => ((u.first || "")[0] || "") + ((u.last || "")[0] || "") || "?";
       pane.innerHTML = people.length ? `<ul class="inbox-list client-list">${people.map(u => `<li>${lastChat[u.id]
-        ? `<a class="inbox-item" href="#/admin/chat/${lastChat[u.id]}">` : `<div class="inbox-item">`}
+        ? `<a class="inbox-item ${vu[u.id] ? "" : "unread"}" href="#/admin/chat/${lastChat[u.id]}" data-seen="${u.id}">` : `<div class="inbox-item ${vu[u.id] ? "" : "unread"}">`}
           <span class="avatar" aria-hidden="true">${esc(ini(u).toUpperCase())}</span>
           <span class="inbox-text"><span class="inbox-top"><strong>${esc(u.name)}</strong><span class="small muted">${u.created ? "inscrit le " + fdate(u.created) : ""}</span></span>
             <span class="small muted">${esc(u.email || "")}${u.phone ? " · " + esc(u.phone) : ""}</span>
-            <span class="small">${lastChat[u.id] ? `${ico("folder-open")} Ouvrir sa fiche` : `<span class="muted">Pas encore de demande</span>`}</span></span>
+            ${seenLine(u)}
+            <span class="small">${lastChat[u.id] ? `${ico("folder-open")} Ouvrir sa fiche` : `<span class="muted">Pas encore de demande</span>${vu[u.id] ? "" : ` <button type="button" class="btn btn-ghost btn-sm" data-mark-seen="${u.id}">${ico("eye")} Marquer comme vu</button>`}`}</span></span>
         ${lastChat[u.id] ? "</a>" : "</div>"}</li>`).join("")}</ul>` : `<div class="card empty">Aucun client pour l'instant.</div>`;
+      pane.querySelectorAll("[data-seen]").forEach(a => a.addEventListener("click", () => { sb.rpc("client_mark_seen", { p_client: a.dataset.seen }); }));
+      pane.querySelectorAll("[data-mark-seen]").forEach(b => b.onclick = async () => {
+        b.disabled = true;
+        const { error } = await sb.rpc("client_mark_seen", { p_client: b.dataset.markSeen });
+        if (error) { toast("Impossible, réessayez"); b.disabled = false; return; }
+        refresh();
+      });
+      if (window.lucide) lucide.createIcons();
     });
     return;
   }

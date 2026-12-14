@@ -6,7 +6,7 @@ const Boutique = (() => {
 
   async function badge() {
     const { count } = await sb.from("depots").select("id", { count: "exact", head: true }).eq("status", "nouveau");
-    document.querySelectorAll("[data-dep-badge]").forEach(b => { b.textContent = count || ""; b.hidden = !count; });
+    if (typeof Pastilles !== "undefined") Pastilles.refresh({ silent: true });
     return count || 0;
   }
 
