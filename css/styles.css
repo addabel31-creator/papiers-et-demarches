@@ -1293,3 +1293,10 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .son-type .lucide { width: 18px; height: 18px; flex: none; }
 .son-pick { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; max-width: 100%; }
 .son-pick select { min-height: 44px; min-width: 0; max-width: 220px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line, #cfd6d3); font: inherit; background: #fff; }
+/* Démarche côté client : un seul bouton, la faire avec un conseiller */
+.faire-box { display: grid; gap: 14px; justify-items: start; }
+.faire-lead { margin: 0; color: var(--muted, #50605b); }
+.faire-btn { white-space: normal; text-align: left; max-width: 100%; }
+.faire-how { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: .92rem; color: var(--muted, #50605b); }
+.faire-how .lucide { flex: none; width: 18px; height: 18px; margin-top: 2px; }
+@media (max-width: 760px) { .faire-btn { width: 100%; justify-content: center; } }

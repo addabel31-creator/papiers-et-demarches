@@ -67,6 +67,36 @@ const GUIDE_QUESTIONS = [
   ] },
 ];
 
+/* Côté client, chaque démarche se fait AVEC un conseiller : pas de liste de pièces ni de formulaires
+   (ces listes restent dans data.js pour la future partie conseiller). Bouton = ce que la personne veut faire. */
+const DEM_ACTION = {
+  "cs-1an": "Demander ma carte de séjour d'un an", "cs-pluri": "Demander ma carte de séjour pluriannuelle",
+  "cr-10ans": "Demander ma carte de résident", "renouvellement": "Renouveler mon titre de séjour",
+  "naturalisation": "Demander ma naturalisation", "nat-mariage": "Demander la nationalité par mariage",
+  "cnf": "Demander mon certificat de nationalité", "regroupement": "Faire ma demande de regroupement familial",
+  "etat-civil": "Demander un acte d'état civil", "casier": "Demander mon extrait de casier judiciaire",
+  "aide-juri": "Demander l'aide juridictionnelle", "echange-permis": "Échanger mon permis étranger",
+  "carte-grise": "Faire ma carte grise", "permis-perdu": "Refaire mon permis",
+  "cni-passeport": "Faire ma carte d'identité ou mon passeport", "titre-voyage": "Demander mon titre de voyage",
+  "cv": "Faire mon CV", "lettre-motiv": "Faire ma lettre de motivation", "france-travail": "M'inscrire à France Travail",
+  "css": "Demander la complémentaire santé solidaire", "retraite": "Faire ma demande de retraite",
+  "logement-social": "Faire ma demande de logement social", "caf-logement": "Demander mon aide au logement",
+  "caf": "Faire ma demande de RSA", "caf-prime": "Demander la prime d'activité", "caf-famille": "Demander les allocations familiales",
+  "caf-trimestrielle": "Faire ma déclaration trimestrielle", "caf-changement": "Signaler mon changement de situation",
+  "caf-trop-percu": "Contester mon trop-perçu CAF", "caf-controle": "Préparer mon contrôle CAF",
+  "impots": "Faire ma déclaration de revenus", "impots-premiere": "Faire ma première déclaration de revenus",
+  "impots-biens": "Déclarer mes biens immobiliers", "impots-source": "Changer mon taux de prélèvement",
+  "impots-reclamation": "Contester mon impôt", "impots-delai": "Demander un délai de paiement",
+  "impots-avis": "Obtenir mon avis d'imposition", "impots-numero": "Retrouver mon numéro fiscal",
+  "micro": "Créer ma micro-entreprise",
+};
+const demAction = (d) => DEM_ACTION[d.id] || "Faire cette démarche";
+const faireBox = (d, lead = true) => `<div class="faire-box">
+    ${lead ? `<p class="faire-lead">${esc(d.summary)}</p>` : ""}
+    <a class="btn btn-primary btn-lg faire-btn" href="#/chat?sujet=${d.id}">${ico("hand-heart")} <span>${esc(demAction(d))}</span></a>
+    <p class="faire-how">${ico("message-circle")} <span>Un conseiller s'en occupe avec vous. Il vous écrit, vous dit ce qu'il faut envoyer, et fait la démarche.</span></p>
+  </div>`;
+
 Views.home = (el) => {
   const g = { step: "cat", cat: null, sub: null, dem: null, a: {}, hist: [] };
   const tile = (attrs, icon, label, hint = "") => `<button type="button" class="tile" ${attrs}>
@@ -94,24 +124,12 @@ Views.home = (el) => {
     return result();
   }
 
-  /* Les pièces à fournir, à cocher : c'est gratuit, on les montre tout de suite */
+  /* La démarche choisie : un seul bouton, la faire avec un conseiller (pas de pièces ni de formulaires côté client) */
   function pieces() {
     const d = demOf(g.dem);
-    return `<h2 class="guide-q" tabindex="-1">Les pièces à fournir</h2>
-      <p class="guide-dem">${ico("file-text")} ${esc(d.title)}</p>
-      <section class="printable guide-pieces">
-        <p class="muted small" style="margin:0">Cochez ce que vous avez déjà. C'est gratuit, et gardé sur cet appareil.</p>
-        <ul class="checklist" id="gcl">${d.docs.map((x, i) => `<li><input type="checkbox" id="gcl${i}" data-i="${i}"><label for="gcl${i}">${esc(x)}</label></li>`).join("")}</ul>
-        <div class="progress" aria-hidden="true"><span id="gclBar"></span></div>
-        <p class="progress-line" id="gclProgress"></p>
-      </section>
-      ${d.official ? `<p class="small" style="margin:12px 0 0">${ico("external-link")} La démarche se fait sur <a href="${d.official.url}" target="_blank" rel="noopener">${esc(d.official.label)}</a>${d.officialFree ? ", gratuitement" : ""}.</p>` : ""}
-      <div class="guide-next">
-        ${PAID_OFFERS ? `<button type="button" class="btn btn-primary" data-next-help>Me faire aider pour ce dossier ${ico("arrow-right")}</button>`
-          : `<a class="btn btn-primary" href="#/chat?sujet=${d.id}">${ico("message-circle")} Poser une question à un conseiller</a>`}
-        <div class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-print>${ico("printer")} Imprimer la liste</button>
-          <a class="btn btn-ghost btn-sm" href="#/demarche/${d.id}">${ico("file-text")} ${PAID_OFFERS ? "Formulaires et tarifs" : "Formulaires et délais"}</a></div>
-      </div>`;
+    return `<h2 class="guide-q" tabindex="-1">${esc(d.title)}</h2>
+      ${faireBox(d)}
+      ${PAID_OFFERS ? `<div class="guide-next"><button type="button" class="btn btn-ghost" data-next-help>Voir nos formules ${ico("arrow-right")}</button></div>` : ""}`;
   }
 
   /* Recommandation selon les réponses (orientation, pas un avis juridique) */
@@ -212,7 +230,7 @@ Views.home = (el) => {
   const STORY = [
     { h: "Mardi, 8 h. Une lettre officielle.", p: "La CAF, les impôts, la préfecture… Des mots compliqués, une date limite. Vous ne savez pas par où commencer. Ça arrive à tout le monde." },
     { h: "Vous écrivez à un conseiller.", p: "Depuis votre espace, vous posez votre question. Le conseiller lit votre situation et vous dit, simplement, ce qu'il faut faire." },
-    { h: "Vous rassemblez vos papiers.", p: "La liste des pièces à cocher vous guide. Une question en route ? Vous la posez dans la conversation." },
+    { h: "Il s'occupe de votre démarche.", p: "Il vous dit quels papiers envoyer, vous les prenez en photo dans la conversation, et il fait le reste avec vous." },
     { h: "Puis la réponse arrive.", p: "C'est l'administration qui décide. Si sa réponse vous pose question, vous pouvez toujours nous écrire." },
   ];
 
@@ -233,7 +251,7 @@ Views.home = (el) => {
   </section>
 
   <section class="section sit-section" aria-labelledby="sitTitle">
-    <h2 id="sitTitle" class="home-h2">Vous vous reconnaissez ?</h2>
+    <h2 id="sitTitle" class="home-h2">Comment pouvons-nous vous aider ?</h2>
     <p class="home-sub">Touchez votre situation : on vous emmène au bon endroit.</p>
     <ul class="sit-wall">
       ${SITUATIONS.map(x => `<li><a class="sit" href="${x.href || "#guide"}" ${x.start ? `data-start="${x.start.join("/")}"` : ""}>
@@ -244,7 +262,7 @@ Views.home = (el) => {
 
   <section class="section guide-section" aria-labelledby="guideTitle">
     <h2 id="guideTitle" class="home-h2">Trouvons votre démarche</h2>
-    <p class="home-sub">Rien à écrire : touchez les cases. La liste des pièces à fournir est gratuite.</p>
+    <p class="home-sub">Rien à écrire : touchez les cases, un conseiller s'occupe du reste.</p>
     <div class="guide card" id="guide" aria-live="polite"></div>
     <p class="guide-alt">Vous connaissez déjà votre démarche ? <a href="#/demarches">Voir toutes les démarches</a></p>
   </section>
@@ -298,13 +316,13 @@ Views.demarches = (el, [cat, sub], query) => {
       ${c.subs.map(x => `<a class="chip" href="#/demarches/${c.id}/${x.id}"${here(c.id, x.id)}>${esc(x.label)}</a>`).join("")}</nav>` : ""}`;
 
   const crumbs = c ? `<a href="#/demarches">Démarches</a> › ${s ? `<a href="#/demarches/${c.id}">${esc(c.label)}</a> › ${esc(s.label)}` : esc(c.label)}` : "";
-  el.innerHTML = pageHead({ title: s ? esc(s.label) : c ? esc(c.label) : "Toutes les démarches", sub: s ? `${plural(count(c.id, s.id), "démarche", "démarches")} · ${esc(c.label)}` : c ? esc(c.desc) : "Pour chacune : la liste des pièces gratuite, les formulaires, le lien officiel et nos formules d'aide.", crumbs }) + `
+  el.innerHTML = pageHead({ title: s ? esc(s.label) : c ? esc(c.label) : "Toutes les démarches", sub: s ? `${plural(count(c.id, s.id), "démarche", "démarches")} · ${esc(c.label)}` : c ? esc(c.desc) : "Choisissez votre démarche : un conseiller la fait avec vous.", crumbs }) + `
     <div class="catalog">
       ${tree}
       <div>
         ${chips}
         <div class="search-box catalog-search" style="margin:0 0 6px">${ico("search")}<label for="q" class="sr-only">Rechercher une démarche</label>
-          <input id="q" placeholder="Rechercher : titre, mot-clé, numéro CERFA…" value="${esc(q)}" autocomplete="off"></div>
+          <input id="q" placeholder="Rechercher une démarche : impôts, RSA, carte grise…" value="${esc(q)}" autocomplete="off"></div>
         <div id="list" aria-live="polite"></div>
       </div>
     </div>`;
@@ -347,47 +365,15 @@ Views.demarche = (el, [id]) => {
       <div class="meta"><span>${ico("clock")} Délai indicatif : ${esc(d.delay)}</span>${d.feeNote ? `<span>${ico("receipt")} ${esc(d.feeNote)}</span>` : ""}</div>
     </header>
     <div class="dem-layout">
-      <div class="stack">
-        <section class="card printable" id="pieces">
-          <div class="card-head"><h2>Pièces à fournir</h2>
-            <button class="btn btn-ghost btn-sm" onclick="window.print()">${ico("printer")} Imprimer</button></div>
-          <p class="muted small" style="margin:0">Cochez ce que vous avez déjà : c'est enregistré sur cet appareil.</p>
-          <ul class="checklist" id="cl">
-            ${d.docs.map((x, i) => `<li><input type="checkbox" id="cl${i}" data-i="${i}"><label for="cl${i}">${esc(x)}</label></li>`).join("")}
-          </ul>
-          <div class="progress" aria-hidden="true"><span id="clBar"></span></div>
-          <div class="progress-line"><span id="clProgress"></span><span class="complete-note">${ico("circle-check")} Toutes les pièces sont réunies</span></div>
-        </section>
-        ${d.cerfa.length ? `<section class="card"><h2 style="font-size:1.2rem">Formulaires CERFA</h2>
-          ${d.cerfa.map(f => `<div class="cerfa-row"><div><strong>CERFA n° ${f.num}</strong><br><span class="muted small">${esc(f.label)}</span></div>
-            <a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="https://www.service-public.fr/particuliers/recherche?keyword=cerfa%20${f.num}">${ico("download")} Télécharger</a></div>`).join("")}
-          <p class="muted small" style="margin:10px 0 0">Téléchargement gratuit sur service-public.fr.</p></section>` : ""}
-      </div>
-      <aside class="dem-aside" aria-label="Faire la démarche">
-        ${d.official ? `<div class="offer official"><header><strong>Le faire vous-même</strong><span class="price">0 €</span></header>
-          <p>${d.officialFree ? "La démarche officielle est gratuite. " : ""}Vous pouvez la faire sur ${esc(d.official.label)}. Notre aide est facultative.</p>
-          <a href="${d.official.url}" target="_blank" rel="noopener">Aller sur le site officiel ${ico("external-link")}</a></div>` : ""}
+      <div class="stack"><section class="card">${faireBox(d, false)}</section></div>
+      <aside class="dem-aside" aria-label="Autres possibilités">
         ${PAID_OFFERS && pv > 0 ? offerCard("verif", pv, "btn-ghost", "Faire vérifier mon dossier") : ""}
         ${PAID_OFFERS && pc > 0 ? offerCard("complet", pc, "btn-primary", "Confier mon dossier", true) : ""}
-        <div class="aside-help"><p>Une question sur cette démarche ?</p>
-          <a class="btn btn-primary" href="#/chat?sujet=${d.id}">${ico("message-circle")} Écrire à un conseiller</a>
+        <div class="aside-help"><p>Autre chose ?</p>
           <a class="btn btn-ghost" href="#/courrier">${ico("mail")} Écrire à l'administration</a></div>
       </aside>
     </div>`;
 
-  // Liste à cocher enregistrée par démarche
-  const k = "pd_cl_" + d.id;
-  let checked = []; try { checked = JSON.parse(localStorage.getItem(k) || "[]"); } catch {}
-  const upd = () => {
-    el.querySelector("#clProgress").innerHTML = `<strong>${checked.length} / ${d.docs.length}</strong> pièces réunies`;
-    el.querySelector("#clBar").style.width = (checked.length / d.docs.length * 100) + "%";
-    el.querySelector("#pieces").classList.toggle("is-complete", checked.length === d.docs.length);
-  };
-  el.querySelectorAll("#cl input").forEach(i => {
-    i.checked = checked.includes(+i.dataset.i);
-    i.onchange = () => { checked = [...el.querySelectorAll("#cl input:checked")].map(x => +x.dataset.i); try { localStorage.setItem(k, JSON.stringify(checked)); } catch {} upd(); };
-  });
-  upd();
   el.querySelectorAll("[data-f]").forEach(b => b.onclick = () => {
     const f = b.dataset.f;
     Store.addToCart({ kind: "demarche", ref: d.id, formula: f, title: `${d.title} – ${FORMULAS[f].label}`, price: Store.demPrice(d, f) });
@@ -400,7 +386,6 @@ Views.demarche = (el, [id]) => {
 Views.outils = (el, [tool]) => {
   const tools = [
     { id: "annuaire", label: "Annuaire des administrations", icon: "map-pin", desc: "Adresse, téléphone et horaires d'une mairie, préfecture, CAF, CPAM…" },
-    { id: "cerfa", label: "Recherche de formulaires CERFA", icon: "file-text", desc: "Trouvez le bon formulaire et téléchargez-le." },
     { id: "cv", label: "Générateur de CV", icon: "file-user", desc: "Un CV propre et imprimable en quelques minutes." },
     { id: "delais", label: "Rappel de renouvellement", icon: "alarm-clock", desc: "Quand déposer la demande de renouvellement de votre titre." },
   ];
@@ -408,7 +393,6 @@ Views.outils = (el, [tool]) => {
   if (!t) {
     el.innerHTML = pageHead({ title: "Outils gratuits", sub: "Sans inscription, sans frais.", c: "social", tab: ico("wrench") + " Outils" }) +
       `<div class="page-body"><div class="tool-list">${tools.map(x => `<a class="card" href="#/outils/${x.id}">${ico(x.icon)}<span><h3>${x.label}</h3><span class="muted small">${x.desc}</span></span></a>`).join("")}
-      <a class="card" href="#/demarches">${ico("list-checks")}<span><h3>Listes de pièces à fournir</h3><span class="muted small">Pour chaque démarche, une liste à cocher et imprimer.</span></span></a>
       <a class="card" href="#/courrier">${ico("mail")}<span><h3>Modèles de courriers</h3><span class="muted small">Rédigez votre lettre et imprimez-la gratuitement.</span></span></a></div></div>`;
     return;
   }
