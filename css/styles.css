@@ -1274,3 +1274,7 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
   .staff-header .main-nav a.active { background: rgba(255, 255, 255, .12); }
   .staff-header .header-inner { position: relative; }
 }
+/* Alertes : qui a pris en charge */
+.taken { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-ink); margin-top: 2px; }
+.taken .lucide { width: 14px; height: 14px; }
+.notif-acts { display: flex; flex-wrap: wrap; gap: 6px; }

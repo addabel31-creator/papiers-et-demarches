@@ -85,10 +85,13 @@ Views.admin = (el, [tab, sub]) => {
     refresh();
   };
   const when = (iso) => fdate(iso, { day: "numeric", month: "short" }) + " à " + new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const takerName = (id) => id === me.id ? "vous" : (cli(id)?.first || cli(id)?.name || "un conseiller");
   const notifItem = (n) => `<li style="padding:10px 4px;${n.read ? "" : "background:var(--accent-soft);border-radius:8px;"}">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
-        <span>${n.read ? "" : '<span class="badge accent">non lue</span> '}<strong>${esc(n.title)}</strong>${n.body ? `<br><span class="small">${esc(n.body)}</span>` : ""}<br><span class="small muted">${when(n.created_at)}</span></span>
-        ${n.link ? `<a class="btn btn-ghost btn-sm" href="${esc(n.link)}">${ico("eye")} Voir</a>` : ""}
+        <span>${n.read ? "" : '<span class="badge accent">non lue</span> '}<strong>${esc(n.title)}</strong>${n.body ? `<br><span class="small">${esc(n.body)}</span>` : ""}<br><span class="small muted">${when(n.created_at)}</span>
+          ${n.read && n.taken_by ? `<br><span class="small taken">${ico("user-check")} Pris en charge par <strong>${esc(takerName(n.taken_by))}</strong>, le ${when(n.taken_at)}</span>` : ""}</span>
+        <span class="notif-acts">${n.read ? "" : `<button type="button" class="btn btn-primary btn-sm" data-take="${n.id}">${ico("hand")} Je m'en occupe</button>`}
+        ${n.link ? `<a class="btn btn-ghost btn-sm" href="${esc(n.link)}" ${n.read ? "" : `data-take-go="${n.id}"`}>${ico("eye")} Voir</a>` : ""}</span>
       </div></li>`;
 
   const qrCard = () => (() => { /* QR code : ouvrir le site sur un téléphone, puis l'ajouter à l'écran d'accueil */
@@ -145,6 +148,10 @@ Views.admin = (el, [tab, sub]) => {
     pane.insertAdjacentHTML("beforeend", qrCard());
     const ra = pane.querySelector("#readall");
     if (ra) ra.onclick = () => { ra.disabled = true; run(() => Store.markNotificationsRead(), "Notifications marquées comme lues"); };
+    // Prendre une alerte en charge : la base note le nom du conseiller et l'heure
+    const take = (id) => sb.from("notifications").update({ read: true }).eq("id", id).eq("read", false);
+    pane.querySelectorAll("[data-take]").forEach(b => b.onclick = () => { b.disabled = true; run(async () => { const { error } = await take(b.dataset.take); if (error) throw new Error("Impossible, réessayez"); await Store.load?.(); }, "Alerte prise en charge"); });
+    pane.querySelectorAll("[data-take-go]").forEach(a => a.addEventListener("click", () => { take(a.dataset.takeGo).then(() => Store.load?.()); }));
   }
 
   if (tab === "dossiers") {
