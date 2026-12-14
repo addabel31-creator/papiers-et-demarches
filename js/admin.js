@@ -40,7 +40,8 @@ Views.admin = (el, [tab, sub]) => {
       btn.disabled = false;
       if (!r.ok) { // l'identifiant, le compte désactivé, ou le mot de passe
         let st = "";
-        try { st = (await sb.rpc("staff_login_status", { p_login: email.endsWith("@" + STAFF_DOMAIN) ? email.split("@")[0] : email })).data || ""; } catch { /* hors ligne */ }
+        if (email.endsWith("@" + STAFF_DOMAIN)) // identifiant court seulement (jamais une adresse e-mail personnelle)
+          try { st = (await sb.rpc("staff_login_status", { p_login: email.split("@")[0] })).data || ""; } catch { /* hors ligne */ }
         return toast(st === "inconnu" ? "Identifiant inconnu : vérifiez l'orthographe (en minuscules, ex. louisa)"
           : st === "désactivé" ? "Ce compte a été désactivé : contactez votre responsable"
           : st === "ok" ? "Mot de passe incorrect (attention aux majuscules et aux espaces)"
