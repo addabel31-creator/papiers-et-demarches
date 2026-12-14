@@ -1263,3 +1263,14 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .client-list [data-mark-seen] { margin-left: 6px; min-height: 32px; padding: 3px 9px; font-size: .8rem; }
 tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .todo-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #c4321f; margin-right: 6px; vertical-align: 1px; }
+/* Espace conseiller : le menu du haut est rangé derrière ☰ à toutes les tailles
+   (sur ordinateur, le menu de gauche montre déjà tous les onglets) */
+@media (min-width: 1061px) {
+  .staff-header .burger { display: inline-flex; margin-left: auto; }
+  .staff-header .main-nav { display: none; position: absolute; top: 68px; right: max(16px, calc((100vw - 1180px) / 2)); left: auto; width: 320px; flex-direction: column; align-items: stretch; gap: 2px; padding: 10px; background: #12302c; border-radius: 0 0 14px 14px; box-shadow: var(--shadow); z-index: 40; }
+  .staff-header .main-nav.open { display: flex; }
+  .staff-header .main-nav a { padding: 12px 10px; }
+  .staff-header .main-nav a.active::after { display: none; }
+  .staff-header .main-nav a.active { background: rgba(255, 255, 255, .12); }
+  .staff-header .header-inner { position: relative; }
+}
