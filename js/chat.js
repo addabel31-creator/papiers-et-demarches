@@ -746,6 +746,9 @@ const Chat = (() => {
           else if (gerant) acts.push(pickTo("Réattribuer à…", "users"));
           if (c.status === "ouvert" && canAct) acts.push(`<button class="btn btn-ghost btn-sm" data-st="fermé">${ico("lock")} Clôturer le dossier</button>`);
           if (c.status === "fermé" && canAct) acts.push(`<button class="btn btn-ghost btn-sm" data-st="ouvert">${ico("lock-open")} Rouvrir le dossier</button>`);
+          if (c.status === "fermé" && gerant) acts.push(`<details class="owner-pick del-pick"><summary class="btn btn-ghost btn-sm btn-danger-ghost">${ico("trash-2")} Supprimer…</summary>
+              <div class="owner-pick-list" role="list"><button type="button" class="btn btn-ghost btn-sm" role="listitem" data-wipe="chat">${ico("folder-x")} Ce dossier seulement</button>
+              <button type="button" class="btn btn-ghost btn-sm" role="listitem" data-wipe="client">${ico("user-x")} Tout le client (compte et dossiers)</button></div></details>`);
           const actions = acts.join("");
           const nDocs = docs.length + pieces.length;
           const seg = [["conv", ico("message-circle") + " Messages"], ["docs", ico("paperclip") + ` Documents <span>${nDocs}</span>`], ["hist", ico("history") + ` Historique <span>${mine.length - 1 + letters.length}</span>`]]
@@ -835,6 +838,24 @@ const Chat = (() => {
         try { await Sauvegarde.dossier(c.id); } catch (e) { toast(e.message); }
         sv.disabled = false;
       };
+      pane.querySelectorAll("[data-wipe]").forEach(b => b.onclick = async () => {
+        const all = b.dataset.wipe === "client", who = name(c.client);
+        const msg = all
+          ? `ATTENTION : suppression DÉFINITIVE de tout le client « ${who} ».\n\n• Son compte : il ne pourra plus se connecter.\n• TOUS ses dossiers : conversations, documents, demandes de paiement.\n\nRien ne pourra être récupéré. Pensez d'abord à « Télécharger le dossier » si vous voulez en garder une copie.\n(Les paiements déjà faits restent visibles dans votre compte Stripe.)`
+          : `ATTENTION : suppression DÉFINITIVE de ce dossier de « ${who} ».\n\n• La conversation, les documents envoyés et les demandes de paiement de ce dossier sont effacés.\n• Le compte du client reste : il pourra faire une nouvelle demande.\n\nRien ne pourra être récupéré. Pensez d'abord à « Télécharger le dossier » si vous voulez en garder une copie.\n(Les paiements déjà faits restent visibles dans votre compte Stripe.)`;
+        if (!confirm(msg)) return;
+        const word = prompt('Pour confirmer, tapez le mot SUPPRIMER en majuscules :');
+        if ((word || "").trim() !== "SUPPRIMER") return toast("Suppression annulée");
+        b.disabled = true;
+        const { data, error } = await sb.functions.invoke("equipe", { body: { action: all ? "delete_client" : "delete_chat", id: all ? c.client : c.id } });
+        if (error || !data?.ok) {
+          let m = data?.erreur || "La suppression n'a pas abouti, réessayez";
+          try { const j = await error?.context?.json(); if (j?.erreur) m = j.erreur; } catch {}
+          b.disabled = false; return toast(m);
+        }
+        toast(all ? "Client supprimé définitivement" : "Dossier supprimé définitivement");
+        location.hash = "#/admin/chat";
+      });
       pane.querySelectorAll("[data-st]").forEach(b => b.onclick = async () => {
         const st = b.dataset.st;
         if (st === "fermé" && !confirm(c.status === "demande" ? "Refuser cette demande ? Le client pourra en faire une nouvelle." : "Clôturer ce dossier ? Le client verra que son dossier est clôturé et ne pourra plus écrire dans cette conversation.")) return;

@@ -1183,3 +1183,7 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .staff-who-txt span { font-size: .72rem; color: #cfeee8; }
 @media (max-width: 760px) { .staff-who { padding-right: 10px; min-width: 0; } .staff-who-txt { min-width: 0; } .staff-who-txt strong { overflow: hidden; text-overflow: ellipsis; max-width: 90px; } .staff-who-txt span { display: none; } body.staff-in .staff-header .staff-tag { display: none; } }
 @media (max-width: 360px) { .staff-who-txt { display: none; } .staff-who { padding-right: 4px; } }
+
+/* Supprimer un dossier clôturé (gérant) */
+.btn-danger-ghost, .del-pick .owner-pick-list .btn { color: #a3271a; }
+.btn-danger-ghost:hover { background: #fbe9e6; }
