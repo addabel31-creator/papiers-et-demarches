@@ -1313,7 +1313,7 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .outil-fiche h4 { margin: 16px 0 6px; }
 .outil-docs { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
 /* Pièces officielles (Outils conseiller) */
-.outil-off { display: grid; gap: 6px; margin: 0 0 6px; padding: 12px 14px; border: 1px solid var(--line, #d9dee3); border-left: 4px solid var(--accent, #0f6e6e); border-radius: 10px; background: var(--accent-soft); }
+.outil-off { display: grid; gap: 6px; margin: 0 0 6px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 10px; background: var(--accent-soft); }
 .outil-src { display: inline-flex; align-items: flex-start; gap: 6px; font-weight: 600; overflow-wrap: anywhere; }
 .outil-src svg { flex: none; margin-top: 3px; width: 16px; height: 16px; }
 .outil-warn { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; font-size: .78rem; font-weight: 600; background: #fff4d6; color: #7a5200; vertical-align: middle; }
