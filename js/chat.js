@@ -76,13 +76,16 @@ const Chat = (() => {
   // Montre le fichier choisi et demande confirmation : "send" | "change" | null (annulé)
   function confirmFile(blob, name, who = "votre conseiller") {
     return new Promise((resolve) => {
-      const img = /^image\//.test(blob.type), url = img ? URL.createObjectURL(blob) : "";
+      const img = /^image\//.test(blob.type), pdf = blob.type === "application/pdf", url = img || pdf ? URL.createObjectURL(blob) : "";
       const size = blob.size < 1024 * 1024 ? Math.max(1, Math.round(blob.size / 1024)) + " Ko" : (blob.size / 1024 / 1024).toFixed(1).replace(".", ",") + " Mo";
       const kind = blob.type === "application/pdf" ? "PDF" : img ? "Image" : "Document Word";
       const d = document.createElement("dialog");
       d.className = "pay-dialog file-dialog";
       d.innerHTML = `<h3>Envoyer ce fichier ?</h3>
-        <div class="file-preview">${img ? `<img src="${url}" alt="Aperçu du fichier choisi">` : `<span class="file-preview-ico">${ico("file-text")}<strong>${kind}</strong></span>`}</div>
+        <div class="file-preview${pdf ? " is-pdf" : ""}">${img ? `<img src="${url}" alt="Aperçu du fichier choisi">`
+          : pdf ? `<object data="${url}#toolbar=0&navpanes=0" type="application/pdf" aria-label="Aperçu du PDF"><span class="file-preview-ico">${ico("file-text")}<strong>PDF</strong><span class="small">Aperçu non disponible ici : touchez « Ouvrir en grand ».</span></span></object>`
+          : `<span class="file-preview-ico">${ico("file-text")}<strong>${kind}</strong><span class="small">Pas d'aperçu pour un document Word : vérifiez bien le nom.</span></span>`}</div>
+        ${pdf ? `<p class="small" style="margin:0 0 6px"><a href="${url}" target="_blank" rel="noopener">${ico("maximize-2")} Ouvrir en grand</a></p>` : ""}
         <p class="file-preview-name"><strong>${esc(name)}</strong><span class="small muted">${kind} · ${size}</span></p>
         <p class="small muted">Vérifiez que c'est le bon fichier : ${esc(who)} le recevra dès que vous appuyez sur « Envoyer ».</p>
         <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Annuler</button><button type="button" class="btn btn-ghost" data-change>${ico("refresh-cw")} Changer</button><button type="button" class="btn btn-primary" data-ok>${ico("send")} Envoyer</button></div>`;
@@ -92,6 +95,22 @@ const Chat = (() => {
       d.querySelector("[data-change]").onclick = () => done("change");
       d.querySelector("[data-ok]").onclick = () => done("send");
       d.addEventListener("cancel", (e) => { e.preventDefault(); done(null); });
+      d.showModal(); d.querySelector("[data-ok]").focus();
+    });
+  }
+  // Aperçu de ce que le client va recevoir, avant de confirmer l'envoi : true | false
+  function confirmApercu({ titre, intro, html, ok = "Envoyer au client" }) {
+    return new Promise((resolve) => {
+      const d = document.createElement("dialog");
+      d.className = "pay-dialog apercu-dialog";
+      d.innerHTML = `<h3>${esc(titre)}</h3><p class="small muted">${esc(intro)}</p>
+        <div class="apercu-box" inert>${html}</div>
+        <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Annuler</button><button type="button" class="btn btn-primary" data-ok>${ico("send")} ${esc(ok)}</button></div>`;
+      document.body.appendChild(d); if (window.lucide) lucide.createIcons();
+      const done = (v) => { d.close(); d.remove(); resolve(v); };
+      d.querySelector("[data-x]").onclick = () => done(false);
+      d.querySelector("[data-ok]").onclick = () => done(true);
+      d.addEventListener("cancel", (e) => { e.preventDefault(); done(false); });
       d.showModal(); d.querySelector("[data-ok]").focus();
     });
   }
@@ -436,7 +455,11 @@ const Chat = (() => {
         const cents = Math.round(parseFloat(raw) * 100);
         if (!/^\d+(\.\d{1,2})?$/.test(raw) || !(cents >= 100 && cents <= 1000000)) return toast("Indiquez un montant entre 1 € et 10 000 €");
         const kind = pp.querySelector("input[name=payKind]:checked").value;
-        if (!confirm(`Demander ${euros(cents)} (${kind === "acompte" ? "acompte" : "paiement complet"}) à ce client ?`)) return;
+        const lab = pp.querySelector("[data-pay-label]").value.trim();
+        const p = { kind, amount_cents: cents, label: lab || (kind === "acompte" ? "Acompte" : "Paiement") + " – " + c.topic, status: "en attente" };
+        const okPay = await confirmApercu({ titre: "Aperçu de la demande de paiement", intro: `Voici ce que le client va voir : ${kind === "acompte" ? "un acompte" : "un paiement complet"} de ${euros(cents)}.`,
+          html: payCard({ payment_id: "apercu" }, false, { payments: { apercu: p } }), ok: "Envoyer la demande" });
+        if (!okPay) return;
         go.disabled = true;
         try { await askPayment(c.id, kind, cents, pp.querySelector("[data-pay-label]").value.trim()); toast("Demande de paiement envoyée"); await reload(true); }
         catch (err) { toast(err.message); go.disabled = false; }
@@ -450,8 +473,11 @@ const Chat = (() => {
       panel.querySelector("[data-tpl-x]").onclick = () => { open(false); tb.focus(); };
       panel.onkeydown = (e) => { if (e.key === "Escape") { open(false); tb.focus(); } };
       panel.querySelector("[data-cv-send]")?.addEventListener("click", async (e) => {
-        if (!confirm("Envoyer le formulaire CV à ce client ? Il verra un bouton « Remplir mon CV » dans la conversation.")) return;
-        e.currentTarget.disabled = true; open(false);
+        const btn = e.currentTarget; open(false);
+        const okCv = await confirmApercu({ titre: "Aperçu du formulaire CV", intro: "Voici ce que le client va recevoir dans la conversation, puis les questions de son formulaire.",
+          html: CvForm.card({ id: "apercu", status: "à remplir" }, false) + CvForm.apercu(), ok: "Envoyer le formulaire" });
+        if (!okCv) return;
+        btn.disabled = true;
         try { await CvForm.request(c.id); toast("Formulaire CV envoyé au client"); await reload(true); }
         catch (err) { toast(err.message); }
       });
@@ -489,6 +515,9 @@ const Chat = (() => {
           name = "Document scanné du " + new Date().toLocaleDateString("fr-FR").replace(/\//g, "-") + ".pdf";
         } else if (file.type !== "application/pdf") return toast("Envoyez une photo ou un PDF");
         if (blob.size > 10 * 1024 * 1024) return toast("Document trop lourd (10 Mo maximum)");
+        const choix = await confirmFile(blob, name, Store.isStaff?.() ? "le client" : "votre conseiller");
+        if (choix === "change") return pick.click();
+        if (choix !== "send") return;
         toast("Envoi du document…");
         await sendDoc(c.id, blob, name, thumb); toast("Document envoyé"); await reload(true);
       } catch (err) { toast(err.message); }

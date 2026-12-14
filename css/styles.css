@@ -1348,3 +1348,14 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 /* Raison de la venue du client (fiche conseiller) */
 .fiche-motif { display: inline-flex; align-items: flex-start; gap: 6px; margin: 4px 0 2px; padding: 4px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-size: .92rem; overflow-wrap: anywhere; }
 .fiche-motif svg { flex: none; width: 15px; height: 15px; margin-top: 3px; }
+/* Aperçu avant envoi au client */
+.apercu-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
+.apercu-box { margin: 10px 0 14px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--paper, #fff); max-height: 55dvh; overflow: auto; }
+.apercu-box .pay-card { max-width: 100%; }
+.cvf-apercu { margin-top: 12px; font-size: .92rem; }
+.cvf-apercu-h { display: flex; align-items: center; gap: 6px; margin: 10px 0 2px; font-weight: 700; }
+.cvf-apercu-h svg { width: 16px; height: 16px; color: var(--accent); }
+.cvf-apercu ul { margin: 0; padding-left: 22px; }
+.file-preview.is-pdf { display: block; min-height: 0; }
+.file-preview object { display: block; width: 100%; height: 46vh; border: 0; }
+.file-preview object .file-preview-ico { height: 100%; align-content: center; text-align: center; }

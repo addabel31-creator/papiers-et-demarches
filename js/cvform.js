@@ -156,5 +156,18 @@ const CvForm = (() => {
       cvExp: exp, cvEdu: edu, cvSkills: x.competences, cvLang: x.langues, cvPermis: x.permis, cvLoisirs: x.loisirs, autre: x.autre };
   }
 
-  return { request, load, card, page, toCV };
+  /* Aperçu des questions (pour le conseiller, avant d'envoyer le formulaire) */
+  function apercu() {
+    const parties = [
+      ["user", "Vous", ["Prénom et nom", "Téléphone", "E-mail", "Ville où vous habitez"]],
+      ["target", "Le travail que vous cherchez", ["Quel travail cherchez-vous ?", "Parlez de vous en quelques mots"]],
+      ["briefcase", "Vos expériences (jusqu'à 8)", ["Poste", "Entreprise et ville", "Dates", "Ce que vous faisiez"]],
+      ["graduation-cap", "Vos diplômes et formations (jusqu'à 6)", ["Diplôme ou formation", "École ou organisme", "Année"]],
+      ["sparkles", "Le reste", ["Langues", "Ce que vous savez faire", "Permis de conduire et véhicule", "Loisirs", "Autre chose à dire à votre conseiller"]],
+    ];
+    return `<div class="cvf-apercu"><p class="small"><strong>Le formulaire « Mon CV » :</strong></p>${parties.map(([i, t, qs]) =>
+      `<p class="cvf-apercu-h">${ico(i)} ${esc(t)}</p><ul>${qs.map(q => `<li>${esc(q)}</li>`).join("")}</ul>`).join("")}</div>`;
+  }
+
+  return { request, load, card, page, toCV, apercu };
 })();
