@@ -31,13 +31,14 @@ const Chat = (() => {
     fail(error, "Impossible de charger les conversations"); return data || [];
   }
   async function get(id) {
-    const [{ data: c, error: e1 }, { data: m, error: e2 }, { data: pay }] = await Promise.all([
+    const [{ data: c, error: e1 }, { data: m, error: e2 }, { data: pay }, { data: cvs }] = await Promise.all([
       sb.from("chats").select("*").eq("id", id).maybeSingle(),
       sb.from("chat_messages").select("*").eq("chat_id", id).order("created_at"),
       sb.from("payments").select("*").eq("chat_id", id),
+      sb.from("cv_forms").select("*").eq("chat_id", id),
     ]);
     fail(e1 || e2, "Impossible de charger la conversation");
-    return c ? { ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])) } : null;
+    return c ? { ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])), cvForms: Object.fromEntries((cvs || []).map(x => [x.id, x])) } : null;
   }
   async function request(topic, question) {
     const { data, error } = await sb.from("chats").insert({ client: Store.s.user, topic, question }).select().single();
@@ -354,6 +355,7 @@ const Chat = (() => {
       lastDay = d;
       const who = m.from_staff ? (staff && m.author === me ? "Vous" : (staff && c.names?.[m.author]) ? esc(c.names[m.author]) : "Conseiller") : (staff ? esc(clientName || "Client") : "Vous");
       const doc = m.attachment ? docCard(m, staff, c) : "";
+      if (m.cv_form_id && c.cvForms?.[m.cv_form_id] && typeof CvForm !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${CvForm.card(c.cvForms[m.cv_form_id], staff)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
       if (m.payment_id) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${payCard(m, staff, c)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
       const rp = m.receipt_payment && c.payments?.[m.receipt_payment];
       const rec = rp?.receipt_url ? `<a class="btn btn-ghost btn-sm msg-receipt" href="${esc(rp.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} Ouvrir le reçu</a>` : "";
@@ -384,6 +386,7 @@ const Chat = (() => {
         <div class="tpl-panel" id="tplPanel" role="dialog" aria-label="Messages tout prêts" hidden>
           <div class="tpl-head"><strong>Messages tout prêts</strong><button type="button" class="btn btn-ghost btn-sm" data-tpl-x aria-label="Fermer">${ico("x")}</button></div>
           <p class="small muted">Touchez un message : il s'écrit dans la zone de texte. Complétez les passages entre [crochets], puis envoyez.</p>
+          ${typeof CvForm !== "undefined" ? `<h4>${ico("file-user")} Formulaire à faire remplir</h4><ul><li><button type="button" class="tpl-item" data-cv-send>Envoyer le formulaire CV au client</button></li></ul>` : ""}
           ${demDuChat(c) ? `<h4>${ico("files")} Cette démarche</h4><ul><li><button type="button" class="tpl-item" data-tpl-dem>Pièces pour « ${esc(demDuChat(c).title)} »</button></li></ul>` : ""}
           ${MODELES.map((g, gi) => `<h4>${ico(g.icone)} ${esc(g.groupe)}</h4><ul>${g.messages.map((m, mi) => `<li><button type="button" class="tpl-item" data-tpl-i="${gi}.${mi}">${esc(m.titre)}</button></li>`).join("")}</ul>`).join("")}
         </div>` : ""}
@@ -446,6 +449,12 @@ const Chat = (() => {
       tb.onclick = () => open(panel.hidden);
       panel.querySelector("[data-tpl-x]").onclick = () => { open(false); tb.focus(); };
       panel.onkeydown = (e) => { if (e.key === "Escape") { open(false); tb.focus(); } };
+      panel.querySelector("[data-cv-send]")?.addEventListener("click", async (e) => {
+        if (!confirm("Envoyer le formulaire CV à ce client ? Il verra un bouton « Remplir mon CV » dans la conversation.")) return;
+        e.currentTarget.disabled = true; open(false);
+        try { await CvForm.request(c.id); toast("Formulaire CV envoyé au client"); await reload(true); }
+        catch (err) { toast(err.message); }
+      });
       panel.querySelectorAll("[data-tpl-i], [data-tpl-dem]").forEach(b => b.onclick = () => {
         const m = b.hasAttribute("data-tpl-dem") ? { texte: texteDem(demDuChat(c)) }
           : (([gi, mi]) => MODELES[gi].messages[mi])(b.dataset.tplI.split(".").map(Number));

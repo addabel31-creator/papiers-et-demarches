@@ -462,10 +462,13 @@ function toolCerfa(box) {
   render();
 }
 
-function toolCV(box) {
-  const me = Store.me() || {};
+function toolCV(box, query) {
+  // Côté conseiller, on ne met pas son propre nom dans le CV du client
+  const me = ESPACE === "conseiller" ? {} : (Store.me() || {});
+  const formId = query?.get?.("form");
   box.innerHTML = `<div class="detail">
     <div class="sheet">
+      ${formId ? `<div class="cv-from" id="cvFrom">${ico("loader")} Chargement des réponses du client…</div>` : ""}
       <div class="grid-2">
         <div class="field"><label for="cvName">Prénom et nom</label><input id="cvName" value="${esc(me.name || "")}"></div>
         <div class="field"><label for="cvTitle">Poste recherché</label><input id="cvTitle" placeholder="Ex. : Agent de sécurité"></div>
@@ -479,9 +482,11 @@ function toolCV(box) {
       <div class="grid-2">
         <div class="field"><label for="cvSkills">Compétences (séparées par des virgules)</label><input id="cvSkills"></div>
         <div class="field"><label for="cvLang">Langues</label><input id="cvLang" placeholder="Français (courant), Arabe (natif)"></div>
+        <div class="field"><label for="cvPermis">Permis de conduire</label><input id="cvPermis" placeholder="Permis B, véhicule personnel"></div>
+        <div class="field"><label for="cvLoisirs">Centres d'intérêt</label><input id="cvLoisirs" placeholder="Football, cuisine, bénévolat"></div>
       </div>
       <div class="btn-row"><button class="btn btn-ghost" onclick="window.print()">${ico("printer")} Imprimer / PDF</button>
-      ${PAID_OFFERS ? `<button class="btn btn-primary" id="cvPro">Faire relire par un conseiller · ${euro(Store.demPrice(demOf("cv"), "verif"))}</button>` : `<a class="btn btn-primary" href="#/chat?sujet=cv">${ico("message-circle")} Une question ? Écrire à un conseiller</a>`}</div>
+      ${ESPACE === "conseiller" ? "" : PAID_OFFERS ? `<button class="btn btn-primary" id="cvPro">Faire relire par un conseiller · ${euro(Store.demPrice(demOf("cv"), "verif"))}</button>` : `<a class="btn btn-primary" href="#/chat?sujet=cv">${ico("message-circle")} Une question ? Écrire à un conseiller</a>`}</div>
     </div>
     <div class="printable sheet" id="cvOut" style="font-size:15px"></div></div>`;
   const v = (id) => esc(box.querySelector("#" + id).value);
@@ -495,7 +500,9 @@ function toolCV(box) {
       <h3 style="border-bottom:2px solid var(--ink);margin-top:18px;padding-bottom:4px">Expérience</h3><ul>${lines("cvExp") || "<li class='muted'>—</li>"}</ul>
       <h3 style="border-bottom:2px solid var(--ink);padding-bottom:4px">Formation</h3><ul>${lines("cvEdu") || "<li class='muted'>—</li>"}</ul>
       <h3 style="border-bottom:2px solid var(--ink);padding-bottom:4px">Compétences</h3><p>${v("cvSkills") || "—"}</p>
-      <h3 style="border-bottom:2px solid var(--ink);padding-bottom:4px">Langues</h3><p>${v("cvLang") || "—"}</p>`;
+      <h3 style="border-bottom:2px solid var(--ink);padding-bottom:4px">Langues</h3><p>${v("cvLang") || "—"}</p>
+      ${v("cvPermis") ? `<h3 style="border-bottom:2px solid var(--ink);padding-bottom:4px">Permis</h3><p>${v("cvPermis")}</p>` : ""}
+      ${v("cvLoisirs") ? `<h3 style="border-bottom:2px solid var(--ink);padding-bottom:4px">Centres d'intérêt</h3><p>${v("cvLoisirs")}</p>` : ""}`;
   };
   box.querySelectorAll("input,textarea").forEach(i => i.oninput = render);
   if (box.querySelector("#cvPro")) box.querySelector("#cvPro").onclick = () => {
@@ -504,6 +511,15 @@ function toolCV(box) {
     toast("Ajouté au panier"); location.hash = "#/panier";
   };
   render();
+  // Réponses du formulaire CV envoyé au client : on remplit les cases
+  if (formId && typeof CvForm !== "undefined") CvForm.load(formId).then(f => {
+    const info = box.querySelector("#cvFrom");
+    if (!f || f.status !== "rempli") { info.innerHTML = `${ico("clock")} Le client n'a pas encore rempli son formulaire.`; if (window.lucide) lucide.createIcons(); return; }
+    const vals = CvForm.toCV(f.data);
+    for (const [k, val] of Object.entries(vals)) { const i = box.querySelector("#" + k); if (i && val) i.value = val; }
+    info.innerHTML = `${ico("circle-check")} Cases remplies avec les réponses du client. Relisez, corrigez, puis imprimez ou enregistrez en PDF.${vals.autre ? `<br><strong>Message du client :</strong> ${esc(vals.autre)}` : ""}`;
+    render(); if (window.lucide) lucide.createIcons();
+  }).catch(() => { const info = box.querySelector("#cvFrom"); if (info) info.textContent = "Réponses du client introuvables."; });
 }
 
 function toolDelais(box) {

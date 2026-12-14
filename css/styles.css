@@ -1328,3 +1328,20 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .cerfa-item > div { display: grid; gap: 2px; min-width: 0; flex: 1 1 260px; }
 .cerfa-item span { overflow-wrap: anywhere; }
 .cerfa-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Formulaire CV (client) */
+.cvf { max-width: 640px; }
+.cvf-form { display: grid; gap: 4px; }
+.cvf-intro { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 4px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); font-size: .95rem; }
+.cvf-intro svg { flex: none; margin-top: 2px; width: 18px; height: 18px; color: var(--accent); }
+.cvf-h { display: flex; align-items: center; gap: 8px; margin: 22px 0 6px; font-size: 1.15rem; }
+.cvf-h svg { width: 20px; height: 20px; color: var(--accent); }
+.cvf-aide { margin: 0 0 6px; }
+.cvf-bloc { margin: 0 0 12px; padding: 12px 14px 4px; border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.cvf-bloc legend { padding: 0 6px; font-weight: 700; }
+.cvf-bloc .linklike { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 10px; color: var(--muted, #555); }
+.cvf-form textarea { min-height: 84px; }
+.cvf-send { margin-top: 18px; }
+.cvf-send .btn { width: 100%; justify-content: center; }
+/* Outil CV : réponses du client chargées */
+.cv-from { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: .95rem; }
+.cv-from svg { flex: none; width: 18px; height: 18px; color: var(--accent); }
