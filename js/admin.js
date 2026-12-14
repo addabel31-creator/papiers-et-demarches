@@ -71,7 +71,7 @@ Views.admin = (el, [tab, sub], query) => {
     commandes: ico("credit-card") + " Commandes", clients: ico("users") + " Clients", tarifs: ico("tag") + " Tarifs",
   };
   if (typeof Outils !== "undefined") tabs.outils = ico("wrench") + " Outils";
-  if (typeof Equipe !== "undefined") tabs.messages = ico("messages-square") + ` Messages <span class="badge accent" data-team-badge hidden></span>`;
+  if (typeof Equipe !== "undefined") tabs.messages = ico("messages-square") + ` Messages de l'équipe <span class="badge accent" data-team-badge hidden></span>`;
   if (me.role === "gerant") tabs.equipe = ico("users-round") + " Équipe";
   el.innerHTML = pageHead({ title: "Espace conseiller" }) + `<div class="page-body"><div class="with-side adm-layout">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<a class="side-link" href="${ROOT}" target="_blank" rel="noopener">${ico("external-link")} Voir le site client</a></nav>
