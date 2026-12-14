@@ -15,8 +15,8 @@ Views.admin = (el, [tab, sub]) => {
       ${me ? `<div class="notice warn">${ico("lock")}<p>Vous êtes connecté avec un <strong>compte client</strong> (${esc(me.email || "")}). Déconnectez-vous pour entrer avec votre compte de l'équipe.</p></div>
         <button type="button" class="btn btn-primary" id="staffOut">${ico("log-out")} Me déconnecter</button>`
       : `<form id="fStaff" class="stack" novalidate>
-        <div class="field"><label for="sEmail">Identifiant ou e-mail</label><input id="sEmail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
-        <div class="field"><label for="sPw">Mot de passe</label><input id="sPw" type="password" autocomplete="current-password" required></div>
+        <div class="field"><label for="sEmail">Identifiant ou e-mail</label><input id="sEmail" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
+        <div class="field"><label for="sPw">Mot de passe</label><input id="sPw" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
         <button class="btn btn-primary">${ico("log-in")} Me connecter</button>
         <p class="small muted" style="margin:0;text-align:center">Mot de passe oublié ? Demandez-en un nouveau à votre responsable.</p></form>`}
       </div></div>`;
@@ -25,7 +25,7 @@ Views.admin = (el, [tab, sub]) => {
     const f = el.querySelector("#fStaff");
     if (f) f.onsubmit = async (e) => {
       e.preventDefault();
-      let email = el.querySelector("#sEmail").value.trim().toLowerCase(); const pw = el.querySelector("#sPw").value;
+      let email = el.querySelector("#sEmail").value.replace(/\s+/g, "").toLowerCase(); // espaces ajoutés par le clavier du téléphone const pw = el.querySelector("#sPw").value;
       if (!email || !pw) return toast("Indiquez votre identifiant et votre mot de passe");
       if (!email.includes("@")) email += "@" + STAFF_DOMAIN; // identifiant « sarah » → compte de l'équipe
       const btn = f.querySelector("button.btn-primary"); btn.disabled = true;
@@ -333,8 +333,8 @@ async function teamPane(pane) {
         <div class="field"><label for="tFirst">Prénom</label><input id="tFirst" required autocomplete="off"></div>
         <div class="field"><label for="tLast">Nom</label><input id="tLast" autocomplete="off"></div></div>
       <div class="grid-2">
-        <div class="field"><label for="tLogin">Identifiant de connexion</label><input id="tLogin" required autocapitalize="none" spellcheck="false" autocomplete="off"><span class="small muted">Lettres minuscules, chiffres, point ou tiret. Ex. : sarah, sarah.b</span></div>
-        <div class="field"><label for="tPw">Mot de passe</label><div class="team-pwrow"><input id="tPw" required autocomplete="new-password" minlength="8"><button type="button" class="btn btn-ghost btn-sm" id="tGen">${ico("dices")} Générer</button></div><span class="small muted">8 caractères minimum. Notez-le pour le donner au conseiller.</span></div></div>
+        <div class="field"><label for="tLogin">Identifiant de connexion</label><input id="tLogin" required autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off"><span class="small muted">Lettres minuscules, chiffres, point ou tiret. Ex. : sarah, sarah.b</span></div>
+        <div class="field"><label for="tPw">Mot de passe</label><div class="team-pwrow"><input id="tPw" required autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="8"><button type="button" class="btn btn-ghost btn-sm" id="tGen">${ico("dices")} Générer</button></div><span class="small muted">8 caractères minimum. Notez-le pour le donner au conseiller.</span></div></div>
       <div class="grid-2">
         <div class="field"><label for="tMail">E-mail pour les alertes <span class="muted">(facultatif)</span></label><input id="tMail" type="email" autocomplete="off"></div>
         <div class="field"><label for="tGender">Affichage <span class="muted">(facultatif)</span></label><select id="tGender"><option value="">—</option><option value="m">Conseiller</option><option value="f">Conseillère</option></select></div></div>
@@ -392,7 +392,7 @@ async function teamPane(pane) {
   };
   pane.querySelectorAll("[data-pw]").forEach(btn => btn.onclick = () => {
     const box = $("#pw_" + btn.dataset.pw); box.hidden = !box.hidden; if (box.hidden) return;
-    box.innerHTML = `<div class="team-pwrow"><input aria-label="Nouveau mot de passe" value="${newPassword()}" minlength="8" autocomplete="new-password"><button type="button" class="btn btn-primary btn-sm">${ico("check")} Enregistrer</button></div>`;
+    box.innerHTML = `<div class="team-pwrow"><input aria-label="Nouveau mot de passe" value="${newPassword()}" minlength="8" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="btn btn-primary btn-sm">${ico("check")} Enregistrer</button></div>`;
     box.querySelector("button").onclick = async (ev) => {
       const pw = box.querySelector("input").value;
       if (pw.length < 8) return toast("8 caractères minimum");
