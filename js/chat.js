@@ -364,9 +364,34 @@ const Chat = (() => {
     });
   }
 
+  /* ---- Traduction DeepL (fonction serveur « traduire », réservée à l'équipe) ---- */
+  const LANGUE = (code) => { try { return new Intl.DisplayNames(["fr"], { type: "language" }).of(String(code).split("-")[0].toLowerCase()) || code; } catch { return code; } };
+  const lettres = (t) => /\p{L}/u.test(t || "");
+  const tradDemandee = new Set(); let tradOff = false;
+  // Traduit en français (une fois pour toutes) les messages du client pas encore vérifiés
+  async function traduireFil(c, redraw) {
+    if (tradOff || !c?.messages) return;
+    const ids = c.messages.filter(m => !m.from_staff && !m.lang && lettres(m.body) && !tradDemandee.has(m.id)).map(m => m.id).slice(0, 50);
+    const q = !c.question_lang && lettres(c.question) && !tradDemandee.has("q" + c.id);
+    if (!ids.length && !q) return;
+    ids.forEach(i => tradDemandee.add(i)); if (q) tradDemandee.add("q" + c.id);
+    const { data, error } = await sb.functions.invoke("traduire", { body: { ids, chat: q ? c.id : null } });
+    if (error) { if (error.context?.status === 503) tradOff = true; return; } // pas encore configurée : on n'insiste pas
+    let change = false;
+    (data?.faits || []).forEach(t => {
+      if (t.q) { c.question_lang = t.lang; c.question_fr = t.body_fr; }
+      else { const m = c.messages.find(x => x.id === t.id); if (m) { m.lang = t.lang; m.body_fr = t.body_fr; } }
+      if (t.lang !== "FR") change = true;
+    });
+    if (change) redraw();
+  }
+  // Langue du client : celle de son dernier message écrit dans une autre langue que le français
+  const langueClient = (c) => [...(c.messages || [])].reverse().find(m => !m.from_staff && m.lang && m.lang !== "FR")?.lang
+    || (c.question_lang && c.question_lang !== "FR" ? c.question_lang : null);
+
   function thread(c, staff, clientName) {
     const me = Store.s.user;
-    const first = { id: "q", from_staff: false, author: c.client, body: c.question, created_at: c.created_at };
+    const first = { id: "q", from_staff: false, author: c.client, body: c.question, lang: c.question_lang, body_fr: c.question_fr, created_at: c.created_at };
     let lastDay = "";
     const bubbles = [first, ...c.messages].map(m => {
       const mine = staff ? m.from_staff : !m.from_staff;
@@ -378,7 +403,10 @@ const Chat = (() => {
       if (m.payment_id) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${payCard(m, staff, c)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
       const rp = m.receipt_payment && c.payments?.[m.receipt_payment];
       const rec = rp?.receipt_url ? `<a class="btn btn-ghost btn-sm msg-receipt" href="${esc(rp.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} Ouvrir le reçu</a>` : "";
-      return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${doc}${m.body ? `<div class="msg-bubble">${esc(m.body).replace(/\n/g, "<br>")}${rec}</div>` : ""}
+      const tr = staff && m.body_fr && m.lang && m.lang !== "FR";
+      const txt = tr ? m.body_fr : m.body, nom = tr ? esc(LANGUE(m.lang)) : "";
+      const trNote = tr ? `<details class="msg-tr"><summary>${ico("languages")} ${m.from_staff ? `Envoyé en ${nom} · voir ce que lit le client` : `Écrit en ${nom} · voir l'original`}</summary><p dir="auto">${esc(m.body).replace(/\n/g, "<br>")}</p></details>` : "";
+      return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${doc}${m.body ? `<div class="msg-bubble" dir="auto">${esc(txt).replace(/\n/g, "<br>")}${rec}</div>${trNote}` : ""}
         <span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
     }).join("");
     const closed = c.status === "fermé" ? `<li class="chat-closed">${ico("lock")} Dossier clôturé${c.closed_at ? " le " + esc(new Date(c.closed_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })) : ""}</li>` : "";
@@ -397,7 +425,10 @@ const Chat = (() => {
   };
 
   function composer(c, staff) {
-    if (c.status === "ouvert") return `<form class="chat-compose" data-compose>
+    const lc = staff ? langueClient(c) : null;
+    const trBar = lc ? `<div class="chat-tr-bar">${ico("languages")}<span>Ce client écrit en <strong>${esc(LANGUE(lc))}</strong>. Écrivez votre réponse en français, puis :</span>
+      <button type="button" class="btn btn-primary btn-sm" data-trad="${esc(lc)}">${ico("languages")} Traduire en ${esc(LANGUE(lc))}</button></div>` : "";
+    if (c.status === "ouvert") return `${trBar}<form class="chat-compose" data-compose>
         <label class="sr-only" for="chatInput">Votre message</label>
         ${staff ? `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un fichier au client (PDF ou photo)" title="Envoyer un fichier au client">${ico("paperclip")}</button>
         <input type="file" accept="image/*,application/pdf" data-file hidden>
@@ -537,6 +568,27 @@ const Chat = (() => {
         toast("Envoi du fichier…");
         await sendDoc(c.id, blob, file.name || "Document", null); toast("Fichier envoyé"); await reload(true);
       } catch (err) { toast(err.message); }
+    };
+    const trb = root.querySelector("[data-trad]");
+    if (trb) trb.onclick = async () => {
+      const fr = ta.value.trim();
+      if (!fr) { toast("Écrivez d'abord votre réponse en français"); ta.focus(); return; }
+      const vers = trb.dataset.trad, nom = LANGUE(vers);
+      trb.disabled = true;
+      try {
+        const { data, error } = await sb.functions.invoke("traduire", { body: { texte: fr, vers } });
+        if (error) { let msg = "La traduction n'a pas marché, réessayez"; try { msg = (await error.context.json()).erreur || msg; } catch { /* rien */ } throw new Error(msg); }
+        const ok = await confirmApercu({ titre: `Aperçu de votre réponse en ${nom}`,
+          intro: `Le client recevra ce texte en ${nom}. Vous et l'équipe verrez votre texte en français.`,
+          html: `<p class="small muted" style="margin:0 0 4px">Votre texte :</p><div class="msg-bubble">${esc(fr).replace(/\n/g, "<br>")}</div>
+            <p class="small muted" style="margin:12px 0 4px">Ce que le client recevra :</p><div class="msg-bubble" dir="auto" lang="${esc(vers.toLowerCase())}">${esc(data.texte).replace(/\n/g, "<br>")}</div>`,
+          ok: `Envoyer en ${nom}` });
+        if (!ok) return;
+        const { error: e2 } = await sb.from("chat_messages").insert({ chat_id: c.id, body: data.texte, body_fr: fr, lang: vers });
+        fail(e2, "Message non envoyé : la conversation est peut-être fermée");
+        ta.value = ""; toast("Réponse envoyée en " + nom); await reload(true);
+      } catch (err) { toast(err.message); }
+      finally { trb.disabled = false; }
     };
     f.onsubmit = async (e) => {
       e.preventDefault();
@@ -714,7 +766,7 @@ const Chat = (() => {
     const stamp = (iso) => { const d = new Date(iso), t = new Date(); return d.toDateString() === t.toDateString() ? hour(iso) : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }); };
 
     async function lastMessages() {
-      const { data } = await sb.from("chat_messages").select("chat_id,body,attachment,from_staff,created_at").order("created_at", { ascending: false }).limit(400);
+      const { data } = await sb.from("chat_messages").select("chat_id,body,body_fr,lang,attachment,from_staff,created_at").order("created_at", { ascending: false }).limit(400);
       const m = {}; (data || []).forEach(x => { if (!m[x.chat_id]) m[x.chat_id] = x; }); return m;
     }
     async function clientDocs(ids) {
@@ -749,8 +801,8 @@ const Chat = (() => {
       };
       const preview = (c) => {
         const l = last[c.id];
-        if (!l) return esc(c.question);
-        return (l.from_staff ? "Vous : " : "") + (l.attachment ? "📎 Document" : esc(l.body));
+        if (!l) return esc(c.question_fr || c.question);
+        return (l.from_staff ? "Vous : " : "") + (l.attachment ? "📎 Document" : esc(l.body_fr && l.lang !== "FR" ? l.body_fr : l.body));
       };
       const item = (c) => `<li><a class="inbox-item ${c.id === openId ? "on" : ""} ${waiting(c) ? "unread" : ""}" href="#/admin/chat/${c.id}">
         <span class="avatar" aria-hidden="true">${esc(initials(c.client))}</span>
@@ -932,7 +984,7 @@ const Chat = (() => {
         draw(true);
       });
       if (typeof Alertes !== "undefined") Alertes.wire(pane);
-      if (c && view === "conv") { wireCompose(pane, c, draw); wireDocs(pane, c, draw); }
+      if (c && view === "conv") { wireCompose(pane, c, draw); wireDocs(pane, c, draw); traduireFil(c, () => draw(false, false)); }
       fillDocs(pane);
       if (scroll && view === "conv") toBottom(pane); else back();
     };
