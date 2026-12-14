@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta name="version" content="20261214153240">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Envoyer des documents – Papiers & Démarches</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#12302c">
+  <link rel="icon" href="../assets/icons/icon-192.png" type="image/png">
+  <link rel="preload" href="../assets/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../css/styles.css?v=20261214153240">
+</head>
+<body class="page-depot">
+  <header class="depot-top">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#fff"/><path d="M10 16.5l4 4 8-9" fill="none" stroke="#12302c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>Papiers &amp; Démarches</span>
+  </header>
+  <main class="depot" id="depot">
+    <form class="depot-card" id="depotForm" novalidate>
+      <h1>Envoyer des documents</h1>
+      <p class="muted">Pour le conseiller qui est en face de vous. Pas de compte à créer.</p>
+      <div class="field">
+        <label for="dFirst">Votre prénom <span class="req">obligatoire</span></label>
+        <input id="dFirst" name="first" autocomplete="given-name" maxlength="60" required>
+        <p class="depot-err" id="errFirst" hidden>Indiquez votre prénom</p>
+      </div>
+      <div class="field">
+        <label for="dLast">Votre nom <span class="muted">(facultatif)</span></label>
+        <input id="dLast" name="last" autocomplete="family-name" maxlength="60">
+      </div>
+      <div class="depot-pick">
+        <label class="btn btn-primary" for="dCam"><i data-lucide="camera"></i> Prendre en photo</label>
+        <label class="btn btn-ghost" for="dFiles"><i data-lucide="folder-open"></i> Mes fichiers</label>
+        <input type="file" id="dCam" accept="image/*" capture="environment" hidden>
+        <input type="file" id="dFiles" accept="image/*,application/pdf" multiple hidden>
+      </div>
+      <ul class="depot-list" id="dList" aria-live="polite"></ul>
+      <p class="depot-err" id="errFiles" hidden></p>
+      <p class="small muted depot-note"><i data-lucide="lock"></i> Vos documents vont directement et uniquement à notre équipe. Photos et PDF, 10 au maximum.</p>
+      <button class="btn btn-primary depot-send" id="dSend" type="submit"><i data-lucide="send"></i> <span>Envoyer</span></button>
+    </form>
+  </main>
+  <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+  <script src="../js/config.js?v=20261214153240"></script>
+  <script src="../js/depot.js?v=20261214153240"></script>
+</body>
+</html>

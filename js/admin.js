@@ -62,6 +62,7 @@ Views.admin = (el, [tab, sub]) => {
     clients: ico("users") + " Clients",
     notifications: ico("bell") + " Alertes" + (unread.length ? ` <span class="badge accent">${unread.length}</span>` : ""),
     courriers: ico("mail") + " Courriers",
+    depots: ico("store") + ` Boutique <span class="badge accent" data-dep-badge hidden></span>`,
   } : {
     dashboard: ico("layout-dashboard") + " Tableau de bord",
     notifications: ico("bell") + " Notifications" + (unread.length ? ` <span class="badge accent">${unread.length}</span>` : ""),
@@ -101,6 +102,8 @@ Views.admin = (el, [tab, sub]) => {
           <p class="small muted" style="margin:0">Adresse : <a href="${esc(SITE_URL)}conseiller/">${esc(SITE_URL)}conseiller/</a></p></div></div>`; })();
   if (typeof Equipe !== "undefined") { Equipe.refreshBadge(); if (tab !== "messages") Equipe.live(() => Equipe.refreshBadge()); }
   if (tab === "messages" && typeof Equipe !== "undefined") { Equipe.mount(pane, sub || null); return; }
+  if (typeof Boutique !== "undefined") Boutique.badge().catch(() => {});
+  if (tab === "depots" && typeof Boutique !== "undefined") { Boutique.mount(pane); return; }
   if (tab === "chat") { Chat.admin(pane, sub || null); return; }
   if (tab === "equipe" && me.role === "gerant") { teamPane(pane); return; }
 

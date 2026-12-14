@@ -1,0 +1,100 @@
+/* Espace conseiller : « Dépôts en boutique ».
+   Les documents envoyés par les clients en face de vous via l'affiche A4 (QR code),
+   à part des demandes et des conversations. */
+const Boutique = (() => {
+  let filter = "nouveau", timer = null;
+
+  async function badge() {
+    const { count } = await sb.from("depots").select("id", { count: "exact", head: true }).eq("status", "nouveau");
+    document.querySelectorAll("[data-dep-badge]").forEach(b => { b.textContent = count || ""; b.hidden = !count; });
+    return count || 0;
+  }
+
+  const when = (iso) => {
+    const d = new Date(iso), t = new Date(), h = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    if (d.toDateString() === t.toDateString()) return "aujourd'hui à " + h;
+    return d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) + " à " + h;
+  };
+
+  async function mount(pane) {
+    clearInterval(timer);
+    const here = location.hash;
+    const gerant = Store.me()?.role === "gerant";
+    const draw = async (quiet) => {
+      if (location.hash !== here) { clearInterval(timer); return; }
+      if (!quiet) pane.innerHTML = `<div class="card"><p class="muted">Chargement…</p></div>`;
+      const { data, error } = await sb.from("depots").select("*").eq("status", filter).order("created_at", { ascending: false }).limit(100);
+      if (error) { pane.innerHTML = `<div class="notice">${ico("triangle-alert")}<p>${esc(error.message)}</p></div>`; return; }
+      if (location.hash !== here) return;
+      const nNew = await badge();
+      const paths = data.flatMap(d => (d.files || []).map(f => f.path));
+      const urls = {};
+      if (paths.length) {
+        const { data: su } = await sb.storage.from("depots").createSignedUrls(paths, 3600);
+        (su || []).forEach(s => { if (s.signedUrl) urls[s.path] = s.signedUrl; });
+      }
+      const team = filter === "traité" ? ((await sb.rpc("staff_directory")).data || []) : [];
+      const first = (id) => id === Store.s.user ? "vous" : (team.find(t => t.id === id)?.first_name || "un conseiller");
+      const fileCard = (f) => {
+        const u = urls[f.path] || "#", pdf = f.mime === "application/pdf";
+        return `<li class="dep-file">
+          <a href="${esc(u)}" target="_blank" rel="noopener" aria-label="Ouvrir ${esc(f.name)}">${pdf ? `<span class="dep-pdf">${ico("file-text")} PDF</span>` : `<img src="${esc(u)}" alt="" loading="lazy">`}</a>
+          <span class="small">${esc(f.name)}</span>
+          <div class="dep-file-acts"><a class="btn btn-ghost btn-sm" href="${esc(u)}" target="_blank" rel="noopener">${ico("printer")} Ouvrir</a>
+            <button type="button" class="btn btn-ghost btn-sm" data-dl="${esc(f.path)}" data-name="${esc(f.name)}">${ico("download")} Enregistrer</button></div></li>`;
+      };
+      const item = (d) => {
+        const n = (d.files || []).length, who = [d.first_name, d.last_name].filter(Boolean).join(" ");
+        return `<li class="dep-item ${d.status === "nouveau" ? "new" : ""}">
+          <div class="dep-top"><strong>${ico("user-round")} ${esc(who)}</strong><span class="small muted">${when(d.created_at)} · ${n} document${n > 1 ? "s" : ""}</span></div>
+          ${d.status === "traité" && d.handled_at ? `<p class="small muted" style="margin:4px 0 0">Traité par ${esc(first(d.handled_by))}, ${when(d.handled_at)}</p>` : ""}
+          <ul class="dep-files">${(d.files || []).map(fileCard).join("")}</ul>
+          <div class="dep-acts">${d.status === "nouveau"
+            ? `<button type="button" class="btn btn-primary btn-sm" data-st="traité" data-id="${d.id}">${ico("check")} Marquer comme traité</button>`
+            : `<button type="button" class="btn btn-ghost btn-sm" data-st="nouveau" data-id="${d.id}">${ico("rotate-ccw")} Remettre à traiter</button>`}
+            ${gerant ? `<button type="button" class="btn btn-ghost btn-sm danger" data-dep-del="${d.id}" data-who="${esc(who)}">${ico("trash-2")} Supprimer</button>` : ""}</div></li>`;
+      };
+      pane.innerHTML = `<div class="card">
+        <div class="dep-head"><h2 style="margin:0">${ico("store")} Dépôts en boutique</h2>
+          <a class="btn btn-ghost btn-sm" href="../depot/affiche.html" target="_blank" rel="noopener">${ico("printer")} Imprimer l'affiche A4</a></div>
+        <div class="inbox-tabs" role="tablist" style="margin-bottom:14px">
+          <button type="button" class="inbox-tab ${filter === "nouveau" ? "on" : ""}" data-f="nouveau">À traiter <span>${nNew}</span></button>
+          <button type="button" class="inbox-tab ${filter === "traité" ? "on" : ""}" data-f="traité">Traités</button></div>
+        ${data.length ? `<ul class="dep-list">${data.map(item).join("")}</ul>`
+          : `<p class="muted">${filter === "nouveau" ? "Aucun dépôt à traiter. Quand un client scanne l'affiche et envoie ses documents, ils arrivent ici." : "Aucun dépôt traité pour l'instant."}</p>`}
+      </div>`;
+      pane.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { filter = b.dataset.f; draw(); });
+      pane.querySelectorAll("[data-st]").forEach(b => b.onclick = async () => {
+        b.disabled = true;
+        const { error: e } = await sb.from("depots").update({ status: b.dataset.st }).eq("id", b.dataset.id);
+        toast(e ? "Impossible, réessayez" : b.dataset.st === "traité" ? "Dépôt marqué comme traité" : "Dépôt remis à traiter");
+        draw(true);
+      });
+      pane.querySelectorAll("[data-dl]").forEach(b => b.onclick = async () => {
+        b.disabled = true;
+        try {
+          const { data: blob, error: e } = await sb.storage.from("depots").download(b.dataset.dl); if (e || !blob) throw e;
+          const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = b.dataset.name || "document";
+          document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+          toast("Document enregistré dans vos téléchargements");
+        } catch { toast("Enregistrement impossible, réessayez"); }
+        b.disabled = false;
+      });
+      pane.querySelectorAll("[data-dep-del]").forEach(b => b.onclick = async () => {
+        if (!confirm(`ATTENTION : suppression DÉFINITIVE du dépôt de ${b.dataset.who} et de tous ses documents.\n\nEnregistrez d'abord ce dont vous avez besoin. Continuer ?`)) return;
+        b.disabled = true;
+        const d = data.find(x => x.id === b.dataset.depDel);
+        const ps = (d?.files || []).map(f => f.path);
+        if (ps.length) { const { error: e1 } = await sb.storage.from("depots").remove(ps); if (e1) { toast("Suppression impossible, réessayez"); b.disabled = false; return; } }
+        const { error: e2 } = await sb.from("depots").delete().eq("id", b.dataset.depDel);
+        toast(e2 ? "Suppression impossible, réessayez" : "Dépôt supprimé");
+        draw(true);
+      });
+      icons?.();
+    };
+    await draw();
+    timer = setInterval(() => { if (!document.hidden) draw(true); }, 20000);
+  }
+  const icons = () => window.lucide && lucide.createIcons();
+  return { mount, badge };
+})();
