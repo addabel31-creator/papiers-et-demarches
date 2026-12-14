@@ -68,8 +68,34 @@ const Alertes = (() => {
     alarme: { label: "Alarme (forte)", notes: [[880, 0, .14, "sawtooth", .09], [660, .16, .14, "sawtooth", .09], [880, .32, .14, "sawtooth", .09], [660, .48, .14, "sawtooth", .09], [880, .64, .2, "sawtooth", .09]] },
     aucun: { label: "Aucun son (vibration seulement)", notes: [] },
   };
+  /* Types d'alertes : chacun peut avoir sa propre sonnerie */
+  const TYPES = {
+    demande: { label: "Nouvelle demande ou nouveau dossier", ico: "inbox", def: "carillon" },
+    message: { label: "Message d'un client", ico: "message-circle", def: "xylophone" },
+    client: { label: "Nouveau client", ico: "user-plus", def: "cloche" },
+    boutique: { label: "Dépôt en boutique", ico: "store", def: "sonnette" },
+    equipe: { label: "Message de l'équipe", ico: "users", def: "douce" },
+    courrier: { label: "Demande de courrier", ico: "mail", def: "carillon" },
+    autre: { label: "Autres alertes (rendez-vous, paiements, transferts…)", ico: "bell", def: "bip" },
+  };
   const KEY_SON = "pd_sonnerie";
-  const choix = () => SONS[localStorage.getItem(KEY_SON)] ? localStorage.getItem(KEY_SON) : "carillon";
+  const sonDe = (type) => {
+    const t = TYPES[type] ? type : "autre", v = localStorage.getItem(KEY_SON + "_" + t);
+    return SONS[v] ? v : TYPES[t].def;
+  };
+  // Type d'une alerte de la base (colonne kind + titre)
+  function typeDe(kind, title) {
+    if (kind === "chat") return /demande de conversation/i.test(title || "") ? "demande" : /message/i.test(title || "") ? "message" : "autre";
+    return ({ depot: "boutique", courrier: "courrier", redaction: "courrier", dossier: "demande", piece: "demande", demarche: "demande", pro: "demande", abonnement: "demande", devis: "demande" })[kind] || "autre";
+  }
+  // Type d'une alerte du téléphone (envoyée par le serveur)
+  function typePush(d) {
+    const tag = d.tag || "";
+    if (tag.startsWith("team-")) return "equipe";
+    if (tag.startsWith("late-")) return "demande";
+    if (tag.startsWith("chat-")) return /nouvelle demande/i.test(d.title || "") ? "demande" : "message";
+    return "autre";
+  }
   function play(id) {
     try {
       unlock();
@@ -86,34 +112,36 @@ const Alertes = (() => {
     } catch {}
   }
   let last = 0;
-  function ding() {
+  function ding(type) {
     if (Date.now() - last < 3000) return; // un seul son si l'alerte arrive par deux chemins
     last = Date.now();
-    play(choix());
+    play(sonDe(type));
   }
 
-  /* ---- Réglage « Ma sonnerie » (enregistré sur cet appareil) ---- */
+  /* ---- Réglage « Mes sonneries » : un son par type d'alerte (enregistré sur cet appareil) ---- */
   function sonCard() {
-    const c = choix();
-    const items = Object.entries(SONS).map(([id, s]) => `<li>
-        <label class="son-opt"><input type="radio" name="sonnerie" value="${id}" ${id === c ? "checked" : ""}> <span>${s.label}</span></label>
-        ${id === "aucun" ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-son-test="${id}" aria-label="Écouter : ${s.label}">${ico("play")} Écouter</button>`}</li>`).join("");
-    return `<div class="card son-card" data-sons><div class="card-head"><h3 style="margin:0">${ico("music")} Ma sonnerie</h3></div>
-      <p class="small muted" style="margin:6px 0 10px">Le son joué à chaque nouveauté pendant que l'espace conseiller est ouvert. Ce choix vaut pour cet appareil.</p>
-      <ul class="son-list">${items}</ul></div>`;
+    const opts = (sel) => Object.entries(SONS).map(([id, s]) => `<option value="${id}" ${id === sel ? "selected" : ""}>${s.label}</option>`).join("");
+    const rows = Object.entries(TYPES).map(([t, x]) => `<li>
+        <label class="son-type" for="son-${t}">${ico(x.ico)} <span>${x.label}</span></label>
+        <div class="son-pick"><select id="son-${t}" data-son-type="${t}">${opts(sonDe(t))}</select>
+        <button type="button" class="btn btn-ghost btn-sm" data-son-test="${t}" aria-label="Écouter : ${x.label}">${ico("play")} Écouter</button></div></li>`).join("");
+    return `<div class="card son-card" data-sons><div class="card-head"><h3 style="margin:0">${ico("music")} Mes sonneries</h3></div>
+      <p class="small muted" style="margin:6px 0 10px">Choisissez un son pour chaque type d'alerte, pour savoir ce qui arrive sans regarder l'écran. Choisissez « Aucun son » pour ce que vous ne voulez pas entendre. Ces choix valent pour cet appareil.</p>
+      <ul class="son-list">${rows}</ul></div>`;
   }
   function wireSons(root) {
     const box = root.querySelector("[data-sons]"); if (!box) return;
-    box.querySelectorAll("[data-son-test]").forEach(b => b.onclick = () => play(b.dataset.sonTest));
-    box.querySelectorAll("input[name=sonnerie]").forEach(r => r.onchange = () => {
-      localStorage.setItem(KEY_SON, r.value); play(r.value); toast("Sonnerie choisie : " + SONS[r.value].label);
+    box.querySelectorAll("[data-son-test]").forEach(b => b.onclick = () => play(sonDe(b.dataset.sonTest)));
+    box.querySelectorAll("[data-son-type]").forEach(s => s.onchange = () => {
+      localStorage.setItem(KEY_SON + "_" + s.dataset.sonType, s.value); play(s.value);
+      toast(TYPES[s.dataset.sonType].label + " : " + SONS[s.value].label);
     });
   }
 
   // Message du service : appli ouverte → son + bandeau ; clic sur une alerte → ouvrir la page
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => {
     const d = e.data || {};
-    if (d.type === "alerte") { ding(); toast(d.title + (d.body ? " — " + d.body : "")); }
+    if (d.type === "alerte") { ding(typePush(d)); toast(d.title + (d.body ? " — " + d.body : "")); }
     if (d.type === "ouvrir" && d.url) location.href = d.url;
   });
   document.addEventListener("store:change", sync);
@@ -144,5 +172,5 @@ const Alertes = (() => {
     };
   }
 
-  return { ok, state, enable, sync, off, ding, card, wire, sonCard, wireSons };
+  return { ok, state, enable, sync, off, ding, typeDe, card, wire, sonCard, wireSons };
 })();

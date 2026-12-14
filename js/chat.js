@@ -630,7 +630,7 @@ const Chat = (() => {
       const row = p.new || {};
       // nouveau message : on descend en bas ; simple mise à jour : on reste où on lit
       if (p.resume || row.id === id || row.chat_id === id) render(p.eventType === "INSERT" && row.chat_id === id);
-      if (p.eventType === "INSERT" && row.chat_id === id && row.author !== Store.s.user && typeof Alertes !== "undefined") Alertes.ding();
+      if (p.eventType === "INSERT" && row.chat_id === id && row.author !== Store.s.user && typeof Alertes !== "undefined") Alertes.ding("message");
     });
   }
 

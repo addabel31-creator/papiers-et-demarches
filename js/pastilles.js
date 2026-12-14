@@ -29,7 +29,9 @@ const Pastilles = (() => {
         const plus = Object.keys(NOMS).filter(k => (+c[k] || 0) > (+prev[k] || 0)).map(k => NOMS[k](c[k] - prev[k]));
         const alerte = (+c.alertes || 0) > (+prev.alertes || 0);
         if (plus.length || alerte) {
-          if (typeof Alertes !== "undefined") Alertes.ding();
+          const TYPE = { demandes: "demande", clients: "client", courriers: "courrier", boutique: "boutique", messages: "equipe" };
+          const k = Object.keys(TYPE).find(k => (+c[k] || 0) > (+prev[k] || 0));
+          if (typeof Alertes !== "undefined") Alertes.ding(k ? TYPE[k] : "autre");
           toast(plus.length ? "Nouveau : " + plus.join(", ") : "Nouvelle alerte");
         }
       }

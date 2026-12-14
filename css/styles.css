@@ -1286,3 +1286,10 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .son-list li:has(input:checked) { background: var(--accent-soft, #e6f2ef); }
 .son-opt { display: flex; align-items: center; gap: 10px; min-height: 44px; flex: 1; cursor: pointer; }
 .son-opt input { width: 20px; height: 20px; accent-color: var(--accent, #0f5c52); }
+/* Une sonnerie par type d'alerte */
+.son-list li { flex-wrap: wrap; padding: 8px; border-bottom: 1px solid var(--line, #e3e7e5); border-radius: 0; }
+.son-list li:last-child { border-bottom: 0; }
+.son-type { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; font-weight: 600; }
+.son-type .lucide { width: 18px; height: 18px; flex: none; }
+.son-pick { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; max-width: 100%; }
+.son-pick select { min-height: 44px; min-width: 0; max-width: 220px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line, #cfd6d3); font: inherit; background: #fff; }

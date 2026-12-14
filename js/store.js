@@ -93,7 +93,8 @@ const Store = (() => {
         // Back-office ouvert : chaque nouvelle notification arrive en direct
         channel = sb.channel("notifs").on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications" }, async (p) => {
           toast(p.new.title + " — " + (p.new.body || ""));
-          if (typeof Alertes !== "undefined") Alertes.ding();
+          if (typeof Alertes !== "undefined") Alertes.ding(Alertes.typeDe(p.new.kind, p.new.title));
+          if (typeof Pastilles !== "undefined") setTimeout(() => Pastilles.refresh({ silent: true }), 1500); // points à jour, sans 2e sonnerie
           await load();
         }).subscribe();
       }
