@@ -16,22 +16,36 @@ Views.admin = (el, [tab, sub]) => {
         <button type="button" class="btn btn-primary" id="staffOut">${ico("log-out")} Me déconnecter</button>`
       : `<form id="fStaff" class="stack" novalidate>
         <div class="field"><label for="sEmail">Identifiant ou e-mail</label><input id="sEmail" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
-        <div class="field"><label for="sPw">Mot de passe</label><input id="sPw" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
+        <div class="field"><label for="sPw">Mot de passe</label><div class="team-pwrow"><input id="sPw" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required><button type="button" class="btn btn-ghost btn-sm" id="sShow" aria-pressed="false">${ico("eye")} Afficher</button></div></div>
         <button class="btn btn-primary">${ico("log-in")} Me connecter</button>
         <p class="small muted" style="margin:0;text-align:center">Mot de passe oublié ? Demandez-en un nouveau à votre responsable.</p></form>`}
       </div></div>`;
+    const show = el.querySelector("#sShow");
+    if (show) show.onclick = () => {
+      const i = el.querySelector("#sPw"), on = i.type === "password";
+      i.type = on ? "text" : "password"; show.setAttribute("aria-pressed", on);
+      show.innerHTML = ico(on ? "eye-off" : "eye") + (on ? " Masquer" : " Afficher"); if (window.lucide) lucide.createIcons();
+    };
     const out = el.querySelector("#staffOut");
     if (out) out.onclick = async () => { await Store.logout(); };
     const f = el.querySelector("#fStaff");
     if (f) f.onsubmit = async (e) => {
       e.preventDefault();
-      let email = el.querySelector("#sEmail").value.replace(/\s+/g, "").toLowerCase(); // espaces ajoutés par le clavier du téléphone const pw = el.querySelector("#sPw").value;
+      let email = el.querySelector("#sEmail").value.replace(/\s+/g, "").toLowerCase(); // sans les espaces ajoutés par le clavier du téléphone
+      const pw = el.querySelector("#sPw").value;
       if (!email || !pw) return toast("Indiquez votre identifiant et votre mot de passe");
       if (!email.includes("@")) email += "@" + STAFF_DOMAIN; // identifiant « sarah » → compte de l'équipe
       const btn = f.querySelector("button.btn-primary"); btn.disabled = true;
       let r; try { r = await Store.signIn(email, pw); } catch { r = { ok: false }; }
       btn.disabled = false;
-      if (!r.ok) return toast("Identifiant ou mot de passe incorrect");
+      if (!r.ok) { // l'identifiant, le compte désactivé, ou le mot de passe
+        let st = "";
+        try { st = (await sb.rpc("staff_login_status", { p_login: email.endsWith("@" + STAFF_DOMAIN) ? email.split("@")[0] : email })).data || ""; } catch { /* hors ligne */ }
+        return toast(st === "inconnu" ? "Identifiant inconnu : vérifiez l'orthographe (en minuscules, ex. louisa)"
+          : st === "désactivé" ? "Ce compte a été désactivé : contactez votre responsable"
+          : st === "ok" ? "Mot de passe incorrect (attention aux majuscules et aux espaces)"
+          : "Identifiant ou mot de passe incorrect");
+      }
       if (!Store.isStaff()) { await Store.logout(); return toast("Ce compte n'est pas un compte de l'équipe"); }
       toast("Bonjour " + (r.user?.first || ""));
     };
@@ -325,7 +339,8 @@ async function teamPane(pane) {
           ${p.active ? "" : `<span class="badge warn">Désactivé</span>`}</span>
         ${p.id === me.id || p.role === "gerant" ? "" : `<span class="team-acts">
           <button class="btn btn-ghost btn-sm" data-pw="${p.id}">${ico("key-round")} Changer le mot de passe</button>
-          <button class="btn btn-ghost btn-sm" data-on="${p.id}" data-v="${p.active ? "disable" : "enable"}">${p.active ? ico("user-x") + " Désactiver" : ico("user-check") + " Réactiver"}</button></span>`}
+          <button class="btn btn-ghost btn-sm" data-on="${p.id}" data-v="${p.active ? "disable" : "enable"}">${p.active ? ico("user-x") + " Désactiver" : ico("user-check") + " Réactiver"}</button>
+          <button class="btn btn-ghost btn-sm team-del" data-del="${p.id}">${ico("trash-2")} Supprimer</button></span>`}
         <div class="team-pwbox" id="pw_${p.id}" hidden></div></li>`).join("")}</ul></div>
     <form class="card stack team-add" id="tAdd" novalidate>
       <h3 style="margin:0">${ico("user-plus")} Ajouter un conseiller</h3>
@@ -392,8 +407,11 @@ async function teamPane(pane) {
   };
   pane.querySelectorAll("[data-pw]").forEach(btn => btn.onclick = () => {
     const box = $("#pw_" + btn.dataset.pw); box.hidden = !box.hidden; if (box.hidden) return;
-    box.innerHTML = `<div class="team-pwrow"><input aria-label="Nouveau mot de passe" value="${newPassword()}" minlength="8" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="btn btn-primary btn-sm">${ico("check")} Enregistrer</button></div>`;
-    box.querySelector("button").onclick = async (ev) => {
+    box.innerHTML = `<div class="team-pwrow"><input aria-label="Nouveau mot de passe" placeholder="Tapez le mot de passe de votre choix" minlength="8" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"><button type="button" class="btn btn-ghost btn-sm" data-gen>${ico("dices")} Générer</button><button type="button" class="btn btn-primary btn-sm" data-save>${ico("check")} Enregistrer</button></div><p class="small muted" style="margin:6px 0 0">8 caractères minimum. Attention : les majuscules et les espaces comptent.</p>`;
+    if (window.lucide) lucide.createIcons();
+    box.querySelector("input").focus();
+    box.querySelector("[data-gen]").onclick = () => { box.querySelector("input").value = newPassword(); };
+    box.querySelector("[data-save]").onclick = async (ev) => {
       const pw = box.querySelector("input").value;
       if (pw.length < 8) return toast("8 caractères minimum");
       if (!confirm("Remplacer le mot de passe par : " + pw + " ?\n\nNotez-le pour le donner au conseiller.")) return;
@@ -401,6 +419,13 @@ async function teamPane(pane) {
       try { await teamCall({ action: "password", id: btn.dataset.pw, password: pw }); toast("Mot de passe changé"); box.hidden = true; }
       catch (err) { toast(err.message); ev.target.disabled = false; }
     };
+  });
+  pane.querySelectorAll("[data-del]").forEach(btn => btn.onclick = async () => {
+    const p = people.find(x => x.id === btn.dataset.del);
+    if (!confirm(`Supprimer définitivement le compte de ${p.first_name} ${p.last_name || ""} ?\n\n• Il ne pourra plus se connecter et son identifiant sera libéré.\n• Ses dossiers clients ne sont PAS effacés : ils repassent « sans responsable » et toute l'équipe les voit.\n• Ses messages restent, signés « Ancien collègue ». Ses conversations privées à deux sont effacées.\n\nCette action ne peut pas être annulée. (Pour une absence, préférez « Désactiver ».)`)) return;
+    btn.disabled = true;
+    try { await teamCall({ action: "delete", id: p.id }); toast("Compte de " + p.first_name + " supprimé"); reload(); }
+    catch (err) { toast(err.message); btn.disabled = false; }
   });
   pane.querySelectorAll("[data-on]").forEach(btn => btn.onclick = async () => {
     const p = people.find(x => x.id === btn.dataset.on), off = btn.dataset.v === "disable";
