@@ -1187,3 +1187,8 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 /* Supprimer un dossier clôturé (gérant) */
 .btn-danger-ghost, .del-pick .owner-pick-list .btn { color: #a3271a; }
 .btn-danger-ghost:hover { background: #fbe9e6; }
+
+/* Client déjà accompagné : repère immédiat */
+.badge.fidele { display: inline-flex; align-items: center; gap: 4px; width: fit-content; background: #fff3cd; color: #7a5200; border: 1px solid #f0d58a; font-weight: 700; }
+.badge.fidele .lucide { width: 14px; height: 14px; fill: #e0a800; color: #c08a00; }
+.badge.fidele.lg { margin: 4px 0; font-size: .8rem; }

@@ -677,6 +677,8 @@ const Chat = (() => {
       const waiting = (c) => c.status === "demande" || (c.status === "ouvert" && last[c.id] && !last[c.id].from_staff);
       const inScope = (c) => scope === "all" || c.owner === me || !c.owner;
       const byLate = (a, b) => late(b) - late(a);
+      const pastDone = (c) => chats.filter(x => x.client === c.client && x.id !== c.id && x.status === "fermé").length;
+      const fidele = (c, big) => { const n = pastDone(c); return n ? `<span class="badge fidele${big ? " lg" : ""}" title="Ce client a déjà été accompagné par nous">${ico("star")} Déjà client · ${n} dossier${n > 1 ? "s" : ""} terminé${n > 1 ? "s" : ""}</span>` : ""; };
       const scoped = chats.filter(inScope);
       const sets = {
         todo: scoped.filter(waiting).sort(byLate),
@@ -692,6 +694,7 @@ const Chat = (() => {
         <span class="avatar" aria-hidden="true">${esc(initials(c.client))}</span>
         <span class="inbox-text"><span class="inbox-top"><strong>${esc(name(c.client))}</strong><span class="small muted">${stamp((last[c.id] || c).created_at || c.updated_at)}</span></span>
           <span class="small inbox-topic">${stBadge(c.status)} ${esc(c.topic)}</span>
+          ${fidele(c)}
           ${late(c) ? `<span class="badge late">${ico("alarm-clock")} Prioritaire – sans réponse depuis 24 h</span>` : ""}
           <span class="small inbox-owner ${c.owner ? "" : "none"}">${ico(c.owner ? "user-round" : "user-round-x")} ${esc(ownerName(c))}</span>
           <span class="small muted inbox-prev">${preview(c)}</span></span></a></li>`;
@@ -786,7 +789,7 @@ const Chat = (() => {
           right = `<div class="card chat-box fiche">
             <div class="fiche-head">
               <span class="avatar lg" aria-hidden="true">${esc(initials(c.client))}</span>
-              <div class="fiche-id"><strong>${esc(name(c.client))}</strong>
+              <div class="fiche-id"><strong>${esc(name(c.client))}</strong>${fidele(c, true)}
                 <span class="small">${who.email ? `<a href="mailto:${esc(who.email)}">${esc(who.email)}</a>` : ""}${who.phone ? ` · <a href="tel:${esc(who.phone)}">${esc(who.phone)}</a>` : ""}</span>
                 <span class="small muted">${esc(c.topic)} · depuis ${esc(day(c.created_at).toLowerCase())}</span>
                 <span class="small inbox-owner ${c.owner ? "" : "none"}">${ico(c.owner ? "user-round" : "user-round-x")} ${c.owner ? "Responsable : " : ""}${esc(ownerName(c))}</span></div>
