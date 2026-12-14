@@ -26,6 +26,11 @@
     const to = (h) => () => { location.replace(h); };
     Object.assign(routes, { rdv: to("#/chat"), tarifs: to("#/"), panier: to("#/"), entreprises: to("#/") });
   }
+  // Outils et courriers à l'administration : réservés à l'espace conseiller
+  if (!STAFF) {
+    const to = (h) => () => { location.replace(h); };
+    Object.assign(routes, { outils: to("#/"), courrier: to("#/chat") });
+  }
 
   function route() {
     // Retour depuis un e-mail Supabase (#access_token=… ou #error=…) : la bibliothèque s'en occupe

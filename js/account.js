@@ -317,6 +317,7 @@ Views.compte = (el, [tab], query) => {
   const tabs = PAID_OFFERS
     ? { dossiers: ico("folder") + " Mes dossiers", courriers: ico("mail") + " Mes courriers", rdv: ico("calendar-days") + " Mes rendez-vous", factures: ico("receipt") + " Factures", profil: ico("user-round") + " Mon profil" }
     : { chat: ico("message-circle") + " Mes conversations", courriers: ico("mail") + " Mes courriers", profil: ico("user-round") + " Mon profil" };
+  if (!PAID_OFFERS && !mine(Store.s.letters).length) delete tabs.courriers; // les courriers se font maintenant avec un conseiller
   if (!PAID_OFFERS && (tab === "dossiers" || !tabs[tab])) tab = "chat";
   el.innerHTML = pageHead({ title: "Bonjour " + esc(me.first || me.name) }) + `<div class="page-body">${Store.isStaff() ? `<div class="notice info" style="margin-bottom:20px">${ico("shield-check")}<p>Ceci est un compte de l'équipe. Les demandes des clients se traitent dans <a href="conseiller/"><strong>l'espace conseiller</strong></a>.</p></div>` : ""}<div class="with-side">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<button data-logout>${ico("log-out")} Déconnexion</button></nav>
@@ -354,7 +355,7 @@ Views.compte = (el, [tab], query) => {
   }
   if (tab === "courriers") {
     const ls = mine(Store.s.letters);
-    pane.innerHTML = `<div class="btn-row" style="margin-bottom:14px"><a class="btn btn-primary" href="#/courrier">Nouveau courrier</a></div>` + (ls.length ? `<div class="card table-wrap" style="padding:0"><table><thead><tr><th>Date</th><th>Destinataire</th><th>Envoi</th><th>Statut</th><th></th></tr></thead><tbody>
+    pane.innerHTML = (ls.length ? `<div class="card table-wrap" style="padding:0"><table><thead><tr><th>Date</th><th>Destinataire</th><th>Envoi</th><th>Statut</th><th></th></tr></thead><tbody>
       ${ls.slice().reverse().map(l => `<tr><td>${fdate(l.created)}</td><td>${esc(l.dest?.nom || "")}</td><td>${l.kind === "redaction" ? "Rédaction · " : ""}${esc(letterMode(l.mode).label)}${l.tracking ? `<br><span class="small muted">N° ${esc(l.tracking)}</span>` : ""}</td><td>${badge(l.status)}</td><td>${l.html ? `<button class="btn btn-ghost btn-sm" data-view="${l.id}">Voir</button>` : ""}</td></tr>`).join("")}</tbody></table></div><div id="lv" style="margin-top:20px"></div>`
       : `<div class="card empty">Aucun courrier.</div>`);
     pane.querySelectorAll("[data-view]").forEach(b => b.onclick = () => {

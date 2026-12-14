@@ -1300,3 +1300,15 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .faire-how { display: flex; gap: 8px; align-items: flex-start; margin: 0; font-size: .92rem; color: var(--muted, #50605b); }
 .faire-how .lucide { flex: none; width: 18px; height: 18px; margin-top: 2px; }
 @media (max-width: 760px) { .faire-btn { width: 100%; justify-content: center; } }
+/* Site client : 4 onglets en bas (le courrier est passé côté conseiller) */
+@media (max-width: 760px) { .tabbar:not(.tabbar-staff) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Espace conseiller : onglet Outils */
+.outil-back { margin: 0 0 6px; }
+.outil-back a { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.outil-title { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 1.35rem; }
+#outil .page-head { display: none; }
+#outil .page-body { padding: 0; max-width: none; }
+.outil-dems { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 2px; }
+.outil-dems .linklike { text-align: left; padding: 8px 4px; min-height: 40px; }
+.outil-fiche h4 { margin: 16px 0 6px; }
+.outil-docs { margin: 0; padding-left: 20px; display: grid; gap: 4px; }

@@ -4,7 +4,7 @@
    Accès réservé aux comptes de l'équipe (rôle conseiller ou gérant),
    contrôlé aussi côté base par ses règles de sécurité.
    ========================================================= */
-Views.admin = (el, [tab, sub]) => {
+Views.admin = (el, [tab, sub], query) => {
   const me = Store.me();
   // Connexion de l'équipe : séparée de l'espace client
   if (!me || !Store.isStaff()) {
@@ -70,6 +70,7 @@ Views.admin = (el, [tab, sub]) => {
     dossiers: ico("folder") + " Dossiers", rdv: ico("calendar-days") + " Rendez-vous", courriers: ico("mail") + " Courriers",
     commandes: ico("credit-card") + " Commandes", clients: ico("users") + " Clients", tarifs: ico("tag") + " Tarifs",
   };
+  if (typeof Outils !== "undefined") tabs.outils = ico("wrench") + " Outils";
   if (typeof Equipe !== "undefined") tabs.messages = ico("messages-square") + ` Messages <span class="badge accent" data-team-badge hidden></span>`;
   if (me.role === "gerant") tabs.equipe = ico("users-round") + " Équipe";
   el.innerHTML = pageHead({ title: "Espace conseiller" }) + `<div class="page-body"><div class="with-side adm-layout">
@@ -107,6 +108,7 @@ Views.admin = (el, [tab, sub]) => {
   if (tab === "messages" && typeof Equipe !== "undefined") { Equipe.mount(pane, sub || null); return; }
   if (typeof Pastilles !== "undefined") { Pastilles.start(); Pastilles.refresh({ silent: true }); }
   if (tab === "depots" && typeof Boutique !== "undefined") { Boutique.mount(pane); return; }
+  if (tab === "outils" && typeof Outils !== "undefined") { Outils.mount(pane, sub || null, query); return; }
   if (tab === "chat") { Chat.admin(pane, sub || null); return; }
   if (tab === "equipe" && me.role === "gerant") { teamPane(pane); return; }
 

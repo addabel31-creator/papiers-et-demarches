@@ -24,8 +24,7 @@ function demRow(d) {
   const from = minPrice(d);
   return `<li><a class="dem-row" href="#/demarche/${d.id}">
     <div class="dem-text"><h4>${esc(d.title)}</h4><p>${esc(d.summary)}</p></div>
-    <div class="dem-meta"><span class="free">${ico("list-checks")} Liste gratuite</span>
-      ${PAID_OFFERS && isFinite(from) ? `<span class="from">Aide dès <strong>${euro(from)}</strong></span>` : ""}</div>
+    <div class="dem-meta">${PAID_OFFERS && isFinite(from) ? `<span class="from">Aide dès <strong>${euro(from)}</strong></span>` : ""}</div>
     ${ico("chevron-right")}</a></li>`;
 }
 
@@ -111,7 +110,6 @@ Views.home = (el) => {
     const c = catOf(g.cat), s = subOf(c, g.sub);
     if (g.step === "cat") return `<h2 class="guide-q" tabindex="-1">De quoi avez-vous besoin ?</h2>
       <div class="tiles">${CATEGORIES.map(k => tile(`data-cat="${k.id}"`, k.icon, k.label, k.desc)).join("")}
-        ${tile('data-link="#/courrier"', "mail", "Écrire à l'administration", "Une lettre à la mairie, la CAF, la préfecture…")}
         ${tile('data-link="#/chat"', "message-circle", "Je ne sais pas, j'écris à un conseiller", "Posez votre question, un conseiller vous répond")}</div>`;
     if (g.step === "sub") return `<h2 class="guide-q" tabindex="-1">${esc(c.label)} : plus précisément ?</h2>
       <div class="tiles">${c.subs.map(x => tile(`data-sub="${x.id}"`, x.icon || c.icon, x.label, plural(DEMARCHES.filter(d => d.sub === x.id).length, "démarche", "démarches"))).join("")}</div>`;
@@ -278,7 +276,7 @@ Views.home = (el) => {
   </section>
 
   <section class="section">
-    <div class="notice info">${ico("info")}<p><strong>En toute transparence :</strong> nous sommes une entreprise privée, non affiliée à l'administration. Les démarches se font gratuitement sur les sites officiels (caf.fr, impots.gouv.fr, ANEF, ANTS…), dont nous vous donnons toujours le lien.</p></div>
+    <div class="notice info">${ico("info")}<p><strong>En toute transparence :</strong> nous sommes une entreprise privée, non affiliée à l'administration. Les démarches peuvent aussi se faire gratuitement sur les sites officiels (caf.fr, impots.gouv.fr, ANEF, ANTS…).</p></div>
   </section>`;
 
   el.querySelectorAll("[data-scroll-guide]").forEach(a => a.onclick = (e) => { e.preventDefault(); scrollToBlock(el.querySelector("#guide")); el.querySelector("#guide .tile")?.focus({ preventScroll: true }); });
@@ -369,8 +367,6 @@ Views.demarche = (el, [id]) => {
       <aside class="dem-aside" aria-label="Autres possibilités">
         ${PAID_OFFERS && pv > 0 ? offerCard("verif", pv, "btn-ghost", "Faire vérifier mon dossier") : ""}
         ${PAID_OFFERS && pc > 0 ? offerCard("complet", pc, "btn-primary", "Confier mon dossier", true) : ""}
-        <div class="aside-help"><p>Autre chose ?</p>
-          <a class="btn btn-ghost" href="#/courrier">${ico("mail")} Écrire à l'administration</a></div>
       </aside>
     </div>`;
 
