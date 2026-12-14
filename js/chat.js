@@ -368,7 +368,7 @@ const Chat = (() => {
 
   /* Démarche liée à la conversation (le sujet = titre de la démarche) */
   const demDuChat = (c) => (typeof DEMARCHES !== "undefined" && typeof piecesOf === "function")
-    ? DEMARCHES.find(d => d.title === c.topic) || null : null;
+    ? DEMARCHES.find(d => d.title === c.topic || sujetDe(d) === c.topic) || null : null;
   const texteDem = (d) => {
     const p = piecesOf(d);
     const docs = p.docs.length ? p.docs.map(x => "- " + x).join("\n") : "- [document]";
@@ -530,10 +530,16 @@ const Chat = (() => {
     ...CATEGORIES.map(c => ({ id: c.id, label: c.label, icon: c.icon })),
     { id: "autre", label: "Autre chose", icon: "circle-help" },
   ];
+  // Sujet d'une démarche : « domaine › ce que le client a cliqué » (ex. « Impôts › Faire ma déclaration de revenus »)
+  const sujetDe = (d) => {
+    const cat = typeof CATEGORIES !== "undefined" ? CATEGORIES.find(k => k.id === d.cat) : null;
+    const act = typeof demAction === "function" ? demAction(d) : d.title;
+    return (cat ? cat.label + " › " : "") + (act === "Faire cette démarche" ? d.title : act);
+  };
   const topicFromQuery = (q) => {
     if (!q) return null;
     const d = typeof demOf === "function" ? demOf(q) : null;
-    if (d) return d.title;
+    if (d) return sujetDe(d);
     return TOPICS().find(t => t.id === q)?.label || null;
   };
 
@@ -546,7 +552,7 @@ const Chat = (() => {
     const shell = (inner) => opts.embedded ? inner : pageHead({ title: "Écrire à un conseiller", sub: "Posez votre question par écrit. Un conseiller vous répond ici, dans votre espace." }) + `<div class="page-body">${inner}</div>`;
 
     if (!me) {
-      if (sujet) sessionStorage.setItem("pd_chat_sujet", sujet);
+      if (sujet) try { localStorage.setItem("pd_chat_sujet", JSON.stringify({ s: sujet, t: Date.now() })); } catch {}
       // Arrivée par le lien d'un e-mail (#/chat/<dossier>) : la personne a déjà un compte,
       // on lui propose de se connecter et on la ramène sur ce dossier.
       if (id && /^[0-9a-f-]{36}$/i.test(id)) {
@@ -580,14 +586,19 @@ const Chat = (() => {
     let chats;
     try { chats = await list(); } catch (e) { el.innerHTML = shell(`<div class="notice">${ico("triangle-alert")}<p>${esc(e.message)}</p></div>`); return; }
     const active = chats.find(c => c.status !== "fermé");
-    const wanted = sujet || sessionStorage.getItem("pd_chat_sujet");
-    sessionStorage.removeItem("pd_chat_sujet");
+    let saved = null;
+    try { const o = JSON.parse(localStorage.getItem("pd_chat_sujet")); if (o && Date.now() - o.t < 7 * 864e5) saved = o.s; } catch {}
+    try { localStorage.removeItem("pd_chat_sujet"); } catch {}
+    const wanted = sujet || saved;
+    const wantedTopic = topicFromQuery(wanted);
 
-    // Pas de conversation choisie : la conversation en cours, sinon une nouvelle demande
-    if (!id) id = active && !wanted ? active.id : "nouveau";
-    if (id === "nouveau" && active) id = active.id; // une seule conversation en cours à la fois
+    // Un sujet choisi (démarche cliquée) : sa conversation en cours s'il y en a une, sinon une nouvelle demande
+    // (une conversation par sujet, pour que le conseiller sache toujours pourquoi le client vient)
+    if (!id && wantedTopic) id = chats.find(c => c.status !== "fermé" && c.topic === wantedTopic)?.id || "nouveau";
+    // Pas de sujet : la conversation en cours, sinon une nouvelle demande
+    if (!id) id = active ? active.id : "nouveau";
 
-    if (id === "nouveau") return newRequest(el, shell, chats, topicFromQuery(wanted), opts);
+    if (id === "nouveau") return newRequest(el, shell, chats, wantedTopic, opts);
     return conversation(el, shell, id, chats, opts);
   }
 
@@ -814,7 +825,8 @@ const Chat = (() => {
               <span class="avatar lg" aria-hidden="true">${esc(initials(c.client))}</span>
               <div class="fiche-id"><strong>${esc(name(c.client))}</strong>${fidele(c, true)}
                 <span class="small">${who.email ? `<a href="mailto:${esc(who.email)}">${esc(who.email)}</a>` : ""}${who.phone ? ` · <a href="tel:${esc(who.phone)}">${esc(who.phone)}</a>` : ""}</span>
-                <span class="small muted">${esc(c.topic)} · depuis ${esc(day(c.created_at).toLowerCase())}</span>
+                <span class="fiche-motif">${ico("tag")} <span>Vient pour : <strong>${esc(c.topic)}</strong></span></span>
+                <span class="small muted">Depuis ${esc(day(c.created_at).toLowerCase())}</span>
                 <span class="small inbox-owner ${c.owner ? "" : "none"}">${ico(c.owner ? "user-round" : "user-round-x")} ${c.owner ? "Responsable : " : ""}${esc(ownerName(c))}</span></div>
               ${stBadge(c.status)}</div>
             <div class="btn-row chat-actions">${actions}${typeof Equipe !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-ask>${ico("message-circle-question")} Demander l'avis d'un collègue</button>` : ""}${typeof Sauvegarde !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-dossier-zip title="Conversation, documents et paiements dans un fichier .zip">${ico("download")} Télécharger le dossier</button>` : ""}</div>

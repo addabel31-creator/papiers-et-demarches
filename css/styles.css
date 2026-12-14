@@ -1345,3 +1345,6 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 /* Outil CV : réponses du client chargées */
 .cv-from { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: .95rem; }
 .cv-from svg { flex: none; width: 18px; height: 18px; color: var(--accent); }
+/* Raison de la venue du client (fiche conseiller) */
+.fiche-motif { display: inline-flex; align-items: flex-start; gap: 6px; margin: 4px 0 2px; padding: 4px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-size: .92rem; overflow-wrap: anywhere; }
+.fiche-motif svg { flex: none; width: 15px; height: 15px; margin-top: 3px; }
