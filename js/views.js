@@ -239,6 +239,12 @@ Views.home = (el) => {
     { h: "Puis la réponse arrive.", p: "C'est l'administration qui décide. Si sa réponse vous pose question, vous pouvez toujours nous écrire." },
   ];
 
+  const HISTOIRE = [
+    { k: "Depuis 2008", h: "Un bureau à Toulouse.", p: "Des gens poussent notre porte avec une lettre qu'ils ne comprennent pas, un dossier CAF bloqué, un titre de séjour à renouveler. On s'assoit avec eux et on règle ça ensemble." },
+    { k: "Plus de 15 ans", h: "L'expérience du terrain.", p: "CAF, impôts, préfecture, ANTS, retraite : on connaît les dossiers, les pièges et les délais, parce qu'on les traite tous les jours." },
+    { k: "Aujourd'hui", h: "Partout en France.", p: "Le même savoir-faire, depuis votre téléphone : vous écrivez, un vrai conseiller vous répond. Et si vous êtes à Toulouse, notre porte reste ouverte." },
+  ];
+
   el.innerHTML = `
   <section class="welcome" aria-labelledby="welcomeTitle">
     <div class="welcome-text">
@@ -263,6 +269,15 @@ Views.home = (el) => {
         <span class="sit-art">${ART.sit[x.art]()}</span>
         <span class="sit-text"><strong>${esc(x.title)}</strong><span>${esc(x.go)}&nbsp;${ico("arrow-right")}</span></span></a></li>`).join("")}
     </ul>
+  </section>
+
+  <section class="section histoire-section" aria-labelledby="histTitle">
+    <h2 id="histTitle" class="home-h2">Notre histoire</h2>
+    <ol class="histoire">
+      ${HISTOIRE.map((x, i) => `<li class="hist-step">
+        <div class="hist-art">${ART.histoire[i]()}</div>
+        <div class="hist-text"><span class="hist-kicker">${esc(x.k)}</span><h3>${esc(x.h)}</h3><p>${esc(x.p)}</p></div></li>`).join("")}
+    </ol>
   </section>
 
   <section class="section guide-section" aria-labelledby="guideTitle">

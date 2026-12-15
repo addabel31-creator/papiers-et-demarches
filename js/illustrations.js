@@ -267,5 +267,83 @@ const ART = (() => {
       <circle cx="268" cy="57" r="4" fill="${C.g}"/><circle cx="286" cy="57" r="4" fill="${C.g}"/><circle cx="304" cy="57" r="4" fill="${C.g}"/>`),
   ];
 
-  return { guichet, sit, story };
+  /* ---------- Notre histoire : trois moments ---------- */
+  const BRIQUE = "#d9876a", BRIQUE2 = "#c56f52"; // la brique rose de Toulouse
+  const histoire = [
+    // 1. Le bureau de Toulouse, une personne arrive avec sa lettre
+    () => s(`
+      <rect x="0" y="210" width="360" height="30" fill="${C.floor}"/>
+      <rect x="34" y="18" width="240" height="192" fill="${BRIQUE}"/>
+      ${[[50, 30], [124, 26], [200, 32], [244, 102], [40, 104]].map(([x, y]) => `<path d="M${x} ${y}h22M${x + 10} ${y + 8}h22" stroke="${BRIQUE2}" stroke-width="3" stroke-linecap="round"/>`).join("")}
+      ${[66, 138, 210].map(x => `<path d="M${x} 92V58a16 16 0 0 1 32 0v34z" fill="${C.cream}"/><path d="M${x + 5} 88V60a11 11 0 0 1 22 0v28z" fill="${C.gDeep}"/><path d="M${x + 16} 50v38" stroke="${C.cream}" stroke-width="3"/>`).join("")}
+      <rect x="104" y="100" width="100" height="16" rx="4" fill="${C.g}"/>
+      <circle cx="118" cy="108" r="5" fill="${C.white}"/><path d="M128 108h62" stroke="${C.gLight}" stroke-width="4" stroke-linecap="round"/>
+      <path d="M44 120h220l-10 20H54z" fill="${C.g}"/>
+      ${[0, 1, 2, 3, 4].map(i => `<path d="M${70 + i * 40} 120l-5 20h18l5-20z" fill="${C.white}" opacity=".9"/>`).join("")}
+      <rect x="54" y="142" width="132" height="68" fill="${C.gTint}"/>
+      <path d="M96 210c0-30 12-44 28-44s28 14 28 44z" fill="${C.white}"/>
+      <circle cx="124" cy="160" r="14" fill="${C.s2}"/>
+      <path d="M110 158c0-12 6-18 14-18s15 6 14 18c-4-5-9-7-14-7s-10 2-14 7z" fill="${C.hair}"/>
+      <circle cx="119" cy="161" r="1.8" fill="${C.ink}"/><circle cx="129" cy="161" r="1.8" fill="${C.ink}"/>
+      <path d="M119 167q5 4 10 0" stroke="${C.ink}" stroke-width="2" fill="none" stroke-linecap="round"/>
+      <rect x="54" y="192" width="132" height="18" fill="${C.sand}"/>
+      <rect x="54" y="142" width="132" height="68" fill="none" stroke="${C.cream}" stroke-width="5"/>
+      <rect x="200" y="144" width="56" height="66" rx="3" fill="${C.gDark}"/>
+      <rect x="208" y="152" width="40" height="26" rx="2" fill="${C.gLight}" opacity=".6"/>
+      <circle cx="246" cy="190" r="3.5" fill="${C.yellow}"/>
+      <path d="M282 240c0-50 14-76 34-76s34 26 34 76z" fill="${C.yellow}"/>
+      <circle cx="316" cy="140" r="20" fill="${C.s3}"/>
+      <path d="M296 140c-2-16 8-28 20-28s22 12 20 28c-2-10-10-16-20-16s-18 6-20 16z" fill="${C.hair2}"/>
+      <path d="M304 142l5 1M328 142l-5 1" stroke="${C.ink}" stroke-width="2.6" stroke-linecap="round"/>
+      ${smile(309, 151, 14)}
+      <path d="M292 200c-8-14-10-24-6-34" stroke="${C.yellow}" stroke-width="14" stroke-linecap="round" fill="none"/>
+      <g transform="rotate(-12 284 176)"><rect x="266" y="162" width="36" height="26" rx="2" fill="${C.white}"/><path d="M271 170h24M271 177h18" stroke="${C.grey}" stroke-width="2.4" stroke-linecap="round"/></g>
+      <circle cx="286" cy="182" r="6" fill="${C.s3}"/>`),
+    // 2. Le terrain : des classeurs, un conseiller explique un papier
+    () => s(`
+      ${[C.g, C.yellow, C.gLight, C.orange, C.gMid, C.cream, C.gDark].map((col, i) => `<rect x="${30 + i * 20}" y="${i % 3 ? 30 : 24}" width="16" height="${i % 3 ? 40 : 46}" rx="2" fill="${col}"/>`).join("")}
+      <rect x="22" y="70" width="150" height="8" rx="3" fill="${C.sandDark}"/>
+      ${[C.gMid, C.cream, C.g, C.yellow, C.gLight, C.gDark].map((col, i) => `<rect x="${34 + i * 22}" y="${i % 2 ? 88 : 82}" width="18" height="${i % 2 ? 36 : 42}" rx="2" fill="${col}"/>`).join("")}
+      <rect x="22" y="124" width="150" height="8" rx="3" fill="${C.sandDark}"/>
+      <rect x="0" y="182" width="360" height="12" rx="6" fill="${C.sand}"/>
+      <rect x="20" y="194" width="10" height="46" fill="${C.sandDark}"/><rect x="330" y="194" width="10" height="46" fill="${C.sandDark}"/>
+      <path d="M44 182c0-48 20-74 48-74s48 26 48 74z" fill="${C.white}"/>
+      <path d="M80 112l12 14 12-14" fill="none" stroke="${C.line}" stroke-width="3.5" stroke-linejoin="round"/>
+      <circle cx="92" cy="82" r="24" fill="${C.s1}"/>
+      <path d="M68 80c0-18 10-30 24-30s26 12 24 30c-6-10-14-14-24-14s-18 4-24 14z" fill="${C.hair2}"/>
+      ${eyes(84, 100, 84)}${smile(85, 94, 14)}
+      <path d="M126 150c18-4 34-10 50-18" stroke="${C.white}" stroke-width="16" stroke-linecap="round" fill="none"/>
+      <circle cx="180" cy="130" r="8" fill="${C.s1}"/>
+      <g transform="rotate(-4 200 160)"><rect x="166" y="138" width="70" height="44" rx="3" fill="${C.white}"/>
+        <rect x="174" y="146" width="18" height="6" rx="2" fill="${C.orange}"/>
+        <path d="M174 160h52M174 168h40" stroke="${C.grey}" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="222" cy="149" r="7" fill="${C.g}"/><path d="M218.5 149l2.5 2.5 4.5-4.5" stroke="${C.white}" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>
+      <path d="M232 182c0-50 22-78 52-78s52 28 52 78z" fill="${C.gMid}"/>
+      <path d="M252 84c0-26 14-42 32-42s32 16 32 42c0 18-6 30-16 36l-16 5-16-5c-10-6-16-18-16-36z" fill="${C.cream}"/>
+      <ellipse cx="284" cy="84" rx="19" ry="22" fill="${C.s4}"/>
+      ${eyes(276, 292, 82, "#0d0806")}
+      <path d="M277 94q7 5 14 0" stroke="#0d0806" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <path d="M248 150c-8 10-12 20-12 30" stroke="${C.gMid}" stroke-width="14" stroke-linecap="round" fill="none"/>
+      <circle cx="238" cy="176" r="7" fill="${C.s4}"/>`),
+    // 3. Aujourd'hui : de Toulouse à toute la France, depuis le téléphone
+    () => s(`
+      <path d="M148 18L170 28L196 42L214 56L240 64L232 96L226 112L214 128L220 142L230 160L240 186L214 196L196 198L176 196L154 212L128 220L104 214L80 206L92 172L88 148L76 128L70 116L48 106L18 96L28 80L54 80L74 72L80 56L100 66L116 56L132 38z"
+        fill="${C.gTint}" stroke="${C.gLight}" stroke-width="4" stroke-linejoin="round"/>
+      ${[[158, 34], [146, 76], [224, 74], [198, 140], [194, 190], [94, 156], [78, 118], [34, 92]].map(([x, y]) =>
+        `<path d="M122 188Q${(122 + x) / 2 - 14} ${(188 + y) / 2 - 10} ${x} ${y}" stroke="${C.g}" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="2 7"/><circle cx="${x}" cy="${y}" r="6" fill="${C.gMid}"/>`).join("")}
+      <circle cx="122" cy="190" r="18" fill="${C.g}" opacity=".18"/>
+      <path d="M122 194c-10-12-14-19-14-25a14 14 0 0 1 28 0c0 6-4 13-14 25z" fill="${C.orange}"/>
+      <circle cx="122" cy="169" r="5" fill="${C.white}"/>
+      <rect x="258" y="56" width="78" height="152" rx="14" fill="${C.ink}"/>
+      <rect x="265" y="70" width="64" height="124" rx="4" fill="${C.white}"/>
+      <rect x="288" y="62" width="18" height="4" rx="2" fill="#3a434e"/>
+      <path d="M272 82h38a6 6 0 0 1 6 6v10a6 6 0 0 1-6 6h-26l-8 7v-7h-4a6 6 0 0 1-6-6v-10a6 6 0 0 1 6-6z" fill="${C.gTint}"/>
+      <path d="M278 92h28" stroke="${C.gMid}" stroke-width="3" stroke-linecap="round"/>
+      <path d="M322 116h-38a6 6 0 0 0-6 6v10a6 6 0 0 0 6 6h26l8 7v-7h4a6 6 0 0 0 6-6v-10a6 6 0 0 0-6-6z" fill="${C.g}"/>
+      <path d="M286 126h28" stroke="${C.white}" stroke-width="3" stroke-linecap="round"/>
+      <path d="M272 152h38a6 6 0 0 1 6 6v10a6 6 0 0 1-6 6h-26l-8 7v-7h-4a6 6 0 0 1-6-6v-10a6 6 0 0 1 6-6z" fill="${C.gTint}"/>
+      <circle cx="284" cy="163" r="3" fill="${C.gMid}"/><circle cx="294" cy="163" r="3" fill="${C.gMid}"/><circle cx="304" cy="163" r="3" fill="${C.gMid}"/>`),
+  ];
+
+  return { guichet, sit, story, histoire };
 })();

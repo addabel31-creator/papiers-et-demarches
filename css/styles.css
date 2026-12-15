@@ -1420,3 +1420,21 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .calls-today ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .calls-today a { display: flex; gap: 10px; align-items: baseline; color: var(--ink); text-decoration: none; }
 .calls-today a strong { color: var(--accent-ink); min-width: 48px; }
+
+/* ---- Accueil : Notre histoire (Toulouse depuis 2008 → toute la France) ---- */
+.histoire { list-style: none; margin: 0; padding: 0; display: grid; gap: 36px; max-width: 980px; }
+.hist-step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 40px; align-items: center; }
+.hist-step:nth-child(even) .hist-art { order: 2; }
+.hist-art { background: var(--soft); border-radius: 20px; overflow: hidden; }
+.hist-art .art { display: block; width: 100%; height: auto; }
+.hist-kicker { display: inline-block; font-size: .85rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.hist-text h3 { font-size: 1.4rem; line-height: 1.2; margin: 0 0 10px; }
+.hist-text p { margin: 0; color: var(--ink-2); font-size: 1.04rem; line-height: 1.55; max-width: 46ch; }
+@media (max-width: 720px) {
+  .histoire { gap: 30px; }
+  .hist-step { grid-template-columns: 1fr; gap: 14px; }
+  .hist-step:nth-child(even) .hist-art { order: 0; }
+  .hist-art { border-radius: 16px; }
+  .hist-text h3 { font-size: 1.18rem; }
+  .hist-text p { font-size: .98rem; }
+}

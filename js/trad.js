@@ -569,6 +569,17 @@ const _TRAD = [
   ["Micro-entreprise", "المقاولة الصغرى", "Micro-business", "Microempresa"],
   ["Regroupement familial, actes de naissance, de mariage", "لمّ الشمل العائلي، عقود الميلاد والزواج", "Family reunification, birth and marriage certificates", "Reagrupación familiar, actas de nacimiento y de matrimonio"],
   ["Demande de logement social", "طلب السكن الاجتماعي", "Social housing application", "Solicitud de vivienda social"],
+  // ---- Notre histoire (accueil) ----
+  ["Notre histoire", "قصتنا", "Our story", "Nuestra historia"],
+  ["Depuis 2008", "منذ 2008", "Since 2008", "Desde 2008"],
+  ["Un bureau à Toulouse.", "مكتب في تولوز.", "An office in Toulouse.", "Una oficina en Toulouse."],
+  ["Des gens poussent notre porte avec une lettre qu'ils ne comprennent pas, un dossier CAF bloqué, un titre de séjour à renouveler. On s'assoit avec eux et on règle ça ensemble.", "يدخل الناس مكتبنا ومعهم رسالة لا يفهمونها، أو ملف CAF متوقف، أو بطاقة إقامة يجب تجديدها. نجلس معهم ونحلّ الأمر معًا.", "People walk through our door with a letter they don't understand, a stuck CAF file, a residence permit to renew. We sit down with them and sort it out together.", "La gente entra por nuestra puerta con una carta que no entiende, un expediente de la CAF bloqueado, un permiso de residencia que renovar. Nos sentamos con ellos y lo resolvemos juntos."],
+  ["Plus de 15 ans", "أكثر من 15 سنة", "Over 15 years", "Más de 15 años"],
+  ["L'expérience du terrain.", "خبرة ميدانية.", "Hands-on experience.", "Experiencia sobre el terreno."],
+  ["CAF, impôts, préfecture, ANTS, retraite : on connaît les dossiers, les pièges et les délais, parce qu'on les traite tous les jours.", "CAF، الضرائب، المحافظة (préfecture)، ANTS، التقاعد: نعرف الملفات وفخاخها ومواعيدها، لأننا نتعامل معها كل يوم.", "CAF, taxes, préfecture, ANTS, pension: we know the files, the pitfalls and the deadlines, because we handle them every day.", "CAF, impuestos, prefectura, ANTS, jubilación: conocemos los expedientes, las trampas y los plazos, porque los tramitamos todos los días."],
+  ["Aujourd'hui", "اليوم", "Today", "Hoy"],
+  ["Partout en France.", "في كل أنحاء فرنسا.", "All over France.", "En toda Francia."],
+  ["Le même savoir-faire, depuis votre téléphone : vous écrivez, un vrai conseiller vous répond. Et si vous êtes à Toulouse, notre porte reste ouverte.", "نفس الخبرة، من هاتفك: تكتب، ويجيبك مستشار حقيقي. وإذا كنت في تولوز، فبابنا مفتوح دائمًا.", "The same know-how, from your phone: you write, a real advisor answers. And if you're in Toulouse, our door is still open.", "La misma experiencia, desde su teléfono: usted escribe y un asesor de verdad le responde. Y si está en Toulouse, nuestra puerta sigue abierta."],
   // ---- Rendez-vous téléphonique ----
   ["Rendez-vous téléphonique", "موعد هاتفي", "Phone appointment", "Cita telefónica"],
   ["Rendez-vous annulé", "تم إلغاء الموعد", "Appointment cancelled", "Cita cancelada"],
