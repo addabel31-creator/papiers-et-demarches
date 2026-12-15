@@ -241,7 +241,7 @@ Views.home = (el) => {
 
   // « Qui sommes-nous » : le visiteur vit la difficulté, l'équipe apporte la solution
   const QUI = [
-    { art: () => ART.histoire[0](), k: "Depuis 2008", h: "Tout a commencé à Toulouse.", p: "En 2008, nous avons ouvert notre bureau à Toulouse pour aider chacun dans ses papiers, en face à face. Depuis, plus de 15 ans de dossiers CAF, d'impôts, de préfecture, de retraite… Votre situation, on l'a déjà rencontrée, et on sait comment la débloquer." },
+    { art: () => ART.histoire[0](), k: "Depuis 2008", h: "Tout a commencé à Toulouse.", p: "En 2008, nous avons ouvert à Toulouse un bureau où l'on arrive avec un dossier compliqué et d'où l'on repart avec une solution. Depuis, plus de 15 ans de dossiers CAF, d'impôts, de préfecture, de retraite… Votre situation, on l'a déjà rencontrée, et on sait comment la débloquer." },
     { art: () => ART.histoire[1](), h: "Avec nous, ça avance", list: [
       "On lit votre courrier avec vous et on vous l'explique simplement.",
       "On vous dit exactement quoi faire, dans quel ordre.",
