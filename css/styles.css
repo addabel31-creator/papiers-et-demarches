@@ -1460,3 +1460,10 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .annu-src { color: var(--muted); }
 .annu-pers svg, .annu-src svg { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--accent); }
 .annu-src a { color: var(--accent); font-weight: 700; }
+
+/* Dépôt : « Voulez-vous ajouter un autre document ? » après chaque ajout */
+.depot-more { margin: 12px 0 4px; padding: 14px; border-radius: 14px; background: var(--accent-soft); }
+.depot-more p { margin: 0 0 10px; }
+.depot-more .depot-pick { margin: 0 0 8px; }
+.depot-fini { width: 100%; }
+.depot-pick[hidden], .depot-more[hidden] { display: none; }

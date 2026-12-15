@@ -1,7 +1,7 @@
 /* Dépôt en boutique : le client scanne l'affiche A4, donne son prénom et envoie
    photos ou PDF au conseiller, sans compte. Tout passe par la fonction « depot ». */
 (() => {
-  const MAX = 10, MAX_SIZE = 10 * 1024 * 1024;
+  const MAX = 20, MAX_SIZE = 10 * 1024 * 1024;
   const OK = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"];
   const $ = (s) => document.querySelector(s);
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
@@ -48,13 +48,26 @@
     const n = files.length;
     $("#dSend span").textContent = n ? `Envoyer ${n} document${n > 1 ? "s" : ""}` : "Envoyer";
     $("#dList").querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => {
-      const [x] = files.splice(+b.dataset.rm, 1); if (x.url) URL.revokeObjectURL(x.url); draw();
+      const [x] = files.splice(+b.dataset.rm, 1); if (x.url) URL.revokeObjectURL(x.url); draw(); if (!files.length) more(false);
     });
     icons();
   }
 
+  // Après chaque ajout : « Voulez-vous ajouter un autre document ? »
+  function more(show) {
+    const n = files.length, box = $("#dMore"), on = show && n > 0 && n < MAX;
+    box.hidden = !on;
+    document.querySelector(".depot-card > .depot-pick").hidden = on;
+    if (on) {
+      box.querySelector("strong").textContent = n > 1 ? `${n} documents ajoutés.` : "Document ajouté.";
+      box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }
+  $("#dFini").onclick = () => { more(false); $("#dSend").scrollIntoView({ block: "center", behavior: "smooth" }); $("#dSend").focus({ preventScroll: true }); };
+
   async function add(list) {
     showErr("#errFiles");
+    const avant = files.length;
     for (const raw of list) {
       if (files.length >= MAX) { showErr("#errFiles", `${MAX} documents au maximum : envoyez ceux-ci, puis recommencez.`); break; }
       const type = raw.type || (/\.pdf$/i.test(raw.name) ? "application/pdf" : /\.hei[cf]$/i.test(raw.name) ? "image/heic" : "");
@@ -67,6 +80,7 @@
       draw();
     }
     draw();
+    more(files.length > avant);
   }
   $("#dCam").onchange = (e) => { add([...e.target.files]); e.target.value = ""; };
   $("#dFiles").onchange = (e) => { add([...e.target.files]); e.target.value = ""; };
@@ -86,6 +100,7 @@
     const first = $("#dFirst").value.trim(), last = $("#dLast").value.trim();
     if (!first) { showErr("#errFirst", "Indiquez votre prénom"); $("#dFirst").focus(); return; }
     if (!files.length) { showErr("#errFiles", "Ajoutez au moins un document : « Prendre en photo » ou « Mes fichiers »."); return; }
+    more(false);
     const btn = $("#dSend"), label = btn.querySelector("span"); btn.disabled = true;
     try {
       label.textContent = "Envoi en cours…";
