@@ -31,16 +31,17 @@ const Chat = (() => {
     fail(error, "Impossible de charger les conversations"); return data || [];
   }
   async function get(id) {
-    const [{ data: c, error: e1 }, { data: m, error: e2 }, { data: pay }, { data: cvs }] = await Promise.all([
+    const [{ data: c, error: e1 }, { data: m, error: e2 }, { data: pay }, { data: cvs }, { data: calls }] = await Promise.all([
       sb.from("chats").select("*").eq("id", id).maybeSingle(),
       sb.from("chat_messages").select("*").eq("chat_id", id).order("created_at"),
       sb.from("payments").select("*").eq("chat_id", id),
       sb.from("cv_forms").select("*").eq("chat_id", id),
+      sb.from("call_offers").select("*").eq("chat_id", id),
     ]);
     fail(e1 || e2, "Impossible de charger la conversation");
     let clientLang = null; // langue choisie par le client pour lire les réponses (vide = français)
     if (c?.client) { const { data: pr } = await sb.from("profiles").select("lang").eq("id", c.client).maybeSingle(); clientLang = pr?.lang && pr.lang !== "FR" ? pr.lang : null; }
-    return c ? { clientLang, ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])), cvForms: Object.fromEntries((cvs || []).map(x => [x.id, x])) } : null;
+    return c ? { clientLang, ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])), cvForms: Object.fromEntries((cvs || []).map(x => [x.id, x])), callOffers: Object.fromEntries((calls || []).map(x => [x.id, x])) } : null;
   }
   async function request(topic, question) {
     const { data, error } = await sb.from("chats").insert({ client: Store.s.user, topic, question }).select().single();
@@ -336,6 +337,7 @@ const Chat = (() => {
   }
   /* Boutons des documents : un seul branchement pour le client et l'équipe */
   function wireDocs(root, c, reload) {
+    if (typeof Appel !== "undefined") Appel.wire(root, c, reload);
     wirePay(root, c, reload);
     const find = (id) => c.messages.find(x => x.id === id);
     root.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
@@ -392,6 +394,7 @@ const Chat = (() => {
     const me = Store.s.user;
     const first = { id: "q", from_staff: false, author: c.client, body: c.question, lang: c.question_lang, body_fr: c.question_fr, created_at: c.created_at };
     let lastDay = "";
+    const callVu = new Set();
     const bubbles = [first, ...c.messages].map(m => {
       const mine = staff ? m.from_staff : !m.from_staff;
       const d = day(m.created_at), sep = d !== lastDay ? `<li class="chat-day">${esc(d)}</li>` : "";
@@ -399,6 +402,11 @@ const Chat = (() => {
       const who = m.from_staff ? (staff && m.author === me ? "Vous" : (staff && c.names?.[m.author]) ? esc(c.names[m.author]) : "Conseiller") : (staff ? esc(clientName || "Client") : "Vous");
       const doc = m.attachment ? docCard(m, staff, c) : "";
       if (m.cv_form_id && c.cvForms?.[m.cv_form_id] && typeof CvForm !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${CvForm.card(c.cvForms[m.cv_form_id], staff)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
+      if (m.call_offer_id && c.callOffers?.[m.call_offer_id] && typeof Appel !== "undefined") {
+        if (!callVu.has(m.call_offer_id)) { callVu.add(m.call_offer_id); return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Appel.card(c.callOffers[m.call_offer_id], staff)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`; }
+        const n = Appel.note(m, staff);
+        if (n) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}"><div class="msg-bubble">${ico("phone")} ${esc(n)}</div><span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
+      }
       if (m.payment_id) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${payCard(m, staff, c)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
       const rp = m.receipt_payment && c.payments?.[m.receipt_payment];
       const rec = rp?.receipt_url ? `<a class="btn btn-ghost btn-sm msg-receipt" href="${esc(rp.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} Ouvrir le reçu</a>` : "";
@@ -438,6 +446,7 @@ const Chat = (() => {
           ${demDuChat(c) ? `<h4>${ico("files")} Cette démarche</h4><ul><li><button type="button" class="tpl-item" data-tpl-dem>Pièces pour « ${esc(demDuChat(c).title)} »</button></li></ul>` : ""}
           ${MODELES.map((g, gi) => `<h4>${ico(g.icone)} ${esc(g.groupe)}</h4><ul>${g.messages.map((m, mi) => `<li><button type="button" class="tpl-item" data-tpl-i="${gi}.${mi}">${esc(m.titre)}</button></li>`).join("")}</ul>`).join("")}
         </div>` : ""}
+        ${typeof Appel !== "undefined" ? Appel.panel() : ""}
         <button type="button" class="btn btn-ghost chat-photo" data-pay aria-label="Demander un paiement" aria-expanded="false" aria-controls="payPanel" title="Demander un paiement">${ico("credit-card")}</button>
         <div class="tpl-panel pay-panel" id="payPanel" role="dialog" aria-label="Demander un paiement" hidden>
           <div class="tpl-head"><strong>Demander un paiement</strong><button type="button" class="btn btn-ghost btn-sm" data-pay-x aria-label="Fermer">${ico("x")}</button></div>
@@ -461,6 +470,7 @@ const Chat = (() => {
   }
 
   function wireCompose(root, c, reload) {
+    if (typeof Appel !== "undefined") { const fc = root.querySelector("[data-compose]"); if (fc) Appel.wirePanel(fc, c, reload, confirmApercu); }
     const f = root.querySelector("[data-compose]");
     if (!f) return;
     const ta = f.querySelector("textarea");
@@ -759,6 +769,22 @@ const Chat = (() => {
      Côté équipe : onglet « Conversations » du back-office
      ========================================================= */
   const ADM = { chats: null, last: null }; // gardé entre deux pages de l'espace conseillers
+  /* Mes appels prévus aujourd'hui (rendez-vous téléphoniques que j'ai proposés) */
+  async function appelsDuJour() {
+    if (typeof Appel === "undefined") return [];
+    const { data, error } = await sb.from("call_offers").select("id, chat_id, client, call_at, phone").eq("created_by", Store.s.user).eq("status", "choisi");
+    if (error) { console.error(error); return []; }
+    const jour = (d) => new Date(d).toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" });
+    const auj = jour(Date.now());
+    return (data || []).filter(o => o.call_at && jour(o.call_at) === auj && new Date(o.call_at) > Date.now() - 60 * 60e3)
+      .sort((a, b) => a.call_at.localeCompare(b.call_at));
+  }
+  function appelsHtml(calls) {
+    if (!calls?.length) return "";
+    const nom = (uid) => { const u = Store.s.users?.find(x => x.id === uid); return (u && u.name) || "Client"; };
+    return `<section class="calls-today" aria-label="Mes appels prévus aujourd'hui"><h3>${ico("phone")} Appels prévus aujourd'hui</h3><ul>${calls.map(o => `<li><a href="#/admin/chat/${esc(o.chat_id)}"><strong>${esc(Appel.libQuand(o.call_at).heure)}</strong><span>${esc(nom(o.client))}</span></a></li>`).join("")}</ul></section>`;
+  }
+
   async function admin(pane, openId) {
     const S = Store.s;
     const person = (uid) => S.users.find(u => u.id === uid);
@@ -786,7 +812,7 @@ const Chat = (() => {
     const draw = async (scroll, refetch = true) => {
       let chats = ADM.chats, last = ADM.last;
       if (refetch || !chats) {
-        try { [chats, last] = await Promise.all([list(), lastMessages()]); ADM.chats = chats; ADM.last = last; }
+        try { [chats, last, ADM.calls] = await Promise.all([list(), lastMessages(), appelsDuJour()]); ADM.chats = chats; ADM.last = last; }
         catch (e) { pane.innerHTML = `<div class="notice">${ico("triangle-alert")}<p>${esc(e.message)}</p></div>`; return; }
         if (location.hash !== here) return;
       }
@@ -825,7 +851,7 @@ const Chat = (() => {
       const scopeHtml = `<div class="inbox-scope" role="group" aria-label="Quels dossiers afficher">
         <button type="button" class="seg ${scope === "mine" ? "on" : ""}" data-scope="mine" aria-pressed="${scope === "mine"}" title="Les vôtres, et ceux qui n'ont pas encore de responsable">Mes dossiers</button>
         <button type="button" class="seg ${scope === "all" ? "on" : ""}" data-scope="all" aria-pressed="${scope === "all"}">Tous</button></div>`;
-      const listHtml = `${typeof Alertes !== "undefined" ? Alertes.card() : ""}${scopeHtml}<div class="inbox-tabs" role="tablist">${tabsHtml}</div>
+      const listHtml = `${typeof Alertes !== "undefined" ? Alertes.card() : ""}${appelsHtml(ADM.calls)}${scopeHtml}<div class="inbox-tabs" role="tablist">${tabsHtml}</div>
         ${xs.length ? `<ul class="inbox-list">${xs.map(item).join("")}</ul>`
           : `<p class="small muted inbox-none">${filter === "todo" ? "Rien à traiter. Les nouvelles demandes des clients arrivent ici." : "Aucune conversation ici."}</p>`}`;
 
