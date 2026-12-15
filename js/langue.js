@@ -110,7 +110,8 @@ const I18n = (() => {
   /* À la connexion : la langue choisie sur ce téléphone va dans le compte ; sinon on reprend celle du compte */
   function syncCompte(me, brut) {
     if (!actif || !me || me.role !== "client") return;
-    if (choisie && brut !== lang) Store.updateMe({ lang }).catch(() => {});
+    // Le compte enregistre le français comme « vide » : on compare donc vide = FR (sinon boucle sans fin)
+    if (choisie && (brut || "FR") !== lang) Store.updateMe({ lang }).catch(() => {});
     else if (!choisie && brut && LANGS[brut]) set(brut, { compte: false });
   }
 
