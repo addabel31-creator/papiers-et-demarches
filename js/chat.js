@@ -999,12 +999,20 @@ const Chat = (() => {
         const word = prompt('Pour confirmer, tapez le mot SUPPRIMER en majuscules :');
         if ((word || "").trim() !== "SUPPRIMER") return toast("Suppression annulée");
         b.disabled = true;
-        const { data, error } = await sb.functions.invoke("equipe", { body: { action: all ? "delete_client" : "delete_chat", id: all ? c.client : c.id } });
-        if (error || !data?.ok) {
-          let m = data?.erreur || "La suppression n'a pas abouti, réessayez";
-          try { const j = await error?.context?.json(); if (j?.erreur) m = j.erreur; } catch {}
-          b.disabled = false; return toast(m);
+        const envoi = async (force) => {
+          const { data, error } = await sb.functions.invoke("equipe", { body: { action: all ? "delete_client" : "delete_chat", id: all ? c.client : c.id, force } });
+          if (!error && data?.ok) return { ok: true };
+          let j = data || {};
+          try { const k = await error?.context?.json(); if (k) j = k; } catch {}
+          return { erreur: j.erreur || "La suppression n'a pas abouti, réessayez", bloque: !!j.bloque };
+        };
+        let r = await envoi(false);
+        // Quelque chose est encore en cours : on avertit, et le gérant peut supprimer quand même
+        if (r.bloque) {
+          if (!confirm(`Attention : ${r.erreur}\n\nSupprimer quand même ? Tout sera effacé définitivement, y compris ce qui est encore en cours.`)) { b.disabled = false; return toast("Suppression annulée"); }
+          r = await envoi(true);
         }
+        if (!r.ok) { b.disabled = false; return toast(r.erreur); }
         toast(all ? "Client supprimé définitivement" : "Dossier supprimé définitivement");
         location.hash = "#/admin/chat";
       });
