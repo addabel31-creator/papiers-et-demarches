@@ -151,5 +151,5 @@
   // Premier affichage : on attend les données (session, tarifs, dossiers…)
   app.innerHTML = '<p class="muted" style="padding:40px 0">Chargement…</p>';
   Store.load().catch(e => { console.error(e); toast("Connexion au serveur impossible, réessayez dans un instant"); })
-    .finally(() => { header(); if (!/access_token=|type=recovery/.test(location.hash)) route(); });
+    .finally(() => { header(); if (!/access_token=|type=recovery/.test(location.hash)) route(); if (!STAFF && typeof PointClient !== "undefined") PointClient.start(); });
 })();
