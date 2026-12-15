@@ -88,7 +88,7 @@ const Store = (() => {
         sb.from("rdvs").select("*").order("created_at"),
         sb.from("letters").select("*").order("created_at"),
         staff ? sb.from("profiles").select("*").order("created_at") : Promise.resolve({ data: prof ? [prof] : [] }),
-        staff ? sb.from("notifications").select("*").order("created_at", { ascending: false }).limit(100) : Promise.resolve({ data: [] }),
+        staff ? sb.from("notifications").select("*").order("created_at", { ascending: false }).limit(400) : Promise.resolve({ data: [] }),
       ]);
       const files = (fs.data || []).map(mapFile);
       state.dossiers = (ds.data || []).map(d => mapDossier(d, files));

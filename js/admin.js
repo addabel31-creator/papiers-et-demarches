@@ -142,19 +142,54 @@ Views.admin = (el, [tab, sub], query) => {
   }
 
   if (tab === "notifications") {
+    /* Trois onglets (À traiter / Mes alertes / Historique) et une ligne par client :
+       toutes les alertes d'une même personne (ou d'une même conversation) sont regroupées. */
+    const vue = ["mes", "historique"].includes(sub) ? sub : "a-traiter";
     const ns = S.notifications;
+    const nom = (n) => (String(n.body || "").match(/^(.+?)(?= — | \(| : | a envoyé | → )/) || [])[1]?.trim() || n.title;
+    const cle = (n) => { const c = String(n.link || "").match(/#\/admin\/chat\/[\w-]+/); return c ? c[0] : (n.kind || "") + "|" + nom(n).toLowerCase(); };
+    const LIB = { "Nouveau message": ["nouveau message", "nouveaux messages"], "Demande de conversation": ["nouvelle demande", "nouvelles demandes"],
+      "Paiement reçu": ["paiement reçu", "paiements reçus"], "Demande de remboursement": ["demande de remboursement", "demandes de remboursement"],
+      "Dépôt en boutique": ["dépôt en boutique", "dépôts en boutique"], "Nouvelle pièce reçue": ["pièce reçue", "pièces reçues"],
+      "Rendez-vous réservé": ["rendez-vous", "rendez-vous"], "Sans réponse depuis 24 h": ["relance 24 h", "relances 24 h"] };
+    const libelle = (t, k) => { const l = LIB[t]; return l ? `${k} ${l[k > 1 ? 1 : 0]}` : (k > 1 ? `${k} × ${t.toLowerCase()}` : t); };
+    const liste = vue === "a-traiter" ? ns.filter(n => !n.read) : vue === "mes" ? ns.filter(n => n.read && n.taken_by === me.id) : ns.filter(n => n.read);
+    const groupes = [];
+    const parCle = new Map();
+    for (const n of liste) { // les alertes arrivent de la plus récente à la plus ancienne
+      let g = parCle.get(cle(n));
+      if (!g) { g = { qui: nom(n), items: [] }; parCle.set(cle(n), g); groupes.push(g); }
+      g.items.push(n);
+    }
+    const compte = (k) => k === "a-traiter" ? new Set(ns.filter(n => !n.read).map(cle)).size : k === "mes" ? new Set(ns.filter(n => n.read && n.taken_by === me.id).map(cle)).size : 0;
+    const onglet = (k, l) => { const c = compte(k); return `<a class="notif-tab" href="#/admin/notifications${k === "a-traiter" ? "" : "/" + k}" ${vue === k ? 'aria-current="page"' : ""}>${l}${c ? ` <span class="badge accent">${c}</span>` : ""}</a>`; };
+    const ligne = (g) => {
+      const d = g.items[0], types = {};
+      g.items.forEach(n => { types[n.title] = (types[n.title] || 0) + 1; });
+      const resume = Object.entries(types).map(([t, k]) => libelle(t, k)).join(", ");
+      const ids = g.items.map(n => n.id).join(",");
+      const extrait = String(d.body || "").replace(g.qui, "").replace(/^\s*(—|:|\(.*?\)\s*:)\s*/, "").trim();
+      const pris = vue !== "a-traiter" && d.taken_by ? `<br><span class="small taken">${ico("user-check")} Pris en charge par <strong>${esc(takerName(d.taken_by))}</strong>, le ${when(d.taken_at || d.created_at)}</span>` : "";
+      return `<li class="notif-grp${vue === "a-traiter" ? " a-faire" : ""}">
+        <div class="notif-grp-txt"><strong>${esc(g.qui)}</strong> <span class="small muted">· ${when(d.created_at)}</span><br>
+          <span class="small">${esc(resume)}</span>${extrait ? `<br><span class="small muted notif-extrait">${esc(extrait.slice(0, 120))}</span>` : ""}${pris}</div>
+        <span class="notif-acts">${vue === "a-traiter" ? `<button type="button" class="btn btn-primary btn-sm" data-take="${ids}">${ico("hand")} Je m'en occupe</button>` : ""}
+          ${d.link ? `<a class="btn btn-ghost btn-sm" href="${esc(d.link)}" ${vue === "a-traiter" ? `data-take-go="${ids}"` : ""}>${ico("eye")} Voir</a>` : ""}</span></li>`;
+    };
+    const vide = { "a-traiter": "Rien à traiter : tout est pris en charge.", mes: "Vous n'avez encore pris aucune alerte en charge.", historique: "Aucune alerte traitée pour l'instant." }[vue];
     pane.innerHTML = `<div class="card">
-      <div class="card-head"><h3 style="margin:0">Notifications${unread.length ? ` (${unread.length} non lue${unread.length > 1 ? "s" : ""})` : ""}</h3>
-        ${unread.length ? `<button class="btn btn-ghost btn-sm" id="readall">${ico("check-check")} Tout marquer comme lu</button>` : ""}</div>
-      ${ns.length ? `<ul style="list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px">${ns.map(notifItem).join("")}</ul>` : `<p class="muted" style="margin:10px 0 0">Aucune notification pour l'instant.</p>`}
+      <nav class="notif-tabs" aria-label="Alertes">${onglet("a-traiter", "À traiter")}${onglet("mes", "Mes alertes")}${onglet("historique", "Historique")}</nav>
+      ${vue === "a-traiter" && groupes.length ? `<div class="notif-bar"><span class="small muted">${groupes.length} client${groupes.length > 1 ? "s" : ""} · ${liste.length} alerte${liste.length > 1 ? "s" : ""}</span>
+        <button class="btn btn-ghost btn-sm" id="readall">${ico("check-check")} Tout marquer comme traité</button></div>` : ""}
+      ${groupes.length ? `<ul class="notif-list">${groupes.map(ligne).join("")}</ul>` : `<p class="muted" style="margin:14px 0 0">${vide}</p>`}
     </div>`;
     pane.insertAdjacentHTML("beforeend", qrCard());
     if (typeof Alertes !== "undefined" && Alertes.sonCard) { pane.insertAdjacentHTML("beforeend", Alertes.sonCard()); Alertes.wireSons(pane); }
     const ra = pane.querySelector("#readall");
-    if (ra) ra.onclick = () => { ra.disabled = true; run(() => Store.markNotificationsRead(), "Notifications marquées comme lues"); };
-    // Prendre une alerte en charge : la base note le nom du conseiller et l'heure
-    const take = (id) => sb.from("notifications").update({ read: true }).eq("id", id).eq("read", false);
-    pane.querySelectorAll("[data-take]").forEach(b => b.onclick = () => { b.disabled = true; run(async () => { const { error } = await take(b.dataset.take); if (error) throw new Error("Impossible, réessayez"); await Store.load?.(); }, "Alerte prise en charge"); });
+    if (ra) ra.onclick = () => { ra.disabled = true; run(() => Store.markNotificationsRead(), "Toutes les alertes sont marquées comme traitées"); };
+    // Prendre en charge toutes les alertes du client : la base note le nom du conseiller et l'heure
+    const take = (ids) => sb.from("notifications").update({ read: true }).in("id", ids.split(",")).eq("read", false);
+    pane.querySelectorAll("[data-take]").forEach(b => b.onclick = () => { b.disabled = true; run(async () => { const { error } = await take(b.dataset.take); if (error) throw new Error("Impossible, réessayez"); await Store.load?.(); }, "Pris en charge : vous le retrouvez dans « Mes alertes »"); });
     pane.querySelectorAll("[data-take-go]").forEach(a => a.addEventListener("click", () => { take(a.dataset.takeGo).then(() => Store.load?.()); }));
   }
 
