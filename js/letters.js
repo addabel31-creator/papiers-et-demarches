@@ -1,24 +1,32 @@
 /* =========================================================
    Annuaire des administrations (API publique service-public.fr)
    + assistant de rédaction et d'envoi de courriers.
+   Sources officielles, toujours vérifiables (lien + date) :
+   - adresses, et nom du préfet : Annuaire de l'administration (Service-Public.fr, DILA) ;
+   - nom du maire : Répertoire national des élus (ministère de l'Intérieur, data.gouv.fr).
    ========================================================= */
 const Annuaire = (() => {
   const API = "https://api-lannuaire.service-public.fr/api/explore/v2.1/catalog/datasets/api-lannuaire-administration/records";
+  const RNE = "https://www.data.gouv.fr/api/1/datasets/repertoire-national-des-elus-1/";
+  const RNE_PAGE = "https://www.data.gouv.fr/fr/datasets/repertoire-national-des-elus-1/";
   const mem = new Map();
   const parse = (s) => { try { return typeof s === "string" ? JSON.parse(s) : (s || []); } catch { return []; } };
+  const sur = (u) => (/^https:\/\//.test(u || "") ? u : ""); // liens officiels en https uniquement
+  const jour = (s) => (String(s || "").match(/^(\d{2}\/\d{2}\/\d{4})/) || [])[1] || "";
+  const nomPropre = (s) => String(s || "").toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 
   async function commune(q) {
     q = (q || "").trim();
     if (!q) throw new Error("Indiquez une ville ou un code postal.");
     const p = /^\d{5}$/.test(q) ? `codePostal=${q}` : `nom=${encodeURIComponent(q)}&boost=population`;
-    const r = await fetch(`https://geo.api.gouv.fr/communes?${p}&fields=nom,code,codeDepartement&limit=1`);
+    const r = await fetch(`https://geo.api.gouv.fr/communes?${p}&fields=nom,code,codeDepartement,codeRegion&limit=1`);
     const [c] = await r.json();
     if (!c) throw new Error("Ville introuvable.");
     return c;
   }
 
   async function query(where) {
-    const url = `${API}?where=${encodeURIComponent(where)}&limit=20&select=id,nom,adresse,telephone,adresse_courriel,url_service_public`;
+    const url = `${API}?where=${encodeURIComponent(where)}&limit=20&select=id,nom,adresse,telephone,adresse_courriel,url_service_public,affectation_personne,date_modification,code_insee_commune`;
     const r = await fetch(url);
     if (!r.ok) throw new Error("L'annuaire officiel ne répond pas, réessayez dans un instant.");
     return (await r.json()).results || [];
@@ -30,7 +38,35 @@ const Annuaire = (() => {
     const lines = [a.complement1, a.complement2, a.numero_voie, a.service_distribution, [a.code_postal, a.nom_commune].filter(Boolean).join(" ")].filter(Boolean);
     const tel = parse(o.telephone)[0];
     const mail = parse(o.adresse_courriel);
-    return { id: o.id, nom: o.nom, lines, adresseTxt: lines.join(", "), tel: tel?.valeur || "", email: Array.isArray(mail) ? mail[0] : (mail || ""), url: o.url_service_public || "" };
+    const url = sur(o.url_service_public);
+    const maj = jour(o.date_modification);
+    const out = { id: o.id, nom: o.nom, lines, adresseTxt: lines.join(", "), tel: tel?.valeur || "", email: Array.isArray(mail) ? mail[0] : (mail || ""), url, insee: o.code_insee_commune || "",
+      sources: [{ quoi: "Adresse", nom: "Annuaire Service-Public.fr", maj, url }] };
+    // Préfet / sous-préfet : nom publié dans l'annuaire officiel
+    const resp = parse(o.affectation_personne).find(x => /pr[ée]f[eè]t/i.test(x.fonction || "") && x.personne?.nom);
+    if (resp) {
+      const f = /^mme/i.test(resp.personne.civilite || "");
+      out.personne = { femme: f, prenom: nomPropre(resp.personne.prenom), nom: String(resp.personne.nom).toUpperCase(), fonction: resp.fonction };
+      out.sources.push({ quoi: "Nom du " + (/sous/i.test(resp.fonction) ? "sous-préfet" : "préfet"), nom: "Annuaire Service-Public.fr", maj, url });
+    }
+    return out;
+  }
+
+  /* Répertoire national des élus : le fichier des maires et sa date de mise à jour */
+  let rneMeta = null;
+  const rne = () => (rneMeta ||= fetch(RNE).then(r => r.json()).then(d => {
+    const res = (d.resources || []).find(x => /maire/i.test(x.title || "") && /csv/i.test(x.format || ""));
+    if (!res) throw new Error("rne");
+    return { id: res.id, maj: new Date(res.last_modified).toLocaleDateString("fr-FR") };
+  }).catch(e => { rneMeta = null; throw e; }));
+  async function maireDe(insee) {
+    try {
+      const m = await rne();
+      const r = await fetch(`https://tabular-api.data.gouv.fr/api/resources/${m.id}/data/?${encodeURIComponent("Code de la commune")}__exact=${encodeURIComponent(insee)}&page_size=1`);
+      const x = (await r.json()).data?.[0];
+      if (!x || !x["Nom de l'élu"]) return null;
+      return { femme: x["Code sexe"] === "F", prenom: nomPropre(x["Prénom de l'élu"]), nom: String(x["Nom de l'élu"]).toUpperCase(), fonction: "Maire de " + x["Libellé de la commune"], maj: m.maj };
+    } catch { return null; } // pas de nom plutôt qu'un nom douteux
   }
 
   return {
@@ -38,15 +74,44 @@ const Annuaire = (() => {
       const c = await commune(city);
       const piv = `pivot like "\\"${type}\\""`;
       const scope = RECIPIENT_TYPES.find(t => t.id === type)?.scope;
-      let res = [];
+      let res = [], proche = false;
       if (scope === "commune") res = await query(`${piv} and code_insee_commune="${c.code}"`);
       if (!res.length) res = await query(`${piv} and startswith(code_insee_commune,"${c.codeDepartement}")`);
+      // Rien dans le département (ex. OFII, CARSAT) : les bureaux de la région
+      if (!res.length && c.codeRegion) {
+        try {
+          const deps = await (await fetch(`https://geo.api.gouv.fr/regions/${c.codeRegion}/departements?fields=code`)).json();
+          if (deps.length) { res = await query(`${piv} and (${deps.map(d => `startswith(code_insee_commune,"${d.code}")`).join(" or ")})`); proche = res.length > 0; }
+        } catch { /* on garde la liste vide */ }
+      }
       const list = res.map(normalize);
-      list.commune = c;
+      if (type === "mairie") {
+        await Promise.all(list.map(async (o) => {
+          const m = o.insee && await maireDe(o.insee);
+          if (m) { o.personne = m; o.sources.push({ quoi: "Nom du maire", nom: "Répertoire national des élus (ministère de l'Intérieur)", maj: m.maj, url: RNE_PAGE }); }
+        }));
+      }
+      list.commune = c; list.proche = proche;
       return list;
     },
     cache(list) { list.forEach(o => mem.set(o.id, o)); },
     get(id) { return mem.get(id); },
+    /* « Madame la Maire », « Monsieur le Préfet »… d'après la personne en poste */
+    formule(type, p) {
+      if (!p) return null;
+      if (type === "mairie") return p.femme ? "Madame la Maire" : "Monsieur le Maire";
+      if (type === "prefecture") return p.femme ? "Madame la Préfète" : "Monsieur le Préfet";
+      if (type === "sous_pref") return p.femme ? "Madame la Sous-Préfète" : "Monsieur le Sous-Préfet";
+      return null;
+    },
+    /* Ligne du destinataire : « Monsieur Jean-Luc MOUDENC, Maire de Toulouse » */
+    ligne: (p) => (p ? `${p.femme ? "Madame" : "Monsieur"} ${p.prenom} ${p.nom}, ${p.fonction}` : ""),
+    /* Ce qu'on affiche : la personne, puis chaque source avec sa date et un lien « Vérifier » */
+    sourcesHtml(o) {
+      if (!o) return "";
+      const p = o.personne ? `<p class="annu-pers">${ico("user")} <span>${esc(this.ligne(o.personne))}</span></p>` : "";
+      return p + (o.sources || []).map(s => `<p class="annu-src">${ico("shield-check")} <span>${esc(s.quoi)} : ${esc(s.nom)}${s.maj ? `, mis à jour le ${esc(s.maj)}` : ""}${s.url ? ` · <a href="${esc(s.url)}" target="_blank" rel="noopener">Vérifier</a>` : ""}</span></p>`).join("");
+    },
   };
 })();
 
@@ -90,8 +155,9 @@ Views.courrier = (el, _p, query) => {
     q: { objet: "", probleme: [], depuis: "", deja: "", urgence: "", pieces: [], reference: "" },
     mode: "email",
   };
+  const pickDest = (o) => ({ nom: o.nom, lines: o.lines, personne: o.personne || null, sources: o.sources || [] });
   const preset = query.get("dest") && Annuaire.get(query.get("dest"));
-  if (preset) { st.dest = { nom: preset.nom, lines: preset.lines }; st.step = 2; }
+  if (preset) { st.dest = pickDest(preset); const f = Annuaire.formule(st.typeId, preset.personne); if (f) st.civ = f; st.step = 2; }
 
   // Demande de rédaction commencée sans être connecté : on la reprend après connexion
   const DRAFT_KEY = "pd_letter_draft";
@@ -183,16 +249,16 @@ Views.courrier = (el, _p, query) => {
       z.innerHTML = `<div class="grid-2"><div class="field"><label>Ville ou code postal</label><input id="city" placeholder="Ex. : Toulouse"></div>
         <div class="field"><label>&nbsp;</label><button class="btn btn-primary" id="find">Trouver l'adresse officielle</button></div></div>
         <div id="res"></div>
-        ${st.dest ? `<div class="notice ok" style="margin-top:12px"><strong>Destinataire sélectionné :</strong><br>${esc(st.dest.nom)}<br>${st.dest.lines.map(esc).join("<br>")}</div>` : ""}
+        ${st.dest ? `<div class="notice ok" style="margin-top:12px"><div><strong>Destinataire sélectionné :</strong><br>${esc(st.dest.nom)}<br>${st.dest.lines.map(esc).join("<br>")}<div class="annu-box">${Annuaire.sourcesHtml(st.dest)}</div></div></div>` : ""}
         <div class="field" style="margin-top:14px;max-width:420px"><label>Formule d'appel</label><select id="civ">${civs().map(c => `<option ${c === st.civ ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></div>`;
       const find = async () => {
         const res = z.querySelector("#res"); res.innerHTML = `<p class="muted">Recherche dans l'annuaire officiel…</p>`;
         try {
           const list = await Annuaire.search(st.typeId, z.querySelector("#city").value);
           Annuaire.cache(list);
-          res.innerHTML = list.length ? `<div class="results">${list.map(o => `<button data-id="${esc(o.id)}"><strong>${esc(o.nom)}</strong><br><span class="small muted">${esc(o.adresseTxt)}</span></button>`).join("")}</div>`
+          res.innerHTML = list.length ? `${list.proche ? `<p class="notice info small">${ico("info")} Pas de bureau dans votre département : voici les plus proches, dans votre région.</p>` : ""}<div class="results">${list.map(o => `<button data-id="${esc(o.id)}"><strong>${esc(o.nom)}</strong><br><span class="small muted">${esc(o.adresseTxt)}</span>${o.personne ? `<br><span class="small">${esc(Annuaire.ligne(o.personne))}</span>` : ""}</button>`).join("")}</div>`
             : `<p class="muted">Aucun service trouvé. Choisissez « Autre destinataire » pour saisir l'adresse.</p>`;
-          res.querySelectorAll("[data-id]").forEach(b => b.onclick = () => { const o = Annuaire.get(b.dataset.id); st.dest = { nom: o.nom, lines: o.lines }; render(); });
+          res.querySelectorAll("[data-id]").forEach(b => b.onclick = () => { const o = Annuaire.get(b.dataset.id); st.dest = pickDest(o); const f = Annuaire.formule(st.typeId, o.personne); if (f) st.civ = f; render(); });
         } catch (e) { res.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
       };
       z.querySelector("#find").onclick = find;
@@ -376,7 +442,7 @@ Views.courrier = (el, _p, query) => {
     const from = addressLines([s.name, s.street, s.extra, `${clean(s.zip)} ${clean(s.city)}`]);
     const contact = [s.phone && "Tél. : " + clean(s.phone), clean(s.email)].filter(Boolean);
     // « À l'attention de Monsieur le Maire » : seulement pour un titre précis, pas pour « Madame, Monsieur… »
-    const attn = /^Madame, Monsieur/.test(st.civ) ? "" : "À l'attention de " + st.civ;
+    const attn = st.dest.personne ? Annuaire.ligne(st.dest.personne) : /^Madame, Monsieur/.test(st.civ) ? "" : "À l'attention de " + st.civ;
     const to = addressLines([st.dest.nom, attn, ...st.dest.lines]);
     const sign = st.sig.mode === "draw" && st.sig.img
       ? `<img class="l-sig-img" src="${st.sig.img}" alt="Signature manuscrite">`

@@ -1452,3 +1452,11 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
   .hist-fin p { font-size: 1.08rem; }
   .hist-fin .btn { width: 100%; }
 }
+
+/* Annuaire : nom du responsable et sources officielles vérifiables */
+.annu-box { margin-top: 8px; display: grid; gap: 4px; }
+.annu-pers, .annu-src { display: flex; gap: 6px; align-items: flex-start; margin: 0; font-size: .88rem; line-height: 1.4; }
+.annu-pers { color: var(--ink); font-weight: 600; }
+.annu-src { color: var(--muted); }
+.annu-pers svg, .annu-src svg { flex: none; width: 15px; height: 15px; margin-top: 2px; color: var(--accent); }
+.annu-src a { color: var(--accent); font-weight: 700; }

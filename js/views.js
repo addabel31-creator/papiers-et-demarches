@@ -442,8 +442,8 @@ function toolAnnuaire(box) {
     res.innerHTML = `<p class="muted">Recherche dans l'annuaire officiel…</p>`;
     try {
       const list = await Annuaire.search(box.querySelector("#aType").value, box.querySelector("#aCity").value);
-      res.innerHTML = list.length ? list.map(o => `<div style="padding:14px 0;border-top:1px solid var(--rule)">
-        <strong>${esc(o.nom)}</strong><br><span class="small">${esc(o.adresseTxt)}</span>
+      res.innerHTML = list.length ? (list.proche ? `<p class="notice info small">${ico("info")} Pas de bureau dans ce département : voici les plus proches, dans la région.</p>` : "") + list.map(o => `<div style="padding:14px 0;border-top:1px solid var(--rule)">
+        <strong>${esc(o.nom)}</strong><br><span class="small">${esc(o.adresseTxt)}</span><div class="annu-box">${Annuaire.sourcesHtml(o)}</div>
         ${o.tel ? `<br><span class="small muted">${ico("phone")} ${esc(o.tel)}</span>` : ""}${o.email ? `<br><span class="small muted">${ico("at-sign")} ${esc(o.email)}</span>` : ""}
         <div class="btn-row" style="margin-top:8px"><a class="btn btn-ghost btn-sm" href="#/courrier?dest=${encodeURIComponent(o.id)}">${ico("mail")} Écrire à ce service</a>
         ${o.url ? `<a class="btn btn-ghost btn-sm" href="${esc(o.url)}" target="_blank" rel="noopener">${ico("external-link")} Fiche complète</a>` : ""}</div></div>`).join("")
