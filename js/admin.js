@@ -161,19 +161,27 @@ Views.admin = (el, [tab, sub], query) => {
       const ids = g.items.map(n => n.id).join(",");
       const extrait = String(d.body || "").replace(g.qui, "").replace(/^\s*(—|:|\(.*?\)\s*:)\s*/, "").trim();
       const pris = vue !== "a-traiter" && d.taken_by ? `<br><span class="small taken">${ico("user-check")} Pris en charge par <strong>${esc(takerName(d.taken_by))}</strong>, le ${when(d.taken_at || d.created_at)}</span>` : "";
-      return `<li class="notif-grp${vue === "a-traiter" ? " a-faire" : ""}">
+      const cleQ = sansAccent(g.qui + " " + g.items.map(n => n.body || "").join(" "));
+      return `<li class="notif-grp${vue === "a-traiter" ? " a-faire" : ""}" data-q="${esc(cleQ)}"${nq && !cleQ.includes(sansAccent(nq.trim())) ? " hidden" : ""}>
         <div class="notif-grp-txt"><strong>${esc(g.qui)}</strong> <span class="small muted">· ${when(d.created_at)}</span><br>
           <span class="small">${esc(resume)}</span>${extrait ? `<br><span class="small muted notif-extrait">${esc(extrait.slice(0, 120))}</span>` : ""}${pris}</div>
         <span class="notif-acts">${vue === "a-traiter" ? `<button type="button" class="btn btn-primary btn-sm" data-take="${ids}">${ico("hand")} Je m'en occupe</button>` : ""}
           ${d.link ? `<a class="btn btn-ghost btn-sm" href="${esc(d.link)}" ${vue === "a-traiter" ? `data-take-go="${ids}"` : ""}>${ico("eye")} Voir</a>` : ""}</span></li>`;
     };
+    // Recherche d'un client dans les alertes : filtre les lignes sans recharger la page
+    const sansAccent = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const nq = sessionStorage.getItem("pd_nsearch") || "";
     const vide = { "a-traiter": "Rien à traiter : tout est pris en charge.", mes: "Vous n'avez encore pris aucune alerte en charge.", historique: "Aucune alerte traitée pour l'instant." }[vue];
     pane.innerHTML = `<div class="card">
       <nav class="notif-tabs" aria-label="Alertes">${onglet("a-traiter", "À traiter")}${onglet("mes", "Mes alertes")}${onglet("historique", "Historique")}</nav>
       ${vue === "a-traiter" && groupes.length ? `<div class="notif-bar"><span class="small muted">${groupes.length} client${groupes.length > 1 ? "s" : ""} · ${liste.length} alerte${liste.length > 1 ? "s" : ""}</span>
         <button class="btn btn-ghost btn-sm" id="readall">${ico("check-check")} Tout marquer comme traité</button></div>` : ""}
-      ${groupes.length ? `<ul class="notif-list">${groupes.map(ligne).join("")}</ul>` : `<p class="muted" style="margin:14px 0 0">${vide}</p>`}
+      ${groupes.length ? `<div class="search-box notif-search">${ico("search")}<label for="nq" class="sr-only">Rechercher un client dans les alertes</label><input id="nq" type="search" placeholder="Rechercher un client" value="${esc(nq)}" autocomplete="off"></div>
+      <ul class="notif-list">${groupes.map(ligne).join("")}</ul><p class="muted notif-none" hidden>Aucune alerte pour ce client dans cet onglet.</p>` : `<p class="muted" style="margin:14px 0 0">${vide}</p>`}
     </div>`;
+    const nqIn = pane.querySelector("#nq");
+    const filtre = () => { const v = sansAccent(nqIn.value.trim()); let n = 0; pane.querySelectorAll(".notif-grp").forEach(li => { li.hidden = !!v && !li.dataset.q.includes(v); if (!li.hidden) n++; }); pane.querySelector(".notif-none").hidden = n > 0; };
+    if (nqIn) { nqIn.oninput = () => { sessionStorage.setItem("pd_nsearch", nqIn.value); filtre(); }; filtre(); }
     if (typeof Alertes !== "undefined" && Alertes.sonCard) { pane.insertAdjacentHTML("beforeend", Alertes.sonCard()); Alertes.wireSons(pane); }
     const ra = pane.querySelector("#readall");
     if (ra) ra.onclick = () => { ra.disabled = true; run(() => Store.markNotificationsRead(), "Toutes les alertes sont marquées comme traitées"); };

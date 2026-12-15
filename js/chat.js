@@ -795,7 +795,9 @@ const Chat = (() => {
     const ST = { demande: ["Nouvelle", "new"], ouvert: ["En cours", "ok"], "fermé": ["Clôturé", "muted"] };
     const stBadge = (s) => `<span class="badge chat-badge ${ST[s]?.[1] || ""}">${ST[s]?.[0] || esc(s)}</span>`;
     const me = Store.s.user, gerant = Store.me()?.role === "gerant";
-    let filter = "todo", view = "conv", scope = gerant ? "all" : "mine";
+    let filter = "todo", view = "conv", scope = gerant ? "all" : "mine", cherche = sessionStorage.getItem("pd_isearch") || "";
+    // Recherche d'un client : sans accents ni majuscules, sur le nom, le sujet, l'e-mail et le téléphone
+    const sansAccent = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const stamp = (iso) => { const d = new Date(iso), t = new Date(); return d.toDateString() === t.toDateString() ? hour(iso) : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }); };
 
     async function lastMessages() {
@@ -847,13 +849,17 @@ const Chat = (() => {
           <span class="small muted inbox-prev">${preview(c)}</span></span></a></li>`;
       const tabsHtml = [["todo", "À traiter"], ["open", "En cours"], ["done", "Clôturés"]]
         .map(([k, l]) => `<button type="button" class="inbox-tab ${filter === k ? "on" : ""}" data-filter="${k}">${l} <span>${sets[k].length}</span></button>`).join("");
-      const xs = sets[filter];
+      const q = sansAccent(cherche.trim());
+      const trouve = (c) => { const p = person(c.client) || {}; return sansAccent([name(c.client), c.topic, p.email, p.phone].join(" ")).includes(q); };
+      // Pendant une recherche : toutes les demandes du client, quel que soit l'onglet ou le conseiller
+      const xs = q ? chats.filter(trouve) : sets[filter];
+      const chercheHtml = `<div class="search-box inbox-search">${ico("search")}<label for="iq" class="sr-only">Rechercher un client</label><input id="iq" type="search" placeholder="Rechercher un client (nom, e-mail, téléphone)" value="${esc(cherche)}" autocomplete="off"></div>`;
       const scopeHtml = `<div class="inbox-scope" role="group" aria-label="Quels dossiers afficher">
         <button type="button" class="seg ${scope === "mine" ? "on" : ""}" data-scope="mine" aria-pressed="${scope === "mine"}" title="Les vôtres, et ceux qui n'ont pas encore de responsable">Mes dossiers</button>
         <button type="button" class="seg ${scope === "all" ? "on" : ""}" data-scope="all" aria-pressed="${scope === "all"}">Tous</button></div>`;
-      const listHtml = `${typeof Alertes !== "undefined" ? Alertes.card() : ""}${appelsHtml(ADM.calls)}${scopeHtml}<div class="inbox-tabs" role="tablist">${tabsHtml}</div>
+      const listHtml = `${typeof Alertes !== "undefined" ? Alertes.card() : ""}${appelsHtml(ADM.calls)}${chercheHtml}${q ? `<p class="small muted inbox-res">${xs.length} demande${xs.length > 1 ? "s" : ""} trouvée${xs.length > 1 ? "s" : ""}, tous onglets confondus</p>` : `${scopeHtml}<div class="inbox-tabs" role="tablist">${tabsHtml}</div>`}
         ${xs.length ? `<ul class="inbox-list">${xs.map(item).join("")}</ul>`
-          : `<p class="small muted inbox-none">${filter === "todo" ? "Rien à traiter. Les nouvelles demandes des clients arrivent ici." : "Aucune conversation ici."}</p>`}`;
+          : `<p class="small muted inbox-none">${q ? "Aucun client ne correspond à cette recherche." : filter === "todo" ? "Rien à traiter. Les nouvelles demandes des clients arrivent ici." : "Aucune conversation ici."}</p>`}`;
 
       let right = `<div class="card chat-empty"><p class="muted">${ico("inbox")} Touchez une demande pour ouvrir la fiche du client.</p></div>`;
       let c = null;
@@ -955,6 +961,8 @@ const Chat = (() => {
       const ta = pane.querySelector("#chatInput"); if (ta && keep) ta.value = keep;
       pane.querySelectorAll("[data-filter]").forEach(b => b.onclick = () => { filter = b.dataset.filter; draw(false, false); });
       pane.querySelectorAll("[data-scope]").forEach(b => b.onclick = () => { scope = b.dataset.scope; draw(false, false); });
+      const iq = pane.querySelector("#iq"); let iqT;
+      if (iq) iq.oninput = () => { clearTimeout(iqT); iqT = setTimeout(async () => { cherche = iq.value; sessionStorage.setItem("pd_isearch", cherche); await draw(false, false); const v = pane.querySelector("#iq"); if (v) { v.focus(); v.setSelectionRange(v.value.length, v.value.length); } }, 250); };
       const ownDo = async (b, fn, args, ok) => {
         b.disabled = true;
         try { await owner(fn, args); toast(ok); } catch (e) { toast(e.message); }
@@ -1041,3 +1049,6 @@ const Chat = (() => {
 })();
 
 Views.chat = (el, [id], query) => Chat.mount(el, id, { query });
+
+// Téléphone : toucher le fond assombri ferme le menu « Supprimer… » ou « Transférer… »
+document.addEventListener("click", (e) => { const d = e.target; if (d instanceof HTMLDetailsElement && d.matches(".owner-pick[open]")) d.open = false; });

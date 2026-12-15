@@ -1478,3 +1478,18 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .notif-grp.a-faire { border-color: transparent; background: var(--accent-soft); }
 .notif-grp-txt { min-width: 0; flex: 1 1 260px; }
 .notif-extrait { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+
+/* Téléphone : l'écran reste fixe. Un champ en dessous de 16 px fait zoomer l'iPhone quand on le touche. */
+@media (max-width: 640px) {
+  input, select, textarea { font-size: max(16px, 1em); }
+  /* Menus « Supprimer… » et « Transférer… » : au centre de l'écran, sur un fond assombri */
+  .owner-pick[open]::before { content: ""; position: fixed; inset: 0; z-index: 60; background: rgba(10, 20, 18, .35); }
+  .owner-pick[open] > .owner-pick-list { position: fixed; z-index: 61; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(92vw, 360px); max-height: 80vh; overflow: auto; padding: 10px; }
+  .owner-pick[open] > .owner-pick-list .btn { min-height: 48px; width: 100%; }
+}
+
+/* Recherche d'un client : dans les demandes et dans les alertes */
+.inbox-search, .notif-search { margin: 10px 0; padding: 4px 6px 4px 14px; border-radius: 12px; box-shadow: none; }
+.inbox-search input, .notif-search input { border: 0; box-shadow: none !important; min-height: 40px; padding: 6px 4px; background: transparent; }
+.inbox-res { margin: 4px 2px 8px; }
+.notif-grp[hidden], .notif-none[hidden] { display: none; }
