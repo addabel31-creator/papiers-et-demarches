@@ -6,7 +6,23 @@
   const $ = (s) => document.querySelector(s);
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
   const icons = () => window.lucide && lucide.createIcons();
+  // Le scanner (scan.js) dessine ses boutons avec ico() : on le fournit ici, et on affiche ses icônes
+  if (typeof window.ico === "undefined") window.ico = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;
+  new MutationObserver(() => { if (document.querySelector(".scan-overlay i[data-lucide]")) icons(); }).observe(document.body, { childList: true, subtree: true });
   let files = []; // { file, url }
+  let nScan = 0;
+
+  // Photo → scanner (cadrage automatique, scan couleur) → PDF. Annulé : null.
+  // Si le téléphone ne sait pas ouvrir la photo (ex. HEIC), on l'envoie telle quelle.
+  async function scanne(f) {
+    if (typeof Scan === "undefined" || !/^image\/(jpeg|png|webp|heic|heif)$/.test(f.type)) return { file: await shrink(f) };
+    try {
+      const r = await Scan.open(f, { label: "Ajouter", icon: "check" });
+      if (!r) return null;
+      nScan++;
+      return { file: new File([r.pdf], `Document ${nScan}.pdf`, { type: "application/pdf" }), url: URL.createObjectURL(r.thumb) };
+    } catch { return { file: await shrink(f) }; }
+  }
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const showErr = (id, msg) => { const e = $(id); e.textContent = msg || ""; e.hidden = !msg; };
@@ -26,7 +42,7 @@
 
   function draw() {
     $("#dList").innerHTML = files.map((x, i) => `<li>
-      ${x.file.type === "application/pdf" ? `<span class="depot-thumb pdf"><i data-lucide="file-text"></i>PDF</span>` : `<img class="depot-thumb" src="${x.url}" alt="">`}
+      ${x.file.type === "application/pdf" && !x.url ? `<span class="depot-thumb pdf"><i data-lucide="file-text"></i>PDF</span>` : `<img class="depot-thumb" src="${x.url}" alt="">`}
       <span class="depot-name">${esc(x.file.name)}</span>
       <button type="button" class="btn btn-ghost btn-sm" data-rm="${i}" aria-label="Retirer ${esc(x.file.name)}"><i data-lucide="x"></i></button></li>`).join("");
     const n = files.length;
@@ -43,9 +59,12 @@
       if (files.length >= MAX) { showErr("#errFiles", `${MAX} documents au maximum : envoyez ceux-ci, puis recommencez.`); break; }
       const type = raw.type || (/\.pdf$/i.test(raw.name) ? "application/pdf" : /\.hei[cf]$/i.test(raw.name) ? "image/heic" : "");
       if (!OK.includes(type)) { showErr("#errFiles", `« ${raw.name} » n'est ni une photo ni un PDF.`); continue; }
-      const f = await shrink(type === raw.type ? raw : new File([raw], raw.name, { type }));
+      const r = await scanne(type === raw.type ? raw : new File([raw], raw.name, { type }));
+      if (!r) continue; // scanner annulé
+      const f = r.file;
       if (f.size > MAX_SIZE) { showErr("#errFiles", `« ${raw.name} » dépasse 10 Mo.`); continue; }
-      files.push({ file: f, url: f.type.startsWith("image/") ? URL.createObjectURL(f) : "" });
+      files.push({ file: f, url: r.url || (f.type.startsWith("image/") ? URL.createObjectURL(f) : "") });
+      draw();
     }
     draw();
   }

@@ -494,7 +494,7 @@ const Scan = (() => {
   function thumbOf(cv) { const k = 360 / cv.width, t = canvasOf(360, Math.round(cv.height * k)); t.getContext("2d").drawImage(cv, 0, 0, t.width, t.height); return jpegOf(t, .7); }
 
   /* ---- 2. Écran : ajuster les coins, choisir le rendu, envoyer ---- */
-  async function open(file) {
+  async function open(file, opts = {}) {
     // L'écran s'ouvre tout de suite ; les calculs viennent ensuite
     const ov = document.createElement("div");
     ov.className = "scan-overlay"; ov.setAttribute("role", "dialog"); ov.setAttribute("aria-modal", "true"); ov.setAttribute("aria-label", "Scanner le document");
@@ -506,7 +506,7 @@ const Scan = (() => {
     const k = Math.min(1, WORK / Math.max(img.naturalWidth, img.naturalHeight));
     const src = canvasOf(Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k));
     const found = await later(() => { src.getContext("2d").drawImage(img, 0, 0, src.width, src.height); return detect(src); });
-    let q = found.q, mode = "nb", flat = null, auto = found.ok;
+    let q = found.q, mode = "couleur", flat = null, auto = found.ok;
     // Redressement à partir de la photo d'origine (pas de la copie réduite) : texte bien net.
     // On réduit d'abord la photo juste à la taille utile, avec un lissage de qualité.
     const warpHi = () => {
@@ -555,11 +555,11 @@ const Scan = (() => {
       }
 
       function stepResult() {
-        const modes = [["nb", "Noir et blanc"], ["couleur", "Couleur"], ["original", "Photo"]];
+        const modes = [["couleur", "Scan couleur"], ["original", "Photo"]];
         ov.innerHTML = `<div class="scan-bar"><button type="button" class="btn btn-ghost btn-sm" data-x>${ico("x")} Annuler</button><strong>Votre document</strong><span></span></div>
           <div class="scan-stage"><div class="scan-result"></div></div>
           <div class="scan-modes" role="radiogroup" aria-label="Rendu">${modes.map(([k, l]) => `<button type="button" role="radio" aria-checked="${k === mode}" data-mode="${k}">${l}</button>`).join("")}</div>
-          <div class="scan-foot"><button type="button" class="btn btn-ghost" data-back>${ico("crop")} Ajuster le cadrage</button><button type="button" class="btn btn-primary btn-lg" data-send>${ico("send")} Envoyer</button></div>`;
+          <div class="scan-foot"><button type="button" class="btn btn-ghost" data-back>${ico("crop")} Ajuster le cadrage</button><button type="button" class="btn btn-primary btn-lg" data-send>${ico(opts.icon || "send")} ${opts.label || "Envoyer"}</button></div>`;
         let out;
         const show = () => {
           out = cache[mode] || (cache[mode] = enhance(flat, mode));
