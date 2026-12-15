@@ -43,7 +43,7 @@ Views.admin = (el, [tab, sub], query) => {
         if (email.endsWith("@" + STAFF_DOMAIN)) // identifiant court seulement (jamais une adresse e-mail personnelle)
           try { st = (await sb.rpc("staff_login_status", { p_login: email.split("@")[0] })).data || ""; } catch { /* hors ligne */ }
         return toast(st === "inconnu" ? "Identifiant inconnu : vérifiez l'orthographe (en minuscules, ex. louisa)"
-          : st === "désactivé" ? "Ce compte a été désactivé : contactez votre responsable"
+          : st === "désactivé" ? "Ce compte a été désactivé : contactez l'administrateur"
           : st === "ok" ? "Mot de passe incorrect (attention aux majuscules et aux espaces)"
           : "Identifiant ou mot de passe incorrect");
       }

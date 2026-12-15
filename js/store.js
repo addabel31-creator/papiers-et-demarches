@@ -77,6 +77,14 @@ const Store = (() => {
     if (session) {
       const uidAuth = session.user.id;
       const { data: prof } = await sb.from("profiles").select("*").eq("id", uidAuth).maybeSingle();
+      // Conseiller désactivé par le gérant : on le déconnecte tout de suite, même si l'appli était déjà ouverte
+      if (prof && ["conseiller", "gerant"].includes(prof.role) && prof.active === false) {
+        try { await sb.auth.signOut({ scope: "local" }); } catch { /* déjà déconnecté */ }
+        if (typeof toast === "function") toast("Ce compte a été désactivé : contactez l'administrateur");
+        if (channel) { sb.removeChannel(channel); channel = null; } // plus aucune alerte en direct
+        emit();
+        return;
+      }
       state.user = uidAuth;
       state.me = prof ? mapProfile(prof) : { id: uidAuth, email: session.user.email, name: session.user.email, role: "client", address: {}, verified: true };
       if (typeof I18n !== "undefined") I18n.syncCompte(state.me, prof?.lang ?? null); // même langue sur le téléphone et dans le compte

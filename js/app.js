@@ -123,6 +123,12 @@
   };
   checkVersion();
   document.addEventListener("visibilitychange", checkVersion);
+  // Conseiller : en revenant sur l'appli, on vérifie que le compte est toujours actif (sinon Store.load le déconnecte)
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden || !Store.isStaff()) return;
+    const { data } = await sb.from("profiles").select("active").eq("id", Store.s.user).maybeSingle();
+    if (!data || data.active === false) Store.load().catch(() => {});
+  });
 
   // Remplace les <i data-lucide> par des SVG à chaque modification du DOM
   let raf = 0;
