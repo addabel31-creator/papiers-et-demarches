@@ -1493,3 +1493,20 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .inbox-search input, .notif-search input { border: 0; box-shadow: none !important; min-height: 40px; padding: 6px 4px; background: transparent; }
 .inbox-res { margin: 4px 2px 8px; }
 .notif-grp[hidden], .notif-none[hidden] { display: none; }
+
+/* Alertes : un long texte sans espace (un lien…) ne doit jamais élargir la ligne */
+.notif-list { grid-template-columns: minmax(0, 1fr); }
+.notif-grp { min-width: 0; }
+.notif-grp-txt { overflow-wrap: anywhere; }
+/* Téléphone : la page ne se décale jamais sur le côté */
+@media (max-width: 640px) {
+  html, body { overflow-x: clip; max-width: 100%; }
+}
+/* « Pris en charge par … » : une phrase normale qui passe à la ligne, pas des morceaux en colonnes */
+.notif-grp .taken { display: inline; }
+.notif-grp .taken .lucide { vertical-align: -2px; margin-right: 4px; }
+@media (max-width: 640px) {
+  /* Les trois onglets des alertes tiennent sur une seule ligne */
+  .notif-tabs { flex-wrap: nowrap; gap: 2px; }
+  .notif-tab { padding: 8px 6px; font-size: .88rem; white-space: nowrap; flex: 1 1 0; min-width: 0; justify-content: center; }
+}
