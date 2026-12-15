@@ -239,10 +239,17 @@ Views.home = (el) => {
     { h: "Puis la réponse arrive.", p: "C'est l'administration qui décide. Si sa réponse vous pose question, vous pouvez toujours nous écrire." },
   ];
 
-  const HISTOIRE = [
-    { k: "Depuis 2008", h: "Un bureau à Toulouse.", p: "Des gens poussent notre porte avec une lettre qu'ils ne comprennent pas, un dossier CAF bloqué, un titre de séjour à renouveler. On s'assoit avec eux et on règle ça ensemble." },
-    { k: "Plus de 15 ans", h: "L'expérience du terrain.", p: "CAF, impôts, préfecture, ANTS, retraite : on connaît les dossiers, les pièges et les délais, parce qu'on les traite tous les jours." },
-    { k: "Aujourd'hui", h: "Partout en France.", p: "Le même savoir-faire, depuis votre téléphone : vous écrivez, un vrai conseiller vous répond. Et si vous êtes à Toulouse, notre porte reste ouverte." },
+  // « Qui sommes-nous » : le visiteur vit la difficulté, l'équipe apporte la solution
+  const QUI = [
+    { art: () => ART.souci(), lead: "Une lettre qu'on n'ose pas ouvrir. Un formulaire qu'on a recommencé trois fois. Un délai qui approche. Ce poids-là, on sait l'enlever : depuis 2008, c'est notre métier." },
+    { art: () => ART.histoire[0](), k: "Depuis 2008", h: "Une équipe de Toulouse.", p: "Un vrai bureau, de vraies personnes. Plus de 15 ans à régler des dossiers CAF, d'impôts, de préfecture, de retraite… Votre situation, on l'a déjà rencontrée, et on sait comment la débloquer." },
+    { art: () => ART.histoire[1](), h: "Avec nous, ça avance", list: [
+      "On lit votre courrier avec vous et on vous l'explique simplement.",
+      "On vous dit exactement quoi faire, dans quel ordre.",
+      "On s'occupe de votre dossier et on le suit jusqu'au bout.",
+      "Personne ne vous juge : ni pour un retard, ni pour une faute, ni pour votre langue.",
+    ] },
+    { art: () => ART.histoire[2](), k: "Aujourd'hui", h: "Partout en France.", p: "Vous écrivez depuis votre téléphone, un conseiller de l'équipe prend votre dossier en main. Et à Toulouse, notre porte reste ouverte." },
   ];
 
   el.innerHTML = `
@@ -271,15 +278,6 @@ Views.home = (el) => {
     </ul>
   </section>
 
-  <section class="section histoire-section" aria-labelledby="histTitle">
-    <h2 id="histTitle" class="home-h2">Notre histoire</h2>
-    <ol class="histoire">
-      ${HISTOIRE.map((x, i) => `<li class="hist-step">
-        <div class="hist-art">${ART.histoire[i]()}</div>
-        <div class="hist-text"><span class="hist-kicker">${esc(x.k)}</span><h3>${esc(x.h)}</h3><p>${esc(x.p)}</p></div></li>`).join("")}
-    </ol>
-  </section>
-
   <section class="section guide-section" aria-labelledby="guideTitle">
     <h2 id="guideTitle" class="home-h2">Trouvons votre démarche</h2>
     <p class="home-sub">Rien à écrire : touchez les cases, un conseiller s'occupe du reste.</p>
@@ -295,6 +293,19 @@ Views.home = (el) => {
         <div class="story-text"><h3>${esc(x.h)}</h3><p>${esc(x.p)}</p></div>
         <div class="story-art">${ART.story[i]()}</div></li>`).join("")}
     </ol>
+  </section>
+
+  <section class="section histoire-section" aria-labelledby="histTitle">
+    <h2 id="histTitle" class="home-h2">Qui sommes-nous</h2>
+    <div class="histoire">
+      ${QUI.map(x => `<div class="hist-step${x.lead ? " hist-ouverture" : ""}">
+        <div class="hist-art">${x.art()}</div>
+        <div class="hist-text">${x.lead ? `<p class="hist-lead">${esc(x.lead)}</p>` : ""}${x.k ? `<span class="hist-kicker">${esc(x.k)}</span>` : ""}${x.h ? `<h3>${esc(x.h)}</h3>` : ""}${x.p ? `<p>${esc(x.p)}</p>` : ""}${x.list ? `<ul class="qui-list">${x.list.map(t => `<li>${ico("circle-check")}<span>${esc(t)}</span></li>`).join("")}</ul>` : ""}</div></div>`).join("")}
+    </div>
+    <div class="hist-fin">
+      <p>Vous n'avez pas à tout porter seul : on s'en occupe avec vous.</p>
+      <a class="btn btn-primary btn-lg" href="#/chat">${ico("message-circle")} Écrire à un conseiller</a>
+    </div>
   </section>
 
   <section class="section">

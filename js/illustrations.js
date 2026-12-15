@@ -269,6 +269,31 @@ const ART = (() => {
 
   /* ---------- Notre histoire : trois moments ---------- */
   const BRIQUE = "#d9876a", BRIQUE2 = "#c56f52"; // la brique rose de Toulouse
+  // Ouverture : à la table de la cuisine, face à une lettre qui inquiète
+  const souci = () => s(`
+    <rect x="232" y="26" width="92" height="74" rx="6" fill="${C.gTint}" stroke="${C.gLight}" stroke-width="5"/>
+    <path d="M278 26v74M232 63h92" stroke="${C.gLight}" stroke-width="5"/>
+    <path d="M296 100h18l-3-14h-12z" fill="${C.sand}"/><path d="M305 86c-3-16 3-26 12-30-1 12-5 22-12 30z" fill="#3fa293"/><path d="M305 86c-7-11-16-15-24-14 4 9 13 14 24 14z" fill="${C.gLight}"/>
+    <rect x="0" y="206" width="360" height="34" fill="${C.floor}"/>
+    <path d="M78 164c0-54 26-84 62-84s62 30 62 84z" fill="${C.gLight}"/>
+    <circle cx="140" cy="40" r="13" fill="${C.hair}"/>
+    <circle cx="140" cy="70" r="27" fill="${C.olive}"/>
+    <path d="M113 68c0-20 12-32 27-32s28 12 27 32c-5-9-15-14-27-14s-22 5-27 14z" fill="${C.hair}"/>
+    <path d="M126 64l8-2M154 64l-8-2" stroke="${C.ink}" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="131" cy="72" r="2.6" fill="${C.ink}"/><circle cx="149" cy="72" r="2.6" fill="${C.ink}"/>
+    <path d="M133 86h12" stroke="${C.ink}" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M184 128c-4-18-10-30-20-38" stroke="${C.gLight}" stroke-width="18" stroke-linecap="round" fill="none"/>
+    <circle cx="163" cy="88" r="9" fill="${C.olive}"/>
+    <rect x="28" y="160" width="304" height="12" rx="6" fill="${C.sand}"/>
+    <rect x="46" y="172" width="10" height="56" fill="${C.sandDark}"/><rect x="304" y="172" width="10" height="56" fill="${C.sandDark}"/>
+    <path d="M100 128c4 14 10 24 18 30" stroke="${C.gLight}" stroke-width="16" stroke-linecap="round" fill="none"/>
+    <g transform="rotate(-6 176 146)"><rect x="140" y="122" width="74" height="40" rx="3" fill="${C.white}"/>
+      <rect x="188" y="128" width="20" height="7" rx="2" fill="${C.orange}"/>
+      <path d="M148 142h44M148 150h34" stroke="${C.grey}" stroke-width="3" stroke-linecap="round"/></g>
+    <circle cx="122" cy="156" r="8" fill="${C.olive}"/>
+    <path d="M222 160l8-22h36l-6 22z" fill="${C.white}" opacity=".85"/><path d="M230 138l18 12 18-12" stroke="${C.line}" stroke-width="2.5" fill="none"/>
+    <rect x="276" y="136" width="20" height="24" rx="4" fill="${C.white}"/><path d="M296 142h4a5 5 0 0 1 0 10h-4" stroke="${C.white}" stroke-width="3.5" fill="none"/>`);
+
   const histoire = [
     // 1. Le bureau de Toulouse, une personne arrive avec sa lettre
     () => s(`
@@ -345,5 +370,5 @@ const ART = (() => {
       <circle cx="284" cy="163" r="3" fill="${C.gMid}"/><circle cx="294" cy="163" r="3" fill="${C.gMid}"/><circle cx="304" cy="163" r="3" fill="${C.gMid}"/>`),
   ];
 
-  return { guichet, sit, story, histoire };
+  return { guichet, sit, story, histoire, souci };
 })();
