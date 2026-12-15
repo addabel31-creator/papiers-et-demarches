@@ -79,6 +79,7 @@ const Store = (() => {
       const { data: prof } = await sb.from("profiles").select("*").eq("id", uidAuth).maybeSingle();
       state.user = uidAuth;
       state.me = prof ? mapProfile(prof) : { id: uidAuth, email: session.user.email, name: session.user.email, role: "client", address: {}, verified: true };
+      if (typeof I18n !== "undefined") I18n.syncCompte(state.me, prof?.lang ?? null); // même langue sur le téléphone et dans le compte
       const staff = ["conseiller", "gerant"].includes(state.me.role);
       const [ds, fs, os, rs, ls, us, ns] = await Promise.all([
         sb.from("dossiers").select("*").order("created_at"),
@@ -247,7 +248,9 @@ sb.auth.onAuthStateChange((event) => {
 /* ---- Helpers globaux ---- */
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const euro = (n) => n === 0 ? "Gratuit" : n.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
-const fdate = (iso, opts) => new Date(iso).toLocaleDateString("fr-FR", opts || { day: "numeric", month: "long", year: "numeric" });
+const fdate = (iso, opts) => new Date(iso).toLocaleDateString(typeof I18n !== "undefined" ? I18n.locale() : "fr-FR", opts || { day: "numeric", month: "long", year: "numeric" });
+/* Langue des dates : celle choisie par le client (français dans l'espace conseiller) */
+const LOC = () => typeof I18n !== "undefined" ? I18n.locale() : "fr-FR";
 function toast(msg) {
   const t = document.getElementById("toast");
   t.textContent = msg; t.classList.add("show");

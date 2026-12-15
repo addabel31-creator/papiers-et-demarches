@@ -50,7 +50,7 @@ Views.rdv = (el, _p, query) => {
           ${ADVISORS.some(a => /^Conseiller d/.test(a.name)) ? "" : `<div class="field"><label>Conseiller</label><select id="adv"><option value="any">Premier disponible</option>${ADVISORS.map(a => `<option value="${a.id}" ${a.id === st.advisor ? "selected" : ""}>${esc(a.name)} – ${esc(a.spec)}</option>`).join("")}</select></div>`}</div></div>
         <div class="card"><h3>2. Date et heure</h3>
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-            <button class="btn btn-ghost btn-sm" id="prevM" aria-label="Mois précédent">${ico("chevron-left")}</button><strong>${st.month.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}</strong><button class="btn btn-ghost btn-sm" id="nextM" aria-label="Mois suivant">${ico("chevron-right")}</button></div>
+            <button class="btn btn-ghost btn-sm" id="prevM" aria-label="Mois précédent">${ico("chevron-left")}</button><strong>${st.month.toLocaleDateString(LOC(), { month: "long", year: "numeric" })}</strong><button class="btn btn-ghost btn-sm" id="nextM" aria-label="Mois suivant">${ico("chevron-right")}</button></div>
           <div class="cal" id="cal">${cal}</div>
           ${st.date ? `<h4 style="margin:18px 0 8px">Créneaux du ${fdate(st.date + "T12:00", { weekday: "long", day: "numeric", month: "long" })}</h4>
             ${ready ? `<div class="slots" id="slots">${slotsFor(st.date).map(h => `<button data-h="${h}" ${full(st.date, h, st.advisor) ? "disabled" : ""} class="${st.time === h ? "selected" : ""}">${h}</button>`).join("")}</div>`
@@ -423,7 +423,7 @@ Views.compte = (el, [tab], query) => {
       const address = { street: f.street.trim(), extra: f.extra.trim(), zip, city: f.city.trim() };
       const btn = e.target.querySelector("button.btn-primary");
       btn.disabled = true;
-      try { await Store.updateMe({ phone, address, type: f.type, lang: f.lang }); toast("Profil enregistré"); }
+      try { if (typeof I18n !== "undefined" && I18n.actif) I18n.set(f.lang, { compte: false }); await Store.updateMe({ phone, address, type: f.type, lang: f.lang }); toast("Profil enregistré"); }
       catch (err) { toast(err.message); }
       finally { btn.disabled = false; }
     };

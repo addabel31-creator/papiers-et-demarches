@@ -13,13 +13,13 @@ const Chat = (() => {
     ouvert: { label: "Ouverte", cls: "ok" },
     "fermé": { label: "Dossier clôturé", cls: "muted" },
   };
-  const hour = (iso) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const hour = (iso) => new Date(iso).toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" });
   const day = (iso) => {
     const d = new Date(iso), t = new Date();
     if (d.toDateString() === t.toDateString()) return "Aujourd'hui";
     t.setDate(t.getDate() - 1);
     if (d.toDateString() === t.toDateString()) return "Hier";
-    return d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+    return d.toLocaleDateString(LOC(), { weekday: "long", day: "numeric", month: "long" });
   };
   const when = (iso) => `${day(iso)} à ${hour(iso)}`;
   const badge = (st) => `<span class="badge chat-badge ${STATUS[st]?.cls || ""}">${esc(STATUS[st]?.label || st)}</span>`;
@@ -177,11 +177,11 @@ const Chat = (() => {
       <li>Tant que votre conseiller n'a pas commencé le travail, vous pouvez demander un remboursement total.</li>
       <li>Dès que le travail a commencé, aucun remboursement n'est possible.</li>
       <li>Le remboursement est fait sur la carte utilisée pour payer, sous 5 à 10 jours ouvrés après l'acceptation de votre demande.</li></ul>`;
-  const date = (iso) => new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+  const date = (iso) => new Date(iso).toLocaleDateString(LOC(), { day: "numeric", month: "long" });
   function payCard(m, staffView, c) {
     const staff = staffView && !c.readOnly; // lecture seule : on voit tout, sans les boutons
     const p = c.payments?.[m.payment_id];
-    if (!p) return `<div class="msg-bubble">${esc(m.body)}</div>`;
+    if (!p) return `<div class="msg-bubble" translate="no">${esc(m.body)}</div>`;
     const kind = p.kind === "acompte" ? "Acompte" : "Paiement";
     const paid = p.status === "payé", rs = p.refund_status;
     const lines = [];
@@ -404,11 +404,11 @@ const Chat = (() => {
       const rec = rp?.receipt_url ? `<a class="btn btn-ghost btn-sm msg-receipt" href="${esc(rp.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} Ouvrir le reçu</a>` : "";
       const tr = staff && m.body_fr && m.lang && m.lang !== "FR";
       const txt = tr ? m.body_fr : m.body, nom = tr ? esc(LANGUE(m.lang)) : "";
-      const trNote = tr ? `<details class="msg-tr"><summary>${ico("languages")} ${m.from_staff ? `Envoyé en ${nom} · voir ce que lit le client` : `Écrit en ${nom} · voir l'original`}</summary><p dir="auto">${esc(m.body).replace(/\n/g, "<br>")}</p></details>` : "";
-      return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${doc}${m.body ? `<div class="msg-bubble" dir="auto">${esc(txt).replace(/\n/g, "<br>")}${rec}</div>${trNote}` : ""}
+      const trNote = tr ? `<details class="msg-tr"><summary>${ico("languages")} ${m.from_staff ? `Envoyé en ${nom} · voir ce que lit le client` : `Écrit en ${nom} · voir l'original`}</summary><p dir="auto" translate="no">${esc(m.body).replace(/\n/g, "<br>")}</p></details>` : "";
+      return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${doc}${m.body ? `<div class="msg-bubble" dir="auto"><span translate="no">${esc(txt).replace(/\n/g, "<br>")}</span>${rec}</div>${trNote}` : ""}
         <span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
     }).join("");
-    const closed = c.status === "fermé" ? `<li class="chat-closed">${ico("lock")} Dossier clôturé${c.closed_at ? " le " + esc(new Date(c.closed_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })) : ""}</li>` : "";
+    const closed = c.status === "fermé" ? `<li class="chat-closed">${ico("lock")} Dossier clôturé${c.closed_at ? " le " + esc(new Date(c.closed_at).toLocaleDateString(LOC(), { day: "numeric", month: "long", year: "numeric" })) : ""}</li>` : "";
     return `<ol class="chat-thread" aria-label="Messages">${bubbles}${closed}</ol>`;
   }
 
@@ -718,7 +718,7 @@ const Chat = (() => {
   async function changerLangue(sel) {
     const l = LANGUES_CLIENT.find(x => x.id === sel.value) || LANGUES_CLIENT[0];
     sel.disabled = true;
-    try { await Store.updateMe({ lang: l.id }); toast(l.id === "FR" ? "Les réponses arriveront en français" : `Les réponses de votre conseiller arriveront en ${l.fr} (${l.nom})`); }
+    try { if (typeof I18n !== "undefined" && I18n.actif) I18n.set(l.id, { compte: false }); await Store.updateMe({ lang: l.id }); toast(l.id === "FR" ? "Les réponses arriveront en français" : `Les réponses de votre conseiller arriveront en ${l.fr} (${l.nom})`); }
     catch (err) { toast(err.message); sel.value = Store.me()?.lang || "FR"; }
     finally { sel.disabled = false; }
   }

@@ -23,7 +23,7 @@ const CvForm = (() => {
   /* ---------- Carte dans la conversation ---------- */
   function card(f, staff) {
     const rempli = f.status === "rempli";
-    const quand = f.filled_at ? new Date(f.filled_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "";
+    const quand = f.filled_at ? new Date(f.filled_at).toLocaleDateString(LOC(), { day: "numeric", month: "long" }) : "";
     let etat, acts;
     if (staff) {
       etat = rempli ? `<span class="pay-state ok">${ico("circle-check")} Rempli par le client le ${esc(quand)}</span>`

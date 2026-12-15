@@ -264,7 +264,7 @@ Views.home = (el) => {
     <div class="guide card" id="guide" aria-live="polite"></div>
     <p class="guide-alt">Vous connaissez déjà votre démarche ? <a href="#/demarches">Voir toutes les démarches</a></p>
   </section>
-  <p class="langs">${ico("languages")}<span>On vous répond en <strong>français</strong>. En <strong>anglais</strong> sur demande, avec un conseiller qui le parle.</span></p>
+  <p class="langs">${ico("languages")}<span>Le site et vos échanges avec votre conseiller : en français, en arabe, en anglais ou en espagnol.</span></p>
 
   <section class="section" aria-labelledby="storyTitle">
     <h2 id="storyTitle" class="home-h2">Comment ça se passe, en vrai</h2>
