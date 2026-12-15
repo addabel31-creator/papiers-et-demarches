@@ -111,7 +111,15 @@
   const checkVersion = () => {
     if (VERSION === "dev" || document.hidden) return;
     fetch(ROOT + "version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : null)
-      .then(v => { if (v && v.trim() && v.trim() !== VERSION) location.reload(); }).catch(() => {});
+      .then(v => {
+        v = v && v.trim(); if (!v || v === VERSION) return;
+        // Une seule tentative par nouvelle version : si le serveur renvoie encore l'ancienne page
+        // (copie gardée quelques minutes après une publication), on ne recharge pas en boucle.
+        const k = "pd_maj_" + v;
+        try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch { return; }
+        // Adresse nouvelle (?v=…) : oblige le serveur à donner la page à jour
+        const u = new URL(location.href); u.searchParams.set("v", v); location.replace(u.href);
+      }).catch(() => {});
   };
   checkVersion();
   document.addEventListener("visibilitychange", checkVersion);
