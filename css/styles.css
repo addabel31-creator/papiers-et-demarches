@@ -1510,3 +1510,8 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
   .notif-tabs { flex-wrap: nowrap; gap: 2px; }
   .notif-tab { padding: 8px 6px; font-size: .88rem; white-space: nowrap; flex: 1 1 0; min-width: 0; justify-content: center; }
 }
+@media (max-width: 640px) {
+  /* « Prises en charge par moi » peut passer sur deux lignes, centré, sans élargir la page */
+  .notif-tab { white-space: normal; text-align: center; line-height: 1.2; flex-wrap: nowrap; border-radius: 12px; padding: 6px 8px; }
+  .notif-tab:nth-child(2) { flex-grow: 2.4; }
+}

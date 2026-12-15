@@ -133,7 +133,7 @@ Views.admin = (el, [tab, sub], query) => {
   }
 
   if (tab === "notifications") {
-    /* Trois onglets (À traiter / Mes alertes / Historique) et une ligne par client :
+    /* Trois onglets (Nouvelles / Prises en charge par moi / Historique) et une ligne par client :
        toutes les alertes d'une même personne (ou d'une même conversation) sont regroupées. */
     const vue = ["mes", "historique"].includes(sub) ? sub : "a-traiter";
     const ns = S.notifications;
@@ -173,7 +173,7 @@ Views.admin = (el, [tab, sub], query) => {
     const nq = sessionStorage.getItem("pd_nsearch") || "";
     const vide = { "a-traiter": "Rien à traiter : tout est pris en charge.", mes: "Vous n'avez encore pris aucune alerte en charge.", historique: "Aucune alerte traitée pour l'instant." }[vue];
     pane.innerHTML = `<div class="card">
-      <nav class="notif-tabs" aria-label="Alertes">${onglet("a-traiter", "À traiter")}${onglet("mes", "Mes alertes")}${onglet("historique", "Historique")}</nav>
+      <nav class="notif-tabs" aria-label="Alertes">${onglet("a-traiter", "Nouvelles")}${onglet("mes", "Prises en charge par moi")}${onglet("historique", "Historique")}</nav>
       ${vue === "a-traiter" && groupes.length ? `<div class="notif-bar"><span class="small muted">${groupes.length} client${groupes.length > 1 ? "s" : ""} · ${liste.length} alerte${liste.length > 1 ? "s" : ""}</span>
         <button class="btn btn-ghost btn-sm" id="readall">${ico("check-check")} Tout marquer comme traité</button></div>` : ""}
       ${vue === "historique" ? `<div class="notif-bar"><span class="small muted">Les alertes traitées s'effacent toutes seules au bout de 30 jours.</span>
@@ -189,7 +189,7 @@ Views.admin = (el, [tab, sub], query) => {
     const vd = pane.querySelector("#vider");
     if (vd) vd.onclick = () => {
       const n = liste.length;
-      if (!confirm(`Vider l'historique ?\n\n${n} alerte${n > 1 ? "s" : ""} déjà traitée${n > 1 ? "s" : ""} ser${n > 1 ? "ont" : "a"} effacée${n > 1 ? "s" : ""} définitivement, pour toute l'équipe.\nLes alertes « À traiter » ne sont pas touchées.`)) return;
+      if (!confirm(`Vider l'historique ?\n\n${n} alerte${n > 1 ? "s" : ""} déjà traitée${n > 1 ? "s" : ""} ser${n > 1 ? "ont" : "a"} effacée${n > 1 ? "s" : ""} définitivement, pour toute l'équipe.\nLes nouvelles alertes ne sont pas touchées.`)) return;
       vd.disabled = true;
       run(async () => { const { error } = await sb.rpc("alertes_vider_historique"); if (error) throw new Error("Impossible de vider l'historique, réessayez"); await Store.load?.(); }, "Historique vidé");
     };
@@ -197,7 +197,7 @@ Views.admin = (el, [tab, sub], query) => {
     if (ra) ra.onclick = () => { ra.disabled = true; run(() => Store.markNotificationsRead(), "Toutes les alertes sont marquées comme traitées"); };
     // Prendre en charge toutes les alertes du client : la base note le nom du conseiller et l'heure
     const take = (ids) => sb.from("notifications").update({ read: true }).in("id", ids.split(",")).eq("read", false);
-    pane.querySelectorAll("[data-take]").forEach(b => b.onclick = () => { b.disabled = true; run(async () => { const { error } = await take(b.dataset.take); if (error) throw new Error("Impossible, réessayez"); await Store.load?.(); }, "Pris en charge : vous le retrouvez dans « Mes alertes »"); });
+    pane.querySelectorAll("[data-take]").forEach(b => b.onclick = () => { b.disabled = true; run(async () => { const { error } = await take(b.dataset.take); if (error) throw new Error("Impossible, réessayez"); await Store.load?.(); }, "Pris en charge : vous le retrouvez dans « Prises en charge par moi »"); });
     pane.querySelectorAll("[data-take-go]").forEach(a => a.addEventListener("click", () => { take(a.dataset.takeGo).then(() => Store.load?.()); }));
   }
 
