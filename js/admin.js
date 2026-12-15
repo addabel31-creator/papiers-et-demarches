@@ -96,15 +96,6 @@ Views.admin = (el, [tab, sub], query) => {
         ${n.link ? `<a class="btn btn-ghost btn-sm" href="${esc(n.link)}" ${n.read ? "" : `data-take-go="${n.id}"`}>${ico("eye")} Voir</a>` : ""}</span>
       </div></li>`;
 
-  const qrCard = () => (() => { /* QR code : ouvrir le site sur un téléphone, puis l'ajouter à l'écran d'accueil */
-      if (!window.qrcode || typeof SITE_URL === "undefined") return "";
-      const qr = qrcode(0, "M"); qr.addData(SITE_URL + "conseiller/?installer"); qr.make();
-      return `<div class="card adm-qr" style="margin-top:20px">
-        <div class="adm-qr-code">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
-        <div><h3>${ico("smartphone")} L'appli conseiller sur votre téléphone</h3>
-          <p>Scannez ce code avec l'appareil photo du téléphone. L'espace conseiller s'ouvre avec un bandeau <strong>« Installer »</strong> en bas : touchez-le, et l'icône foncée « P&amp;D Conseiller » arrive sur l'écran d'accueil. Si le bandeau ne vient pas :</p>
-          <ul class="small" style="margin:0 0 10px;padding-left:18px"><li><strong>iPhone</strong> (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».</li><li><strong>Android</strong> (Chrome) : menu ⋮, puis « Ajouter à l'écran d'accueil ».</li></ul>
-          <p class="small muted" style="margin:0">Adresse : <a href="${esc(SITE_URL)}conseiller/">${esc(SITE_URL)}conseiller/</a></p></div></div>`; })();
   if (typeof Equipe !== "undefined") { Equipe.refreshBadge(); if (tab !== "messages") Equipe.live(() => Equipe.refreshBadge()); }
   if (tab === "messages" && typeof Equipe !== "undefined") { Equipe.mount(pane, sub || null); return; }
   if (typeof Pastilles !== "undefined") { Pastilles.start(); Pastilles.refresh({ silent: true }); }
@@ -183,7 +174,6 @@ Views.admin = (el, [tab, sub], query) => {
         <button class="btn btn-ghost btn-sm" id="readall">${ico("check-check")} Tout marquer comme traité</button></div>` : ""}
       ${groupes.length ? `<ul class="notif-list">${groupes.map(ligne).join("")}</ul>` : `<p class="muted" style="margin:14px 0 0">${vide}</p>`}
     </div>`;
-    pane.insertAdjacentHTML("beforeend", qrCard());
     if (typeof Alertes !== "undefined" && Alertes.sonCard) { pane.insertAdjacentHTML("beforeend", Alertes.sonCard()); Alertes.wireSons(pane); }
     const ra = pane.querySelector("#readall");
     if (ra) ra.onclick = () => { ra.disabled = true; run(() => Store.markNotificationsRead(), "Toutes les alertes sont marquées comme traitées"); };
@@ -386,6 +376,17 @@ async function teamCall(body) {
   }
   return data;
 }
+/* QR code : ouvrir l'espace conseiller sur un téléphone, puis l'ajouter à l'écran d'accueil (page Équipe) */
+const qrCard = () => (() => { /* QR code : ouvrir le site sur un téléphone, puis l'ajouter à l'écran d'accueil */
+      if (!window.qrcode || typeof SITE_URL === "undefined") return "";
+      const qr = qrcode(0, "M"); qr.addData(SITE_URL + "conseiller/?installer"); qr.make();
+      return `<div class="card adm-qr" style="margin-top:20px">
+        <div class="adm-qr-code">${qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true })}</div>
+        <div><h3>${ico("smartphone")} L'appli conseiller sur votre téléphone</h3>
+          <p>Scannez ce code avec l'appareil photo du téléphone. L'espace conseiller s'ouvre avec un bandeau <strong>« Installer »</strong> en bas : touchez-le, et l'icône foncée « P&amp;D Conseiller » arrive sur l'écran d'accueil. Si le bandeau ne vient pas :</p>
+          <ul class="small" style="margin:0 0 10px;padding-left:18px"><li><strong>iPhone</strong> (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».</li><li><strong>Android</strong> (Chrome) : menu ⋮, puis « Ajouter à l'écran d'accueil ».</li></ul>
+          <p class="small muted" style="margin:0">Adresse : <a href="${esc(SITE_URL)}conseiller/">${esc(SITE_URL)}conseiller/</a></p></div></div>`; })();
+
 async function teamPane(pane) {
   pane.innerHTML = `<div class="card"><p class="muted">Chargement…</p></div>`;
   const { data, error } = await sb.rpc("staff_directory");
@@ -424,7 +425,7 @@ async function teamPane(pane) {
         <div class="field"><label for="tMail">E-mail pour les alertes <span class="muted">(facultatif)</span></label><input id="tMail" type="email" autocomplete="off"></div>
         <div class="field"><label for="tGender">Affichage <span class="muted">(facultatif)</span></label><select id="tGender"><option value="">—</option><option value="m">Conseiller</option><option value="f">Conseillère</option></select></div></div>
       <button class="btn btn-primary">${ico("user-plus")} Créer le compte</button>
-    </form>`;
+    </form>${qrCard()}`;
   const $ = (s) => pane.querySelector(s);
   $("#saveAll").onclick = async () => {
     const b = $("#saveAll"), step = $("#saveStep"); b.disabled = true;
