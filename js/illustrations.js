@@ -150,6 +150,43 @@ const ART = (() => {
       <rect x="30" y="22" width="26" height="46" rx="3" fill="${C.gLight}"/>
       <path d="M64 14h38a8 8 0 0 1 8 8v18a8 8 0 0 1-8 8H84l-11 9v-9h-9a8 8 0 0 1-8-8V22a8 8 0 0 1 8-8z" fill="${C.white}"/>
       <circle cx="73" cy="31" r="3.2" fill="${C.g}"/><circle cx="83" cy="31" r="3.2" fill="${C.g}"/><circle cx="93" cy="31" r="3.2" fill="${C.g}"/>`),
+    // Une feuille de CV : photo, nom, lignes, et un crayon
+    cv: () => v(`
+      <rect x="28" y="8" width="54" height="70" rx="4" fill="${C.white}" stroke="${C.line}" stroke-width="2"/>
+      <rect x="36" y="16" width="16" height="18" rx="3" fill="${C.gLight}"/>
+      <circle cx="44" cy="23" r="4" fill="${C.s2}"/><path d="M38 34c0-5 3-7 6-7s6 2 6 7z" fill="${C.g}"/>
+      <path d="M57 19h18M57 27h12" stroke="${C.g}" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M36 44h38M36 52h32M36 60h36M36 68h24" stroke="${C.line}" stroke-width="3" stroke-linecap="round"/>
+      <g transform="rotate(35 92 46)"><rect x="87" y="22" width="10" height="40" rx="2" fill="${C.yellow}"/>
+        <path d="M87 62h10l-5 9z" fill="${C.sand}"/><path d="M90.5 68.5h3l-1.5 2.6z" fill="${C.ink}"/><rect x="87" y="18" width="10" height="6" rx="2" fill="${C.orange}"/></g>`),
+    // Santé : une carte de soins et une croix (verte, pas d'emblème officiel)
+    sante: () => v(`
+      <rect x="14" y="26" width="64" height="42" rx="7" fill="${C.white}" stroke="${C.line}" stroke-width="2"/>
+      <rect x="14" y="34" width="64" height="7" fill="${C.gLight}"/>
+      <path d="M22 52h26M22 60h18" stroke="${C.line}" stroke-width="3" stroke-linecap="round"/>
+      <rect x="56" y="48" width="14" height="12" rx="2" fill="${C.yellow}"/>
+      <circle cx="90" cy="34" r="20" fill="${C.g}"/>
+      <path d="M90 24v20M80 34h20" stroke="${C.white}" stroke-width="6" stroke-linecap="round"/>
+      <path d="M80 70c6-6 10-6 14 0s8 6 14 0" stroke="${C.gMid}" stroke-width="3" fill="none" stroke-linecap="round"/>`),
+    // Justice : une balance
+    justice: () => v(`
+      <rect x="42" y="72" width="36" height="6" rx="3" fill="${C.gDark}"/>
+      <rect x="57" y="18" width="6" height="56" rx="3" fill="${C.gDark}"/>
+      <circle cx="60" cy="16" r="5" fill="${C.yellow}"/>
+      <path d="M24 26h72" stroke="${C.gDark}" stroke-width="5" stroke-linecap="round"/>
+      <path d="M30 26l-12 26M30 26l12 26M90 26l-12 26M90 26l12 26" stroke="${C.grey}" stroke-width="2"/>
+      <path d="M14 52h32a16 10 0 0 1-32 0z" fill="${C.gLight}"/>
+      <path d="M74 52h32a16 10 0 0 1-32 0z" fill="${C.gLight}"/>`),
+    // Créer son entreprise : une boutique avec son auvent et un panneau « ouvert »
+    entreprise: () => v(`
+      <rect x="12" y="76" width="96" height="3" rx="1.5" fill="${C.line}"/>
+      <rect x="22" y="34" width="76" height="42" fill="${C.white}"/>
+      <path d="M18 22h84l6 14H12z" fill="${C.g}"/>
+      ${[0, 1, 2, 3, 4, 5].map(i => `<path d="M${12 + i * 16} 36h16a8 8 0 0 1-16 0z" fill="${i % 2 ? C.white : C.g}" stroke="${C.g}" stroke-width="1.5"/>`).join("")}
+      <rect x="30" y="50" width="26" height="26" rx="2" fill="${C.gMid}"/>
+      <rect x="64" y="50" width="26" height="16" rx="2" fill="${C.gTint}"/>
+      <rect x="68" y="54" width="18" height="8" rx="2" fill="${C.yellow}"/>
+      <circle cx="51" cy="64" r="1.8" fill="${C.yellow}"/>`),
   };
 
   /* ---------- L'histoire : quatre moments ---------- */

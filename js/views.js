@@ -216,13 +216,20 @@ Views.home = (el) => {
 
   /* Le mur : une situation de la vie, et on arrive au bon endroit du parcours */
   const SITUATIONS = [
-    { art: "courrier", title: "J'ai reçu une lettre que je ne comprends pas", go: "Un conseiller vous l'explique", href: "#/chat?sujet=lettre" },
-    { art: "caf", title: "La CAF", go: "Aides, déclarations, trop-perçu", start: ["caf"] },
-    { art: "impots", title: "Les impôts", go: "Déclaration, réclamation, délai", start: ["impots"] },
-    { art: "titre", title: "Mon titre de séjour expire bientôt", go: "Le renouveler à temps", start: ["sejour", "titres"] },
-    { art: "retraite", title: "Je prépare ma retraite", go: "La demande, les papiers", start: ["social", "retraite"] },
-    { art: "logement", title: "Je cherche un logement", go: "La demande de logement social", start: ["logement"] },
-    { art: "vehicule", title: "Mon permis, ma carte grise", go: "Échange, perte, immatriculation", start: ["identite"] },
+    { art: "courrier", title: "Une lettre que je ne comprends pas", go: "Un conseiller vous l'explique", href: "#/chat?sujet=lettre" },
+    { art: "caf", title: "La CAF", go: "RSA, APL, prime d'activité, allocations, déclaration trimestrielle, trop-perçu, contrôle", start: ["caf"] },
+    { art: "impots", title: "Les impôts", go: "Déclaration, taux de prélèvement, réclamation, délai, avis d'impôt, numéro fiscal", start: ["impots"] },
+    { art: "titre", title: "Titre de séjour", go: "Carte d'un an, pluriannuelle, carte de résident, renouvellement, titre de voyage", start: ["sejour", "titres"] },
+    { art: "nationalite", title: "Nationalité française", go: "Naturalisation, par mariage, certificat de nationalité", start: ["sejour", "nationalite"] },
+    { art: "famille", title: "Famille", go: "Regroupement familial, actes de naissance, de mariage", start: ["famille"] },
+    { art: "vehicule", title: "ANTS : papiers et véhicule", go: "Carte d'identité, passeport, permis (échange, perte), carte grise", start: ["identite"] },
+    { art: "cv", title: "Mon CV", go: "Un CV clair, fait avec un conseiller", href: "#/chat?sujet=cv" },
+    { art: "travail", title: "Emploi", go: "CV, lettre de motivation, inscription France Travail", start: ["emploi"] },
+    { art: "logement", title: "Logement", go: "Demande de logement social", start: ["logement"] },
+    { art: "sante", title: "Santé", go: "Complémentaire santé solidaire", start: ["social", "sante"] },
+    { art: "retraite", title: "Retraite", go: "La demande, les papiers", start: ["social", "retraite"] },
+    { art: "justice", title: "Justice", go: "Casier judiciaire, aide juridictionnelle", start: ["justice"] },
+    { art: "entreprise", title: "Créer mon entreprise", go: "Micro-entreprise", start: ["entreprise"] },
     { art: "appel", title: "Je ne sais pas par où commencer", go: "Écrivez à un conseiller", href: "#/chat" },
   ];
   const STORY = [
