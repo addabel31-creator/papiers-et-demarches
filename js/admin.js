@@ -176,6 +176,8 @@ Views.admin = (el, [tab, sub], query) => {
       <nav class="notif-tabs" aria-label="Alertes">${onglet("a-traiter", "À traiter")}${onglet("mes", "Mes alertes")}${onglet("historique", "Historique")}</nav>
       ${vue === "a-traiter" && groupes.length ? `<div class="notif-bar"><span class="small muted">${groupes.length} client${groupes.length > 1 ? "s" : ""} · ${liste.length} alerte${liste.length > 1 ? "s" : ""}</span>
         <button class="btn btn-ghost btn-sm" id="readall">${ico("check-check")} Tout marquer comme traité</button></div>` : ""}
+      ${vue === "historique" ? `<div class="notif-bar"><span class="small muted">Les alertes traitées s'effacent toutes seules au bout de 30 jours.</span>
+        ${me.role === "gerant" && groupes.length ? `<button class="btn btn-ghost btn-sm btn-danger-ghost" id="vider">${ico("trash-2")} Vider l'historique</button>` : ""}</div>` : ""}
       ${groupes.length ? `<div class="search-box notif-search">${ico("search")}<label for="nq" class="sr-only">Rechercher un client dans les alertes</label><input id="nq" type="search" placeholder="Rechercher un client" value="${esc(nq)}" autocomplete="off"></div>
       <ul class="notif-list">${groupes.map(ligne).join("")}</ul><p class="muted notif-none" hidden>Aucune alerte pour ce client dans cet onglet.</p>` : `<p class="muted" style="margin:14px 0 0">${vide}</p>`}
     </div>`;
@@ -183,6 +185,14 @@ Views.admin = (el, [tab, sub], query) => {
     const filtre = () => { const v = sansAccent(nqIn.value.trim()); let n = 0; pane.querySelectorAll(".notif-grp").forEach(li => { li.hidden = !!v && !li.dataset.q.includes(v); if (!li.hidden) n++; }); pane.querySelector(".notif-none").hidden = n > 0; };
     if (nqIn) { nqIn.oninput = () => { sessionStorage.setItem("pd_nsearch", nqIn.value); filtre(); }; filtre(); }
     if (typeof Alertes !== "undefined" && Alertes.sonCard) { pane.insertAdjacentHTML("beforeend", Alertes.sonCard()); Alertes.wireSons(pane); }
+    // Gérant seulement : efface d'un coup toutes les alertes déjà traitées (la base vérifie aussi que c'est le gérant)
+    const vd = pane.querySelector("#vider");
+    if (vd) vd.onclick = () => {
+      const n = liste.length;
+      if (!confirm(`Vider l'historique ?\n\n${n} alerte${n > 1 ? "s" : ""} déjà traitée${n > 1 ? "s" : ""} ser${n > 1 ? "ont" : "a"} effacée${n > 1 ? "s" : ""} définitivement, pour toute l'équipe.\nLes alertes « À traiter » ne sont pas touchées.`)) return;
+      vd.disabled = true;
+      run(async () => { const { error } = await sb.rpc("alertes_vider_historique"); if (error) throw new Error("Impossible de vider l'historique, réessayez"); await Store.load?.(); }, "Historique vidé");
+    };
     const ra = pane.querySelector("#readall");
     if (ra) ra.onclick = () => { ra.disabled = true; run(() => Store.markNotificationsRead(), "Toutes les alertes sont marquées comme traitées"); };
     // Prendre en charge toutes les alertes du client : la base note le nom du conseiller et l'heure
