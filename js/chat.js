@@ -847,8 +847,25 @@ const Chat = (() => {
           ${late(c) ? `<span class="badge late">${ico("alarm-clock")} Prioritaire – sans réponse depuis 24 h</span>` : ""}
           <span class="small inbox-owner ${c.owner ? "" : "none"}">${ico(c.owner ? "user-round" : "user-round-x")} ${esc(ownerName(c))}</span>
           <span class="small muted inbox-prev">${preview(c)}</span></span></a></li>`;
+      // Une ligne par client : toutes ses demandes sont regroupées dans son dossier
+      const ST_PL = { demande: ["nouvelle", "nouvelles"], ouvert: ["en cours", "en cours"], "fermé": ["clôturée", "clôturées"] };
+      const resumeClient = (cid) => { const all = chats.filter(x => x.client === cid), n = {};
+        all.forEach(x => { n[x.status] = (n[x.status] || 0) + 1; });
+        return `${all.length} demande${all.length > 1 ? "s" : ""}` + ["demande", "ouvert", "fermé"].filter(k => n[k]).map(k => ` · ${n[k]} ${ST_PL[k][n[k] > 1 ? 1 : 0]}`).join(""); };
+      const grouper = (arr) => { const m = new Map(); arr.forEach(c => { if (!m.has(c.client)) m.set(c.client, []); m.get(c.client).push(c); }); return [...m.values()]; };
+      const nbClients = (arr) => new Set(arr.map(c => c.client)).size;
+      const groupItem = (g) => { const c = g[0], cur = g.find(x => x.id === openId) ? true : (opened?.c?.client === c.client && !!openId);
+        const recent = g.reduce((a, b) => ((last[b.id] || b).created_at || b.updated_at) > ((last[a.id] || a).created_at || a.updated_at) ? b : a, c);
+        return `<li><a class="inbox-item ${cur ? "on" : ""} ${g.some(waiting) ? "unread" : ""}" href="#/admin/chat/${c.id}">
+        <span class="avatar" aria-hidden="true">${esc(initials(c.client))}</span>
+        <span class="inbox-text"><span class="inbox-top"><strong>${esc(name(c.client))}</strong><span class="small muted">${stamp((last[recent.id] || recent).created_at || recent.updated_at)}</span></span>
+          <span class="small inbox-count">${ico("folder-open")} ${esc(resumeClient(c.client))}</span>
+          <span class="small inbox-topic">${stBadge(c.status)} ${esc(c.topic)}${g.length > 1 ? ` <span class="muted">+ ${g.length - 1} autre${g.length > 2 ? "s" : ""}</span>` : ""}</span>
+          ${g.some(late) ? `<span class="badge late">${ico("alarm-clock")} Prioritaire – sans réponse depuis 24 h</span>` : ""}
+          <span class="small inbox-owner ${c.owner ? "" : "none"}">${ico(c.owner ? "user-round" : "user-round-x")} ${esc(ownerName(c))}</span>
+          <span class="small muted inbox-prev">${preview(recent)}</span></span></a></li>`; };
       const tabsHtml = [["todo", "À traiter"], ["open", "En cours"], ["done", "Clôturés"]]
-        .map(([k, l]) => `<button type="button" class="inbox-tab ${filter === k ? "on" : ""}" data-filter="${k}">${l} <span>${sets[k].length}</span></button>`).join("");
+        .map(([k, l]) => `<button type="button" class="inbox-tab ${filter === k ? "on" : ""}" data-filter="${k}">${l} <span>${nbClients(sets[k])}</span></button>`).join("");
       const q = sansAccent(cherche.trim());
       const trouve = (c) => { const p = person(c.client) || {}; return sansAccent([name(c.client), c.topic, p.email, p.phone].join(" ")).includes(q); };
       // Pendant une recherche : toutes les demandes du client, quel que soit l'onglet ou le conseiller
@@ -857,11 +874,11 @@ const Chat = (() => {
       const scopeHtml = `<div class="inbox-scope" role="group" aria-label="Quels dossiers afficher">
         <button type="button" class="seg ${scope === "mine" ? "on" : ""}" data-scope="mine" aria-pressed="${scope === "mine"}" title="Les vôtres, et ceux qui n'ont pas encore de responsable">Mes dossiers</button>
         <button type="button" class="seg ${scope === "all" ? "on" : ""}" data-scope="all" aria-pressed="${scope === "all"}">Tous</button></div>`;
-      const listHtml = `${typeof Alertes !== "undefined" ? Alertes.card() : ""}${appelsHtml(ADM.calls)}${chercheHtml}${q ? `<p class="small muted inbox-res">${xs.length} demande${xs.length > 1 ? "s" : ""} trouvée${xs.length > 1 ? "s" : ""}, tous onglets confondus</p>` : `${scopeHtml}<div class="inbox-tabs" role="tablist">${tabsHtml}</div>`}
-        ${xs.length ? `<ul class="inbox-list">${xs.map(item).join("")}</ul>`
+      const listHtml = `${typeof Alertes !== "undefined" ? Alertes.card() : ""}${appelsHtml(ADM.calls)}${chercheHtml}${q ? `<p class="small muted inbox-res">${nbClients(xs)} client${nbClients(xs) > 1 ? "s" : ""} trouvé${nbClients(xs) > 1 ? "s" : ""}, tous onglets confondus</p>` : `${scopeHtml}<div class="inbox-tabs" role="tablist">${tabsHtml}</div>`}
+        ${xs.length ? `<ul class="inbox-list">${grouper(xs).map(groupItem).join("")}</ul>`
           : `<p class="small muted inbox-none">${q ? "Aucun client ne correspond à cette recherche." : filter === "todo" ? "Rien à traiter. Les nouvelles demandes des clients arrivent ici." : "Aucune conversation ici."}</p>`}`;
 
-      let right = `<div class="card chat-empty"><p class="muted">${ico("inbox")} Touchez une demande pour ouvrir la fiche du client.</p></div>`;
+      let right = `<div class="card chat-empty"><p class="muted">${ico("inbox")} Touchez un client pour ouvrir son dossier.</p></div>`;
       let c = null;
       if (openId && !refetch && opened?.id !== openId) right = `<div class="card chat-empty"><p class="muted">Ouverture de la fiche…</p></div>`;
       else if (openId) {
@@ -879,6 +896,9 @@ const Chat = (() => {
         if (c) {
           const who = person(c.client) || {};
           const mine = chats.filter(x => x.client === c.client);
+          // Ses demandes : d'abord celles en cours ou nouvelles, puis les clôturées ; les plus récentes en premier
+          const rang = { demande: 0, ouvert: 0, "fermé": 1 };
+          const demandes = mine.slice().sort((a, b) => (rang[a.status] ?? 1) - (rang[b.status] ?? 1) || String(b.updated_at).localeCompare(String(a.updated_at)));
           const docs = opened.docs;
           const pieces = S.dossiers.filter(d => d.client === c.client).flatMap(d => d.files.map(f => ({ ...f, dossier: d.title })));
           const letters = S.letters.filter(l => l.client === c.client).slice().reverse();
@@ -903,12 +923,12 @@ const Chat = (() => {
           else if (gerant) acts.push(pickTo("Réattribuer à…", "users"));
           if (c.status === "ouvert" && canAct) acts.push(`<button class="btn btn-ghost btn-sm" data-st="fermé">${ico("lock")} Clôturer le dossier</button>`);
           if (c.status === "fermé" && canAct) acts.push(`<button class="btn btn-ghost btn-sm" data-st="ouvert">${ico("lock-open")} Rouvrir le dossier</button>`);
-          if (c.status === "fermé" && gerant) acts.push(`<details class="owner-pick del-pick"><summary class="btn btn-ghost btn-sm btn-danger-ghost">${ico("trash-2")} Supprimer…</summary>
-              <div class="owner-pick-list" role="list"><button type="button" class="btn btn-ghost btn-sm" role="listitem" data-wipe="chat">${ico("folder-x")} Ce dossier seulement</button>
+          if (gerant) acts.push(`<details class="owner-pick del-pick"><summary class="btn btn-ghost btn-sm btn-danger-ghost">${ico("trash-2")} Supprimer…</summary>
+              <div class="owner-pick-list" role="list"><button type="button" class="btn btn-ghost btn-sm" role="listitem" data-wipe="chat">${ico("folder-x")} Cette demande seulement</button>
               <button type="button" class="btn btn-ghost btn-sm" role="listitem" data-wipe="client">${ico("user-x")} Tout le client (compte et dossiers)</button></div></details>`);
           const actions = acts.join("");
           const nDocs = docs.length + pieces.length;
-          const seg = [["conv", ico("message-circle") + " Messages"], ["docs", ico("paperclip") + ` Documents <span>${nDocs}</span>`], ["hist", ico("history") + ` Historique <span>${mine.length - 1 + letters.length}</span>`]]
+          const seg = [["conv", ico("message-circle") + " Messages"], ["docs", ico("paperclip") + ` Documents <span>${nDocs}</span>`], ["hist", ico("history") + ` Historique <span>${events.length + letters.length}</span>`]]
             .map(([k, l]) => `<button type="button" class="seg ${view === k ? "on" : ""}" data-view="${k}">${l}</button>`).join("");
           let body;
           if (view === "docs") {
@@ -923,7 +943,6 @@ const Chat = (() => {
                 <span class="small"><strong>${esc(f.name)}</strong><br><span class="muted">${esc(f.dossier || "")}</span></span></button></li>`).join("")}</ul>`
               : `<p class="muted">Aucun document pour ce client. Les photos et PDF envoyés dans la conversation, par lui ou par vous, apparaissent ici.</p>`}</div>`;
           } else if (view === "hist") {
-            const others = mine.filter(x => x.id !== c.id);
             const VERB = { "accepté": "accepté la demande", "transféré": "transféré le dossier", "repris": "repris le dossier", "rendu": "rendu le dossier", "réattribué": "réattribué le dossier" };
             const evName = (id) => id ? (id === me ? "vous" : first[id] || "un conseiller") : "";
             const evLine = (e) => { const who = e.actor === me ? "Vous" : first[e.actor] || "Un conseiller";
@@ -932,7 +951,6 @@ const Chat = (() => {
               return `<li><span>${ico("history")} <strong>${esc(who)}</strong> ${e.actor === me ? "avez" : "a"} ${VERB[e.kind] || esc(e.kind)}${to}${from}${e.reason ? ` — « ${esc(e.reason)} »` : ""}</span><span class="small muted">${esc(when(e.created_at))}</span></li>`; };
             body = `<div class="fiche-body stack">
               <h4>Historique du dossier</h4>${events.length ? `<ul class="hist-list">${events.map(evLine).join("")}</ul>` : `<p class="small muted">Rien pour l'instant : ici s'inscriront l'acceptation, les transferts, reprises et rendus.</p>`}
-              <h4>Ses demandes</h4>${others.length ? `<ul class="inbox-list">${others.map(item).join("")}</ul>` : `<p class="small muted">C'est sa première demande.</p>`}
               <h4>Ses courriers</h4>${letters.length ? `<ul class="hist-list">${letters.map(l => `<li><span>${ico("mail")} <strong>${esc(l.dest?.nom || l.subject || "Courrier")}</strong></span><span class="small muted">${fdate(l.created)} · ${esc(l.status || "")}</span></li>`).join("")}</ul>` : `<p class="small muted">Aucun courrier.</p>`}
             </div>`;
           } else {
@@ -943,12 +961,16 @@ const Chat = (() => {
           right = `<div class="card chat-box fiche">
             <div class="fiche-head">
               <span class="avatar lg" aria-hidden="true">${esc(initials(c.client))}</span>
-              <div class="fiche-id"><strong>${esc(name(c.client))}</strong>${fidele(c, true)}
+              <div class="fiche-id"><strong>Dossier de ${esc(name(c.client))}</strong>${fidele(c, true)}
                 <span class="small">${who.email ? `<a href="mailto:${esc(who.email)}">${esc(who.email)}</a>` : ""}${who.phone ? ` · <a href="tel:${esc(who.phone)}">${esc(who.phone)}</a>` : ""}</span>
-                <span class="fiche-motif">${ico("tag")} <span>Vient pour : <strong>${esc(c.topic)}</strong></span></span>
-                <span class="small muted">Depuis ${esc(day(c.created_at).toLowerCase())}</span>
-                <span class="small inbox-owner ${c.owner ? "" : "none"}">${ico(c.owner ? "user-round" : "user-round-x")} ${c.owner ? "Responsable : " : ""}${esc(ownerName(c))}</span></div>
-              ${stBadge(c.status)}</div>
+                <span class="small muted">${esc(resumeClient(c.client))}</span></div></div>
+            <h4 class="dem-titre">Ses demandes</h4>
+            <ul class="dem-grid">${demandes.map(x => `<li><a class="dem-card ${x.id === c.id ? "on" : ""}" href="#/admin/chat/${x.id}" ${x.id === c.id ? 'aria-current="true"' : ""}>
+              <strong>${esc(x.topic)}</strong>
+              <span class="small">${stBadge(x.status)} ${late(x) ? `<span class="badge late">${ico("alarm-clock")} 24 h</span>` : ""}</span>
+              <span class="small muted">${ico(x.owner ? "user-round" : "user-round-x")} ${esc(ownerName(x))} · ${esc(stamp((last[x.id] || x).created_at || x.updated_at))}</span></a></li>`).join("")}</ul>
+            <div class="dem-sel"><div class="dem-sel-titre">${ico("folder-open")} <strong>${esc(c.topic)}</strong> ${stBadge(c.status)}</div>
+              <span class="small muted">Demande du ${esc(new Date(c.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))} · ${c.owner ? "Responsable : " : ""}${esc(ownerName(c))}</span></div>
             <div class="btn-row chat-actions">${actions}${typeof Equipe !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-ask>${ico("message-circle-question")} Demander l'avis d'un collègue</button>` : ""}${typeof Sauvegarde !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-dossier-zip title="Conversation, documents et paiements dans un fichier .zip">${ico("download")} Télécharger le dossier</button>` : ""}</div>
             <div class="segs" role="tablist">${seg}</div>
             ${body}
@@ -1002,7 +1024,7 @@ const Chat = (() => {
         const all = b.dataset.wipe === "client", who = name(c.client);
         const msg = all
           ? `ATTENTION : suppression DÉFINITIVE de tout le client « ${who} ».\n\n• Son compte : il ne pourra plus se connecter.\n• TOUS ses dossiers : conversations, documents, demandes de paiement.\n\nRien ne pourra être récupéré. Pensez d'abord à « Télécharger le dossier » si vous voulez en garder une copie.\n(Les paiements déjà faits restent visibles dans votre compte Stripe.)`
-          : `ATTENTION : suppression DÉFINITIVE de ce dossier de « ${who} ».\n\n• La conversation, les documents envoyés et les demandes de paiement de ce dossier sont effacés.\n• Le compte du client reste : il pourra faire une nouvelle demande.\n\nRien ne pourra être récupéré. Pensez d'abord à « Télécharger le dossier » si vous voulez en garder une copie.\n(Les paiements déjà faits restent visibles dans votre compte Stripe.)`;
+          : `ATTENTION : suppression DÉFINITIVE de cette demande de « ${who} ».\n\n• La conversation, les documents envoyés et les demandes de paiement de cette demande sont effacés.\n• Le compte du client reste : il pourra faire une nouvelle demande.\n\nRien ne pourra être récupéré. Pensez d'abord à « Télécharger le dossier » si vous voulez en garder une copie.\n(Les paiements déjà faits restent visibles dans votre compte Stripe.)`;
         if (!confirm(msg)) return;
         const word = prompt('Pour confirmer, tapez le mot SUPPRIMER en majuscules :');
         if ((word || "").trim() !== "SUPPRIMER") return toast("Suppression annulée");
@@ -1021,7 +1043,7 @@ const Chat = (() => {
           r = await envoi(true);
         }
         if (!r.ok) { b.disabled = false; return toast(r.erreur); }
-        toast(all ? "Client supprimé définitivement" : "Dossier supprimé définitivement");
+        toast(all ? "Client supprimé définitivement" : "Demande supprimée définitivement");
         location.hash = "#/admin/chat";
       });
       pane.querySelectorAll("[data-st]").forEach(b => b.onclick = async () => {

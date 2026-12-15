@@ -1515,3 +1515,15 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
   .notif-tab { white-space: normal; text-align: center; line-height: 1.2; flex-wrap: nowrap; border-radius: 12px; padding: 6px 8px; }
   .notif-tab:nth-child(2) { flex-grow: 2.4; }
 }
+
+/* Dossier client : une ligne par client dans la liste, ses demandes en cases séparées dans la fiche */
+.inbox-count { display: flex; align-items: center; gap: 4px; color: var(--accent-ink); font-weight: 600; }
+.inbox-count .lucide { width: 14px; height: 14px; }
+.dem-titre { margin: 14px 0 8px; font-size: .95rem; }
+.dem-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 8px; }
+.dem-card { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 12px; color: var(--ink); text-decoration: none; min-width: 0; overflow-wrap: anywhere; height: 100%; }
+.dem-card:hover { border-color: #8f99a5; }
+.dem-card.on { border: 2px solid var(--accent); padding: 9px 11px; background: var(--accent-soft); }
+.dem-card .lucide { width: 14px; height: 14px; vertical-align: -2px; }
+.dem-sel { margin: 14px 0 4px; padding-top: 12px; border-top: 1px solid var(--rule); display: grid; gap: 2px; }
+.dem-sel-titre { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 1.02rem; }
