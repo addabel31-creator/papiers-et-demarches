@@ -315,36 +315,21 @@ Views.compte = (el, [tab], query) => {
     }).catch(e => { console.error(e); const box = pane.querySelector("#accDocs"); if (box) box.innerHTML = `<p class="muted">Documents introuvables pour le moment. Réessayez dans un instant.</p>`; });
   }
   if (tab === "profil") {
-    const a = me.address && typeof me.address === "object" ? me.address : { street: me.address || "" };
     pane.innerHTML = `<div class="card" style="max-width:640px"><form id="fp" novalidate>
       <dl class="recap" style="margin-bottom:18px">
-        <dt>Prénom et nom</dt><dd>${esc(me.name)}</dd>
-        ${me.birth ? `<dt>Date de naissance</dt><dd>${fdate(me.birth + "T12:00")}</dd>` : ""}
-        <dt>E-mail</dt><dd>${esc(me.email)} ${me.verified ? `<span class="badge ok">${ico("check")} validé</span>` : ""}</dd>
+        <dt>Prénom</dt><dd>${esc(me.first || "")}</dd>
+        <dt>Nom</dt><dd>${esc(me.last || "")}</dd>
+        <dt>E-mail</dt><dd>${esc(me.email)}</dd>
       </dl>
-      <p class="small muted" style="margin-top:-8px">Pour modifier votre nom, votre date de naissance ou votre e-mail, contactez-nous : ce sont vos informations d'identité.</p>
-      <div class="field"><label for="pfPhone">Téléphone</label><input id="pfPhone" name="phone" type="tel" autocomplete="tel" value="${esc(me.phone)}"></div>
-      <fieldset class="field" style="border:0;padding:0;margin:0 0 4px"><legend style="font-weight:600;margin-bottom:8px">Adresse postale</legend>
-        <div class="field"><label for="pfStreet">Numéro et rue</label><input id="pfStreet" name="street" autocomplete="address-line1" value="${esc(a.street)}"></div>
-        <div class="field"><label for="pfExtra">Complément (bâtiment, étage…) – facultatif</label><input id="pfExtra" name="extra" autocomplete="address-line2" value="${esc(a.extra)}"></div>
-        <div class="grid-2"><div class="field"><label for="pfZip">Code postal</label><input id="pfZip" name="zip" inputmode="numeric" autocomplete="postal-code" maxlength="5" value="${esc(a.zip)}"></div>
-        <div class="field"><label for="pfCity">Ville</label><input id="pfCity" name="city" autocomplete="address-level2" value="${esc(a.city)}"></div></div>
-      </fieldset>
-      <div class="field"><label for="pfType">Type de compte</label><select id="pfType" name="type"><option value="particulier" ${me.type === "particulier" ? "selected" : ""}>Particulier</option><option value="entreprise" ${me.type === "entreprise" ? "selected" : ""}>Entreprise</option></select></div>
-      <div class="field"><label for="pfLang">Langue des réponses de votre conseiller</label><select id="pfLang" name="lang">${LANGUES_CLIENT.map(l => `<option value="${l.id}" ${l.id === (me.lang || "FR") ? "selected" : ""} lang="${l.id.toLowerCase()}">${esc(l.nom)}</option>`).join("")}</select>
-        <p class="small muted" style="margin:6px 0 0">Votre conseiller vous écrit en français : ses messages sont traduits automatiquement dans cette langue.</p></div>
+      <div class="field"><label for="pfPhone">Téléphone</label><input id="pfPhone" name="phone" type="tel" autocomplete="tel" value="${esc(me.phone || "")}"></div>
       <button class="btn btn-primary">Enregistrer</button></form></div>`;
     pane.querySelector("#fp").onsubmit = async (e) => {
       e.preventDefault();
-      const f = Object.fromEntries(new FormData(e.target));
-      const phone = f.phone.trim();
+      const phone = new FormData(e.target).get("phone").trim();
       if (phone && Store.normPhone(phone).length < 9) return toast("Indiquez un numéro de téléphone valide");
-      const zip = f.zip.trim();
-      if (zip && !/^\d{5}$/.test(zip)) return toast("Le code postal contient 5 chiffres");
-      const address = { street: f.street.trim(), extra: f.extra.trim(), zip, city: f.city.trim() };
       const btn = e.target.querySelector("button.btn-primary");
       btn.disabled = true;
-      try { if (typeof I18n !== "undefined" && I18n.actif) I18n.set(f.lang, { compte: false }); await Store.updateMe({ phone, address, type: f.type, lang: f.lang }); toast("Profil enregistré"); }
+      try { await Store.updateMe({ phone }); toast("Profil enregistré"); }
       catch (err) { toast(err.message); }
       finally { btn.disabled = false; }
     };

@@ -758,34 +758,24 @@ const Chat = (() => {
   }
 
   function newRequest(el, shell, chats, preset, opts) {
-    let topic = preset;
-    const draw = () => {
-      el.innerHTML = shell(`${pastList(chats, null, "#/chat/", true)}<div class="card chat-new">
-        ${!topic ? `<h2 class="guide-q">C'est à quel sujet ?</h2>
-          <div class="tiles">${TOPICS().map(t => `<button type="button" class="tile" data-topic="${esc(t.label)}"><span class="tile-ico">${ico(t.icon)}</span><span class="tile-text"><strong>${esc(t.label)}</strong></span>${ico("chevron-right")}</button>`).join("")}</div>`
-        : `<p class="chat-topic">${ico("tag")} <strong>${esc(topic)}</strong> <button type="button" class="linklike" data-change>Changer</button></p>
-          <form class="stack" data-ask>
-            <div class="field"><label for="chatQ">Votre question</label>
-              <textarea id="chatQ" maxlength="2000" required placeholder="Expliquez votre situation en quelques phrases. Par exemple : j'ai reçu une lettre de la CAF qui me demande de rembourser 400 €, je ne comprends pas pourquoi."></textarea></div>
-            <p class="small muted" style="margin:0">${ico("lock")} Ne mettez pas de mot de passe ni de numéro de carte bancaire.</p>
-            <p class="small muted" style="margin:0">Écrivez votre demande, un conseiller la prend en charge et vous répond dans les plus brefs délais.<br>
-            * Nos tarifs sont dans l'onglet <a href="#/tarifs">Tarification</a>. Pour toute demande spécifique ou personnalisée, votre conseiller étudiera votre demande et vous proposera un devis avant de commencer.</p>
-            <button class="btn btn-primary">${ico("send")} Envoyer ma demande</button></form>`}
+    const topic = preset || "Demande";
+    el.innerHTML = shell(`${pastList(chats, null, "#/chat/", true)}<div class="card chat-new">
+        <h2 class="guide-q">Écrire à un conseiller</h2>
+        <form class="stack" data-ask>
+          <div class="field"><label for="chatQ">Votre message</label>
+            <textarea id="chatQ" maxlength="2000" required placeholder="Expliquez simplement ce dont vous avez besoin."></textarea></div>
+          <p class="small muted" style="margin:0">${ico("lock")} Ne mettez pas de mot de passe ni de numéro de carte bancaire.</p>
+          <button class="btn btn-primary">${ico("send")} Envoyer ma demande</button></form>
       </div>`);
-      el.querySelectorAll("[data-topic]").forEach(b => b.onclick = () => { topic = b.dataset.topic; draw(); el.querySelector("#chatQ")?.focus(); });
-      el.querySelector("[data-change]")?.addEventListener("click", () => { topic = null; draw(); });
-      const f = el.querySelector("[data-ask]");
-      if (f) f.onsubmit = async (e) => {
-        e.preventDefault();
-        const q = el.querySelector("#chatQ").value.trim(); if (!q) return;
-        const btn = f.querySelector("button"); btn.disabled = true;
-        try { const c = await request(topic, q); toast("Demande envoyée"); location.hash = "#/chat/" + c.id; }
-        catch (err) { toast(err.message); btn.disabled = false; }
-      };
+    const f = el.querySelector("[data-ask]");
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const q = el.querySelector("#chatQ").value.trim(); if (!q) return;
+      const btn = f.querySelector("button"); btn.disabled = true;
+      try { const c = await request(topic, q); toast("Demande envoyée"); location.hash = "#/chat/" + c.id; }
+      catch (err) { toast(err.message); btn.disabled = false; }
     };
-    draw();
   }
-
   /* Le client choisit la langue dans laquelle il lit les réponses (gardée dans son compte) */
   const choixLangue = () => {
     const cur = Store.me()?.lang || "FR";
