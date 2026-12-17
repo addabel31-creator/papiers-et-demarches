@@ -653,7 +653,7 @@ const Chat = (() => {
       el.innerHTML = shell(`<div class="card chat-gate">
         <span class="tile-ico">${ico("message-circle")}</span>
         <h2>${choisi ? esc(choisi) : "Écrire à un conseiller"}</h2>
-        <p>Pour continuer, créez votre compte. Le conseiller vous écrit ici, et dépose votre dossier fini dans votre espace.</p>
+        <p>Indiquez votre prénom et votre e-mail pour échanger avec votre conseiller et recevoir votre dossier dans votre espace.</p>
         <form class="stack" id="magicForm" novalidate style="text-align:left">
           <div class="field"><label for="mFirst">Votre prénom</label><input id="mFirst" autocomplete="given-name" required></div>
           <div class="field"><label for="mEmail">Votre e-mail</label><input id="mEmail" type="email" autocomplete="email" required></div>
