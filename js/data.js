@@ -15,7 +15,7 @@ const BRAND = {
   tagline: "Votre conseiller pour toutes vos démarches administratives",
   phone: "05 00 00 00 00",
   email: "addora.official@gmail.com",
-  address: "12 rue Exemple, 31000 Toulouse",
+  address: "19 avenue Churchill, 31100 Toulouse",
   siret: "493 594 691 00021",
   hours: "Horaires : à compléter",
 };
