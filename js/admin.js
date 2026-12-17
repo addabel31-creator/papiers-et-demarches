@@ -306,8 +306,10 @@ Views.admin = (el, [tab, sub], query) => {
   }
 
   if (tab === "clients" && !PAID_OFFERS) {
-    // Liste simple : chaque client ouvre sa fiche (sa dernière demande)
-    const people = S.users.filter(u => !u.role || u.role === "client");
+    // Liste simple : seuls les clients qui ont envoyé un premier message (une demande)
+    // apparaissent ici. Un compte créé sans message ne crée ni fiche ni alerte :
+    // l'ouverture commence au premier message envoyé.
+    let people = S.users.filter(u => !u.role || u.role === "client");
     pane.innerHTML = `<div class="card"><p class="muted">Chargement…</p></div>`;
     Promise.all([
       sb.from("chats").select("id,client,updated_at").order("updated_at", { ascending: false }),
@@ -315,11 +317,12 @@ Views.admin = (el, [tab, sub], query) => {
       sb.rpc("staff_directory"),
     ]).then(([{ data }, { data: vus }, { data: staff }]) => {
       const lastChat = {}; (data || []).forEach(c => { if (!lastChat[c.client]) lastChat[c.client] = c.id; });
+      people = people.filter(u => lastChat[u.id]); // pas de message envoyé = pas encore d'ouverture
       const vu = Object.fromEntries((vus || []).map(v => [v.client, v]));
       const who = (id) => id === me.id ? "vous" : (staff || []).find(t => t.id === id)?.first_name || "un conseiller";
       const seenLine = (u) => vu[u.id]
         ? `<span class="small muted">${ico("eye")} Ouvert par ${esc(who(vu[u.id].seen_by))}, le ${fdate(vu[u.id].seen_at)}</span>`
-        : `<span class="small client-new">${ico("circle-dot")} Nouveau client, pas encore ouvert</span>`;
+        : `<span class="small client-new">${ico("circle-dot")} Premier message reçu, pas encore ouvert</span>`;
       // Les clients pas encore ouverts d'abord
       people.sort((a, b) => (!!vu[a.id]) - (!!vu[b.id]));
       const ini = (u) => ((u.first || "")[0] || "") + ((u.last || "")[0] || "") || "?";
@@ -330,7 +333,7 @@ Views.admin = (el, [tab, sub], query) => {
             <span class="small muted">${esc(u.email || "")}${u.phone ? " · " + esc(u.phone) : ""}</span>
             ${seenLine(u)}
             <span class="small">${lastChat[u.id] ? `${ico("folder-open")} Ouvrir sa fiche` : `<span class="muted">Pas encore de demande</span>${vu[u.id] ? "" : ` <button type="button" class="btn btn-ghost btn-sm" data-mark-seen="${u.id}">${ico("eye")} Marquer comme vu</button>`}`}</span></span>
-        ${lastChat[u.id] ? "</a>" : "</div>"}</li>`).join("")}</ul>` : `<div class="card empty">Aucun client pour l'instant.</div>`;
+        ${lastChat[u.id] ? "</a>" : "</div>"}</li>`).join("")}</ul>` : `<div class="card empty">Aucun client n'a encore envoyé de message.</div>`;
       pane.querySelectorAll("[data-seen]").forEach(a => a.addEventListener("click", () => { sb.rpc("client_mark_seen", { p_client: a.dataset.seen }); }));
       pane.querySelectorAll("[data-mark-seen]").forEach(b => b.onclick = async () => {
         b.disabled = true;

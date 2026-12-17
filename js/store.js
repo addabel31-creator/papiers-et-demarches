@@ -104,12 +104,16 @@ const Store = (() => {
       state.rdvs = (rs.data || []).map(mapRdv);
       state.letters = (ls.data || []).map(mapLetter);
       state.users = (us.data || []).map(mapProfile);
-      state.notifications = ns.data || [];
+      // Pas d'alerte à la création du compte : seule la première demande
+      // (premier message envoyé) signale l'ouverture au conseiller.
+      state.notifications = (ns.data || []).filter(n => n.kind !== "client" && !/nouveau client/i.test(n.title || ""));
       if (staff && !channel) {
         // Back-office ouvert : chaque nouvelle notification arrive en direct
         channel = sb.channel("notifs").on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications" }, async (p) => {
-          toast(p.new.title + " — " + (p.new.body || ""));
-          if (typeof Alertes !== "undefined") Alertes.ding(Alertes.typeDe(p.new.kind, p.new.title));
+          if (p.new.kind !== "client" && !/nouveau client/i.test(p.new.title || "")) {
+            toast(p.new.title + " — " + (p.new.body || ""));
+            if (typeof Alertes !== "undefined") Alertes.ding(Alertes.typeDe(p.new.kind, p.new.title));
+          }
           if (typeof Pastilles !== "undefined") setTimeout(() => Pastilles.refresh({ silent: true }), 1500); // points à jour, sans 2e sonnerie
           await load();
         }).subscribe();
