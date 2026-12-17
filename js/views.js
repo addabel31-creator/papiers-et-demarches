@@ -596,7 +596,7 @@ Views.tarifs = (el, params, query) => {
         ds.map(d => `<tr id="tarif-${d.id}"><td><a href="#/demarche/${d.id}">${esc(d.title)}</a></td><td data-l="Tarif"><strong>${euro(Store.demPrice(d, "complet"))}</strong></td></tr>`).join("");
     }).join("")}</tbody></table></div>
   <div class="grid-2 section">
-    <div class="sheet"><h2>Courriers</h2><table><tbody><tr><td>${LETTER_SERVICE.label}<br><span class="small muted">Un conseiller rédige votre lettre à l'administration, à partir de votre situation : demande, relance, contestation ou courrier spécifique. La lettre est déposée dans votre espace client, où vous pouvez la visualiser et la télécharger.</span></td><td><strong>${priceOr(Store.letterServicePrice())}</strong></td></tr></tbody></table></div>
+    <div class="sheet"><h2>Courriers</h2><table><tbody><tr><td>${LETTER_SERVICE.label}<br><span class="small muted">Un conseiller rédige votre courrier à l'administration, à partir de votre situation : demande, relance, contestation ou courrier spécifique. La lettre est déposée dans votre espace client, où vous pouvez la visualiser et la télécharger.</span></td><td><strong>${priceOr(Store.letterServicePrice())}</strong></td></tr></tbody></table></div>
     <div class="sheet"><h2>Rendez-vous conseiller</h2><table><tbody>${RDV_DURATIONS.map(r => `<tr><td>${r.label}</td><td><strong>${euro(Store.rdvPrice(r.id))}</strong></td></tr>`).join("")}</tbody></table></div>
   </div></div>`;
   const cible = query?.get("demarche");
