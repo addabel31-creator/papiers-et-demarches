@@ -104,13 +104,20 @@ Views.rdv = (el, _p, query) => {
    prénom, nom et e-mail la première fois.
    Les anciennes adresses #/compte/connexion, /inscription, /verification,
    /oubli et /nouveau-mdp arrivent toutes ici. */
+/* Deux limites Supabase différentes, deux messages différents :
+   - même e-mail : un lien toutes les 60 secondes ("only request this after N seconds") ;
+   - plafond d'e-mails du projet ("email rate limit exceeded") : attendre une minute
+     ne sert à rien, il faut utiliser le dernier lien reçu ou réessayer plus tard. */
 function authError(err) {
   const m = String(err?.message || err || "");
-  if (/rate limit|too many|only request this after|security purposes/i.test(m)) return "Trop de demandes en peu de temps. Patientez une minute puis réessayez.";
-  if (/invalid.*email|email.*invalid|unable to validate email/i.test(m)) return "Cet e-mail ne semble pas valide.";
-  if (/signups? not allowed|disabled/i.test(m)) return "L'entrée dans l'espace est momentanément fermée. Contactez-nous.";
-  if (/network|fetch/i.test(m)) return "Connexion impossible. Vérifiez votre accès à Internet.";
-  return "Envoi impossible pour le moment. Patientez une minute puis réessayez.";
+  const after = m.match(/only request this after (\d+) seconds/i);
+  if (after) return { wait: Number(after[1]) + 2, msg: `Un lien vient déjà d'être envoyé à cet e-mail. Regardez votre boîte e-mail, ou réessayez dans ${after[1]} secondes.` };
+  if (/email rate limit|over_email_send_rate_limit/i.test(m)) return { wait: 300, msg: "Trop d'e-mails ont été envoyés en peu de temps. Utilisez le dernier lien reçu, il reste valable. Sinon, réessayez dans une heure." };
+  if (/rate limit|too many|security purposes/i.test(m)) return { wait: 60, msg: "Trop de demandes en peu de temps. Regardez votre boîte e-mail, ou réessayez dans une minute." };
+  if (/invalid.*email|email.*invalid|unable to validate email/i.test(m)) return { wait: 0, msg: "Cet e-mail ne semble pas valide." };
+  if (/signups? not allowed|disabled/i.test(m)) return { wait: 0, msg: "L'entrée dans l'espace est momentanément fermée. Contactez-nous." };
+  if (/network|fetch/i.test(m)) return { wait: 0, msg: "Connexion impossible. Vérifiez votre accès à Internet." };
+  return { wait: 0, msg: "Envoi impossible pour le moment. Réessayez dans quelques minutes." };
 }
 
 /* Formulaire d'entrée partagé (Mon espace + écrire à un conseiller).
@@ -133,7 +140,26 @@ function magicFormHTML() {
 }
 function wireMagicForm(el, next) {
   let mode = Store.knownClient() ? "retour" : "nouveau";
+  let sending = false;
+  /* Dernier envoi gardé sur l'appareil : recharger la page ne renvoie pas un lien,
+     et le bouton reste bloqué le temps que Supabase accepte un nouvel envoi. */
+  let cooldownUntil = 0;
+  try {
+    const last = JSON.parse(localStorage.getItem("pd_magic_last") || "null");
+    if (last?.at) cooldownUntil = Math.max(0, last.at + 60000);
+  } catch {}
   const names = el.querySelector("[data-magic-names]"), hint = el.querySelector("[data-magic-hint]");
+  const submitBtn = () => el.querySelector(".magic-submit");
+  const waitLeft = () => Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
+  function refreshBtn() {
+    const btn = submitBtn(); if (!btn) return;
+    const left = waitLeft();
+    btn.disabled = sending || left > 0;
+    btn.innerHTML = sending ? "Envoi en cours…"
+      : left > 0 ? `Réessayer dans ${left >= 60 ? Math.ceil(left / 60) + " min" : left + " s"}`
+      : mode === "retour" ? "Connexion" : ico("mail") + " Recevoir mon lien de connexion";
+  }
+  const timer = setInterval(() => { if (!el.isConnected) return clearInterval(timer); if (waitLeft() > 0 || sending) refreshBtn(); }, 1000);
   const setMode = (m) => {
     mode = m;
     names.hidden = m === "retour";
@@ -144,27 +170,41 @@ function wireMagicForm(el, next) {
       const on = b.dataset.magicMode === m;
       b.classList.toggle("btn-primary", on); b.classList.toggle("btn-ghost", !on);
     });
-    const submit = el.querySelector(".magic-submit");
-    if (submit) submit.innerHTML = m === "retour" ? "Connexion" : ico("mail") + " Recevoir mon lien de connexion";
+    refreshBtn();
   };
   el.querySelectorAll("[data-magic-mode]").forEach(b => b.onclick = () => setMode(b.dataset.magicMode));
+  refreshBtn();
   const form = el.querySelector("form");
   form.onsubmit = async (e) => {
     e.preventDefault();
+    if (sending) return; // un seul envoi par clic, jamais de double demande
+    const left = waitLeft();
+    if (left > 0) return toast(`Un lien vient déjà d'être envoyé. Regardez votre boîte e-mail, ou réessayez dans ${left} secondes.`);
     const email = el.querySelector("#mEmail").value.trim().toLowerCase();
     const first = mode === "nouveau" ? el.querySelector("#mFirst").value.trim() : "";
     const last = mode === "nouveau" ? el.querySelector("#mLast").value.trim() : "";
     if (mode === "nouveau" && (!first || !last)) return toast("Indiquez votre prénom et votre nom");
     if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Cet e-mail ne semble pas valide");
     if (!el.querySelector("#mCgv").checked) return toast("Acceptez les conditions pour continuer");
-    const btn = form.querySelector(".magic-submit");
-    if (btn) btn.disabled = true;
-    const r = await Store.magicLink({ first, last, email, next: next || "compte" });
-    if (btn) btn.disabled = false;
-    if (!r.ok) return toast(authError(r.error));
-    el.querySelector("#magicDone").innerHTML = `<div class="notice" style="margin-top:14px">${ico("mail-check")}<p><strong>Regardez votre e-mail.</strong> Nous avons envoyé un lien à ${esc(email)}. Cliquez sur le bouton dans l'e-mail pour entrer dans votre espace. Pensez aux courriers indésirables.</p></div>`;
+    sending = true; refreshBtn();
+    let r;
+    try { r = await Store.magicLink({ first, last, email, next: next || "compte" }); }
+    catch (err) { r = { ok: false, error: err }; }
+    sending = false;
+    if (!r.ok) {
+      const info = authError(r.error);
+      if (info.wait > 0) cooldownUntil = Date.now() + info.wait * 1000;
+      refreshBtn();
+      el.querySelector("#magicDone").innerHTML = `<div class="notice" style="margin-top:14px">${ico("mail")}<p>${esc(info.msg)}</p></div>`;
+      return toast(info.msg);
+    }
+    cooldownUntil = Date.now() + 60000;
+    try { localStorage.setItem("pd_magic_last", JSON.stringify({ email, at: Date.now() })); } catch {}
+    refreshBtn();
+    el.querySelector("#magicDone").innerHTML = `<div class="notice" style="margin-top:14px">${ico("mail-check")}<p><strong>Regardez votre e-mail.</strong> Nous avons envoyé un lien à ${esc(email)}. Cliquez sur le bouton dans l'e-mail pour entrer dans votre espace. Pensez aux courriers indésirables. Inutile de redemander un lien tout de suite : celui-ci reste valable.</p></div>`;
   };
 }
+
 
 function authView(el, _tab, query) {
   const next = query?.get("next") || "";
