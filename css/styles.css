@@ -1558,3 +1558,9 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .retour-conseiller:hover, .retour-conseiller:focus-visible { background: #0b6b61; color: #fff; }
 .retour-conseiller .lucide { width: 19px; height: 19px; }
 @media (max-width: 760px) { .retour-conseiller { bottom: calc(84px + env(safe-area-inset-bottom)); } }
+
+/* Suppressions gérant : cocher, tout cocher, effacer la sélection ou tout en une fois */
+.sel-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0 12px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--soft); }
+.sel-check { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; cursor: pointer; min-height: 36px; }
+.sel-check input[type="checkbox"] { width: 22px; height: 22px; accent-color: #c4321f; flex: none; cursor: pointer; }
+.dep-file .sel-check { font-size: .82rem; }

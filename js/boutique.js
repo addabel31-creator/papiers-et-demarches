@@ -2,7 +2,8 @@
    Les documents envoyés par les clients en face de vous via l'affiche A4 (QR code),
    à part des demandes et des conversations. */
 const Boutique = (() => {
-  let filter = "nouveau", timer = null, cropping = false;
+  let filter = "nouveau", timer = null, cropping = false, deleting = false;
+  const selDep = new Set(), selFile = new Set(); // sélection gérant, gardée pendant les rafraîchissements
 
   async function badge() {
     const { count } = await sb.from("depots").select("id", { count: "exact", head: true }).eq("status", "nouveau");
@@ -39,6 +40,7 @@ const Boutique = (() => {
       const fileCard = (d, f) => {
         const u = urls[f.path] || "#", pdf = f.mime === "application/pdf", crop = isCropped(f);
         return `<li class="dep-file">
+          ${gerant ? `<label class="sel-check"><input type="checkbox" data-sel-file="${esc(f.path)}" data-dep="${d.id}" ${selFile.has(f.path) ? "checked" : ""}> Cocher ce document</label>` : ""}
           <a href="${esc(u)}" target="_blank" rel="noopener" aria-label="Ouvrir ${esc(f.name)}">${pdf ? `<span class="dep-pdf">${ico("file-text")} PDF</span>` : `<img src="${esc(u)}" alt="" loading="lazy">`}</a>
           <span class="dep-badge ${crop ? "crop" : "orig"}">${crop ? "PDF recadré" : pdf ? "PDF original" : "Photo originale"}</span>
           <span class="small">${esc(f.name)}</span>
@@ -50,7 +52,7 @@ const Boutique = (() => {
       const item = (d) => {
         const n = (d.files || []).length, who = [d.first_name, d.last_name].filter(Boolean).join(" ");
         return `<li class="dep-item ${d.status === "nouveau" ? "new" : ""}">
-          <div class="dep-top"><strong>${ico("user-round")} ${esc(who)}</strong><span class="small muted">${when(d.created_at)} · ${n} document${n > 1 ? "s" : ""}</span></div>
+          <div class="dep-top"><strong>${gerant ? `<label class="sel-check"><input type="checkbox" data-sel-dep="${d.id}" ${selDep.has(d.id) ? "checked" : ""}> </label>` : ""}${ico("user-round")} ${esc(who)}</strong><span class="small muted">${when(d.created_at)} · ${n} document${n > 1 ? "s" : ""}</span></div>
           ${d.status === "traité" && d.handled_at ? `<p class="small muted" style="margin:4px 0 0">Traité par ${esc(first(d.handled_by))}, ${when(d.handled_at)}</p>` : ""}
           <ul class="dep-files">${(d.files || []).map(f => fileCard(d, f)).join("")}</ul>
           <div class="dep-acts">${n ? `<button type="button" class="btn btn-primary btn-sm" data-dl-all="${d.id}">${ico("download")} Tout télécharger</button>` : ""}${(d.files || []).some(f => f.mime !== "application/pdf" && !isCropped(f)) ? `<button type="button" class="btn btn-primary btn-sm" data-crop-all="${d.id}">${ico("crop")} Recadrer les photos</button>` : ""}${d.status === "nouveau"
@@ -60,9 +62,13 @@ const Boutique = (() => {
       };
       pane.innerHTML = `<div class="card">
         <div class="dep-head"><h2 style="margin:0">${ico("store")} Dépôts en boutique</h2>
-          <span class="dep-head-acts"><a class="btn btn-ghost btn-sm" href="../depot/affiche.html?v=20261217182937" target="_blank" rel="noopener">${ico("printer")} Imprimer le QR code A4</a>
+          <span class="dep-head-acts"><a class="btn btn-ghost btn-sm" href="../depot/affiche.html?v=20261217184000" target="_blank" rel="noopener">${ico("printer")} Imprimer le QR code A4</a>
           ${gerant ? `<button type="button" class="btn btn-ghost btn-sm danger" data-dep-del-all>${ico("trash-2")} Tout effacer les dépôts</button>` : ""}</span></div>
-        ${gerant ? `<p class="small muted" style="margin:0 0 10px">Gérant : vous seul pouvez effacer un document, un dépôt ou tous les dépôts (photos et PDF). Effacement définitif, sans retour possible.</p>` : ""}
+        ${gerant ? `<p class="small muted" style="margin:0 0 10px">Gérant : vous seul pouvez effacer. Cochez des dépôts ou des documents, puis « Effacer la sélection », ou « Tout effacer les dépôts » pour tout en une fois. Effacement définitif, sans retour possible.</p>
+        <div class="sel-bar"><label class="sel-check"><input type="checkbox" data-sel-all> Tout cocher (dépôts affichés)</label>
+          <span class="small" data-sel-count></span>
+          <button type="button" class="btn btn-ghost btn-sm danger" data-sel-del disabled>${ico("trash-2")} Effacer la sélection</button>
+          <span class="small muted" data-del-progress role="status"></span></div>` : ""}
         <div class="inbox-tabs" role="tablist" style="margin-bottom:14px">
           <button type="button" class="inbox-tab ${filter === "nouveau" ? "on" : ""}" data-f="nouveau">À traiter <span>${nNew}</span></button>
           <button type="button" class="inbox-tab ${filter === "traité" ? "on" : ""}" data-f="traité">Traités</button></div>
@@ -185,6 +191,71 @@ const Boutique = (() => {
         } catch { toast("Enregistrement impossible, réessayez"); }
         b.disabled = false;
       });
+      // Gérant seulement : sélection en lot (dépôts entiers et/ou documents cochés)
+      const selCount = () => selDep.size + [...selFile].filter(p => !data.some(d => selDep.has(d.id) && (d.files || []).some(f => f.path === p))).length;
+      const paintSel = () => {
+        const c = pane.querySelector("[data-sel-count]"), btn = pane.querySelector("[data-sel-del]"), all = pane.querySelector("[data-sel-all]");
+        if (c) c.textContent = selCount() ? `${selCount()} élément${selCount() > 1 ? "s" : ""} coché${selCount() > 1 ? "s" : ""}` : "Rien de coché";
+        if (btn) btn.disabled = !selCount() || deleting;
+        if (all) { all.checked = data.length > 0 && data.every(d => selDep.has(d.id)); all.indeterminate = !all.checked && data.some(d => selDep.has(d.id)); }
+      };
+      pane.querySelectorAll("[data-sel-dep]").forEach(cb => cb.onchange = () => { cb.checked ? selDep.add(cb.dataset.selDep) : selDep.delete(cb.dataset.selDep); paintSel(); });
+      pane.querySelectorAll("[data-sel-file]").forEach(cb => cb.onchange = () => { cb.checked ? selFile.add(cb.dataset.selFile) : selFile.delete(cb.dataset.selFile); paintSel(); });
+      const selAll = pane.querySelector("[data-sel-all]");
+      if (selAll) selAll.onchange = () => {
+        data.forEach(d => selAll.checked ? selDep.add(d.id) : selDep.delete(d.id));
+        pane.querySelectorAll("[data-sel-dep]").forEach(cb => cb.checked = selAll.checked);
+        paintSel();
+      };
+      paintSel();
+      // Supprime des fichiers du stockage par lots de 100 et VÉRIFIE le nombre réellement effacé :
+      // un refus silencieux des droits (RLS) ne doit jamais passer pour un succès ni boucler.
+      const removeFiles = async (paths, progress) => {
+        let done = 0;
+        for (let i = 0; i < paths.length; i += 100) {
+          const lot = paths.slice(i, i + 100);
+          const { data: removed, error } = await sb.storage.from("depots").remove(lot);
+          if (error) throw new Error("Stockage : " + error.message);
+          if ((removed || []).length < lot.length) throw new Error(`Stockage : ${lot.length - (removed || []).length} fichier(s) refusé(s) par les droits de suppression Supabase (rôle gérant à vérifier dans la base). Rien d'autre n'a été effacé après ce refus.`);
+          done += lot.length; if (progress) progress(done, paths.length);
+        }
+        return done;
+      };
+      const deleteDepots = async (rows, progress) => {
+        const ps = rows.flatMap(d => (d.files || []).map(f => f.path));
+        await removeFiles(ps, progress);
+        const { data: gone, error } = await sb.from("depots").delete().in("id", rows.map(d => d.id)).select("id");
+        if (error) throw new Error("Base : " + error.message);
+        if ((gone || []).length < rows.length) throw new Error(`Base : suppression refusée pour ${rows.length - (gone || []).length} dépôt(s) (droits RLS, rôle gérant à vérifier dans Supabase).`);
+        return ps.length;
+      };
+      const selDel = pane.querySelector("[data-sel-del]");
+      if (selDel) selDel.onclick = async () => {
+        const depRows = data.filter(d => selDep.has(d.id));
+        const fileJobs = data.filter(d => !selDep.has(d.id)).map(d => [d, (d.files || []).filter(f => selFile.has(f.path))]).filter(([, fs]) => fs.length);
+        const nFic = depRows.reduce((s, d) => s + (d.files || []).length, 0) + fileJobs.reduce((s, [, fs]) => s + fs.length, 0);
+        if (!depRows.length && !fileJobs.length) return;
+        if (!confirm(`ATTENTION : effacement DÉFINITIF de la sélection ?\n\n${depRows.length} dépôt(s) entier(s) et ${nFic} document(s) au total (photos et PDF), sans retour possible.`)) return;
+        if (prompt("Pour confirmer cet effacement définitif, écrivez EFFACER :") !== "EFFACER") { toast("Effacement annulé"); return; }
+        deleting = true; paintSel();
+        const prog = pane.querySelector("[data-del-progress]");
+        try {
+          let done = 0; const total = depRows.length + fileJobs.length;
+          const step = () => { if (prog) prog.textContent = `Effacement ${++done} sur ${total}…`; };
+          for (const [d, fs] of fileJobs) {
+            await removeFiles(fs.map(f => f.path));
+            const list = (d.files || []).filter(f => !selFile.has(f.path));
+            const { data: upd, error } = await sb.from("depots").update({ files: list }).eq("id", d.id).select("id");
+            if (error) throw new Error("Base : " + error.message);
+            if (!upd?.length) throw new Error("Base : mise à jour refusée (droits RLS, rôle gérant à vérifier dans Supabase).");
+            step();
+          }
+          if (depRows.length) { await deleteDepots(depRows); done = total; if (prog) prog.textContent = `Effacement ${done} sur ${total}…`; }
+          selDep.clear(); selFile.clear();
+          toast(`Sélection effacée définitivement : ${depRows.length} dépôt(s), ${nFic} document(s)`);
+        } catch (e) { console.error(e); toast(e.message || "Effacement refusé ou incomplet"); }
+        deleting = false; draw(true);
+      };
       pane.querySelectorAll("[data-dep-del]").forEach(b => b.onclick = async () => {
         if (!confirm(`ATTENTION : suppression DÉFINITIVE du dépôt de ${b.dataset.who} et de tous ses documents.\n\nEnregistrez d'abord ce dont vous avez besoin. Continuer ?`)) return;
         b.disabled = true;
@@ -212,31 +283,30 @@ const Boutique = (() => {
       if (delAll) delAll.onclick = async () => {
         if (!confirm("ATTENTION : effacer TOUS les dépôts en boutique ?\n\nToutes les photos et tous les PDF envoyés par les clients (à traiter et traités) seront supprimés définitivement, pour toute l'équipe.\n\nEnregistrez d'abord ce dont vous avez besoin.")) return;
         if (prompt("Pour confirmer cet effacement définitif, écrivez EFFACER :") !== "EFFACER") { toast("Effacement annulé"); return; }
-        delAll.disabled = true; delAll.textContent = "Effacement en cours…";
+        deleting = true; delAll.disabled = true;
+        const prog = pane.querySelector("[data-del-progress]");
         try {
           let nDep = 0, nFic = 0;
           for (;;) {
             const { data: rows, error } = await sb.from("depots").select("id,files").limit(100);
-            if (error) throw error;
+            if (error) throw new Error("Base : " + error.message);
             if (!rows?.length) break;
-            const ps = rows.flatMap(d => (d.files || []).map(f => f.path));
-            for (let i = 0; i < ps.length; i += 100) {
-              const { error: e1 } = await sb.storage.from("depots").remove(ps.slice(i, i + 100));
-              if (e1) throw e1;
-            }
-            const { error: e2 } = await sb.from("depots").delete().in("id", rows.map(d => d.id));
-            if (e2) throw e2;
-            nDep += rows.length; nFic += ps.length;
+            if (prog) prog.textContent = `Effacement en cours : ${nDep} dépôt(s) déjà effacé(s), lot de ${rows.length}…`;
+            nFic += await deleteDepots(rows, (done, total) => { if (prog) prog.textContent = `Effacement des fichiers ${done} sur ${total} (lot en cours), ${nDep} dépôt(s) déjà effacé(s)…`; });
+            nDep += rows.length;
+            if (prog) prog.textContent = `Effacement en cours : ${nDep} dépôt(s), ${nFic} document(s) effacés…`;
             if (rows.length < 100) break;
           }
+          selDep.clear(); selFile.clear();
           toast(nDep ? `${nDep} dépôt${nDep > 1 ? "s" : ""} et ${nFic} document${nFic > 1 ? "s" : ""} effacés définitivement` : "Aucun dépôt à effacer");
-        } catch (e) { console.error(e); toast("Effacement refusé ou incomplet : droits de suppression à vérifier dans Supabase"); }
+        } catch (e) { console.error(e); toast(e.message || "Effacement refusé ou incomplet : droits de suppression à vérifier dans Supabase"); }
+        deleting = false;
         draw(true);
       };
       icons?.();
     };
     await draw();
-    timer = setInterval(() => { if (!document.hidden && !cropping) draw(true); }, 20000);
+    timer = setInterval(() => { if (!document.hidden && !cropping && !deleting && !selDep.size && !selFile.size) draw(true); }, 20000);
   }
   const icons = () => window.lucide && lucide.createIcons();
   return { mount, badge };

@@ -218,6 +218,7 @@ Views.admin = (el, [tab, sub], query) => {
       const pris = vue !== "a-traiter" && d.taken_by ? `<br><span class="small taken">${ico("user-check")} Pris en charge par <strong>${esc(takerName(d.taken_by))}</strong>, le ${when(d.taken_at || d.created_at)}</span>` : "";
       const cleQ = sansAccent(g.qui + " " + g.items.map(n => n.body || "").join(" "));
       return `<li class="notif-grp${vue === "a-traiter" ? " a-faire" : ""}" data-q="${esc(cleQ)}"${nq && !cleQ.includes(sansAccent(nq.trim())) ? " hidden" : ""}>
+        ${Store.isGerant() ? `<label class="sel-check"><input type="checkbox" data-sel-notif="${ids}"> </label>` : ""}
         <div class="notif-grp-txt"><strong>${esc(g.qui)}</strong> <span class="small muted">· ${when(d.created_at)}</span><br>
           <span class="small">${esc(resume)}</span>${extrait ? `<br><span class="small muted notif-extrait">${esc(extrait.slice(0, 120))}</span>` : ""}${pris}</div>
         <span class="notif-acts">${vue === "a-traiter" ? `<button type="button" class="btn btn-primary btn-sm" data-take="${ids}">${ico("hand")} Je m'en occupe</button>` : ""}
@@ -234,6 +235,11 @@ Views.admin = (el, [tab, sub], query) => {
         ${Store.isGerant() ? `<button class="btn btn-ghost btn-sm btn-danger-ghost" id="alertes-tout-effacer">${ico("trash-2")} Tout effacer les alertes</button>` : ""}</span></div>` : ""}
       ${vue === "historique" ? `<div class="notif-bar"><span class="small muted">Les alertes traitées s'effacent toutes seules au bout de 30 jours.</span>
         ${Store.isGerant() && groupes.length ? `<button class="btn btn-ghost btn-sm btn-danger-ghost" id="vider">${ico("trash-2")} Vider l'historique</button>` : ""}</div>` : ""}
+      ${Store.isGerant() && groupes.length ? `<div class="sel-bar"><label class="sel-check"><input type="checkbox" id="notif-sel-all"> Tout cocher (alertes affichées)</label>
+        <span class="small" id="notif-sel-count">Rien de coché</span>
+        <button type="button" class="btn btn-ghost btn-sm btn-danger-ghost" id="notif-sel-del" disabled>${ico("trash-2")} Effacer la sélection</button>
+        <button type="button" class="btn btn-ghost btn-sm btn-danger-ghost" id="alertes-tout-effacer2">${ico("trash-2")} Tout effacer les alertes</button>
+        <span class="small muted" id="notif-del-progress" role="status"></span></div>` : ""}
       ${groupes.length ? `<div class="search-box notif-search">${ico("search")}<label for="nq" class="sr-only">Rechercher un client dans les alertes</label><input id="nq" type="search" placeholder="Rechercher un client" value="${esc(nq)}" autocomplete="off"></div>
       <ul class="notif-list">${groupes.map(ligne).join("")}</ul><p class="muted notif-none" hidden>Aucune alerte pour ce client dans cet onglet.</p>` : `<p class="muted" style="margin:14px 0 0">${vide}</p>`}
     </div>`;
@@ -249,27 +255,66 @@ Views.admin = (el, [tab, sub], query) => {
       vd.disabled = true;
       run(async () => { const { error } = await sb.rpc("alertes_vider_historique"); if (error) throw new Error("Impossible de vider l'historique, réessayez"); await Store.load?.(); }, "Historique vidé");
     };
-    // Gérant seulement : effacer TOUTES les alertes, nouvelles et traitées
-    const tae = pane.querySelector("#alertes-tout-effacer");
-    if (tae) tae.onclick = () => {
+    // Gérant seulement : cocher des alertes, effacer la sélection, ou tout effacer en une fois.
+    // Chaque lot est vérifié : un refus silencieux des droits (RLS) est dit clairement, jamais bouclé.
+    const delNotifs = async (ids, prog) => {
+      let n = 0;
+      for (let i = 0; i < ids.length; i += 500) {
+        const lot = ids.slice(i, i + 500);
+        const { data: gone, error } = await sb.from("notifications").delete().in("id", lot).select("id");
+        if (error) throw new Error("Effacement refusé par la base : " + error.message);
+        if ((gone || []).length < lot.length) throw new Error(`Effacement refusé pour ${lot.length - (gone || []).length} alerte(s) : droits de suppression à vérifier dans Supabase (rôle gérant). ${n} alerte(s) déjà effacée(s).`);
+        n += lot.length;
+        if (prog) prog.textContent = `Effacement ${n} sur ${ids.length}…`;
+      }
+      return n;
+    };
+    const selBoxes = () => [...pane.querySelectorAll("[data-sel-notif]")];
+    const selIds = () => selBoxes().filter(cb => cb.checked).flatMap(cb => cb.dataset.selNotif.split(","));
+    const paintNotifSel = () => {
+      const ids = selIds(), c = pane.querySelector("#notif-sel-count"), btn = pane.querySelector("#notif-sel-del"), all = pane.querySelector("#notif-sel-all");
+      const vis = selBoxes().filter(cb => !cb.closest(".notif-grp")?.hidden);
+      if (c) c.textContent = ids.length ? `${ids.length} alerte${ids.length > 1 ? "s" : ""} cochée${ids.length > 1 ? "s" : ""}` : "Rien de coché";
+      if (btn) btn.disabled = !ids.length;
+      if (all) { all.checked = vis.length > 0 && vis.every(cb => cb.checked); all.indeterminate = !all.checked && vis.some(cb => cb.checked); }
+    };
+    selBoxes().forEach(cb => cb.onchange = paintNotifSel);
+    const notifAll = pane.querySelector("#notif-sel-all");
+    if (notifAll) notifAll.onchange = () => { selBoxes().forEach(cb => { if (!cb.closest(".notif-grp")?.hidden) cb.checked = notifAll.checked; }); paintNotifSel(); };
+    paintNotifSel();
+    const notifSelDel = pane.querySelector("#notif-sel-del");
+    if (notifSelDel) notifSelDel.onclick = () => {
+      const ids = selIds(); if (!ids.length) return;
+      if (!confirm(`ATTENTION : effacement DÉFINITIF des ${ids.length} alerte(s) cochée(s) ?\n\nSans retour possible, pour toute l'équipe. Les demandes et les conversations ne sont pas touchées.`)) return;
+      if (prompt("Pour confirmer cet effacement définitif, écrivez EFFACER :") !== "EFFACER") { toast("Effacement annulé"); return; }
+      notifSelDel.disabled = true;
+      run(async () => {
+        const n = await delNotifs(ids, pane.querySelector("#notif-del-progress"));
+        await Store.load?.();
+        toast(`${n} alerte${n > 1 ? "s" : ""} effacée${n > 1 ? "s" : ""} définitivement`);
+      });
+    };
+    // Gérant seulement : effacer TOUTES les alertes, nouvelles et traitées, en lots vérifiés
+    const toutEffacerAlertes = (btn) => {
       if (!confirm("ATTENTION : effacer TOUTES les alertes ?\n\nNouvelles alertes et historique seront supprimés définitivement, pour toute l'équipe. Les demandes et les conversations ne sont pas touchées.")) return;
       if (prompt("Pour confirmer cet effacement définitif, écrivez EFFACER :") !== "EFFACER") { toast("Effacement annulé"); return; }
-      tae.disabled = true;
+      btn.disabled = true;
       run(async () => {
+        const prog = pane.querySelector("#notif-del-progress");
         let n = 0;
         for (;;) {
           const { data: rows, error } = await sb.from("notifications").select("id").limit(500);
-          if (error) throw new Error("Effacement refusé : droits de suppression à vérifier dans Supabase");
+          if (error) throw new Error("Lecture refusée par la base : " + error.message);
           if (!rows?.length) break;
-          const { error: e2 } = await sb.from("notifications").delete().in("id", rows.map(r => r.id));
-          if (e2) throw new Error("Effacement refusé : droits de suppression à vérifier dans Supabase");
-          n += rows.length;
+          n += await delNotifs(rows.map(r => r.id), prog);
+          if (prog) prog.textContent = `Effacement en cours : ${n} alerte(s) effacée(s)…`;
           if (rows.length < 500) break;
         }
         await Store.load?.();
         toast(n ? `${n} alerte${n > 1 ? "s" : ""} effacée${n > 1 ? "s" : ""} définitivement` : "Aucune alerte à effacer");
       });
     };
+    [pane.querySelector("#alertes-tout-effacer"), pane.querySelector("#alertes-tout-effacer2")].forEach(b => { if (b) b.onclick = () => toutEffacerAlertes(b); });
     const ra = pane.querySelector("#readall");
     if (ra) ra.onclick = () => { ra.disabled = true; run(() => Store.markNotificationsRead(), "Toutes les alertes sont marquées comme traitées"); };
     // Prendre en charge toutes les alertes du client : la base note le nom du conseiller et l'heure

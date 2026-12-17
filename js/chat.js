@@ -331,6 +331,7 @@ const Chat = (() => {
       staff && !c.readOnly && !m.from_staff ? `<button type="button" class="btn btn-ghost btn-sm danger" data-refuse="${esc(m.id)}">${ico("file-x")} Refuser</button>` : "",
       mineDoc && c.status === "ouvert" ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del="${esc(m.id)}">${ico("trash-2")} Supprimer</button>` : "",
       staff && Store.isGerant() && !mineDoc ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del-gerant="${esc(m.id)}">${ico("trash-2")} Effacer (gérant)</button>` : "",
+      staff && Store.isGerant() ? `<label class="sel-check"><input type="checkbox" data-sel-doc="${esc(m.id)}"> Cocher</label>` : "",
     ].join("");
     return `<div class="msg-file">
       <a class="msg-doc" data-doc="${esc(att.path)}" target="_blank" rel="noopener" aria-label="Ouvrir le document">${thumb ? `<img data-thumb="${esc(thumb)}" alt="Aperçu du document" loading="lazy">` : `<span class="msg-pdf">${ico("file-text")} ${pdf ? "PDF" : "Word"}</span>`}</a>
@@ -369,6 +370,56 @@ const Chat = (() => {
       catch (e) { toast("Effacement refusé : droits de suppression à vérifier dans Supabase"); }
       reload(false);
     });
+    // Gérant seulement : cocher des documents de la conversation, tout cocher, effacer la sélection en une fois
+    const gerantDocs = c.messages.filter(m => m.attachment && !m.doc_state);
+    if (Store.isGerant() && root.querySelector("[data-sel-doc]") && !root.querySelector("[data-sel-doc-bar]")) {
+      const bar = document.createElement("div");
+      bar.className = "sel-bar"; bar.dataset.selDocBar = "1";
+      bar.innerHTML = `<label class="sel-check"><input type="checkbox" data-sel-doc-all> Tout cocher (documents)</label>
+        <span class="small" data-sel-doc-count>Rien de coché</span>
+        <button type="button" class="btn btn-ghost btn-sm danger" data-sel-doc-del disabled>${ico("trash-2")} Effacer la sélection</button>
+        <span class="small muted" data-sel-doc-progress role="status"></span>`;
+      root.prepend(bar);
+      const boxes = () => [...root.querySelectorAll("[data-sel-doc]")];
+      const paint = () => {
+        const n = boxes().filter(cb => cb.checked).length;
+        bar.querySelector("[data-sel-doc-count]").textContent = n ? `${n} document${n > 1 ? "s" : ""} coché${n > 1 ? "s" : ""}` : "Rien de coché";
+        bar.querySelector("[data-sel-doc-del]").disabled = !n;
+        const all = bar.querySelector("[data-sel-doc-all]");
+        all.checked = boxes().length > 0 && boxes().every(cb => cb.checked);
+        all.indeterminate = !all.checked && n > 0;
+      };
+      boxes().forEach(cb => cb.onchange = paint);
+      bar.querySelector("[data-sel-doc-all]").onchange = (e) => { boxes().forEach(cb => cb.checked = e.target.checked); paint(); };
+      bar.querySelector("[data-sel-doc-del]").onclick = async (e) => {
+        const ids = boxes().filter(cb => cb.checked).map(cb => cb.dataset.selDoc);
+        if (!ids.length) return;
+        if (!confirm(`ATTENTION : effacement DÉFINITIF des ${ids.length} document(s) coché(s) ?\n\nLe client et les conseillers ne les verront plus, sans retour possible.`)) return;
+        if (prompt("Pour confirmer cet effacement définitif, écrivez EFFACER :") !== "EFFACER") { toast("Effacement annulé"); return; }
+        const btn = e.currentTarget; btn.disabled = true;
+        const prog = bar.querySelector("[data-sel-doc-progress]");
+        try {
+          let done = 0;
+          for (let i = 0; i < ids.length; i += 100) {
+            const lot = ids.slice(i, i + 100);
+            const { data: upd, error } = await sb.from("chat_messages").update({ doc_state: "supprimé", doc_note: null }).in("id", lot).select("id");
+            if (error) throw new Error("Base : " + error.message);
+            if ((upd || []).length < lot.length) throw new Error(`Base : effacement refusé pour ${lot.length - (upd || []).length} document(s) (droits RLS, rôle gérant à vérifier dans Supabase). ${done} déjà effacé(s).`);
+            const paths = lot.flatMap(id => { const a = find(id)?.attachment || {}; return [a.path, a.thumb].filter(Boolean); });
+            if (paths.length) {
+              const { data: removed, error: e2 } = await sb.storage.from("chat").remove(paths);
+              if (e2) throw new Error("Stockage : " + e2.message);
+              if ((removed || []).length < paths.length) throw new Error(`Stockage : ${paths.length - (removed || []).length} fichier(s) refusé(s) par les droits de suppression Supabase. Les documents sont déjà masqués dans la conversation.`);
+            }
+            done += lot.length;
+            if (prog) prog.textContent = `Effacement ${done} sur ${ids.length}…`;
+          }
+          toast(`${done} document${done > 1 ? "s" : ""} effacé${done > 1 ? "s" : ""} définitivement`);
+        } catch (err) { console.error(err); toast(err.message || "Effacement refusé ou incomplet"); }
+        reload(false);
+      };
+      paint();
+    }
     root.querySelectorAll("[data-refuse]").forEach(b => b.onclick = async () => {
       const m = find(b.dataset.refuse); if (!m) return;
       const note = prompt("Pourquoi refusez-vous ce document ? Le client verra ce motif.", "Photo floue ou illisible");
