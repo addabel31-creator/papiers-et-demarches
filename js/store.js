@@ -87,6 +87,11 @@ const Store = (() => {
       }
       state.user = uidAuth;
       state.me = prof ? mapProfile(prof) : { id: uidAuth, email: session.user.email, name: session.user.email, role: "client", address: {}, verified: true };
+      // Client déjà enregistré sur cet appareil : on garde son e-mail (et son prénom)
+      // pour une reconnexion simple, e-mail seul, même après déconnexion.
+      if (ESPACE === "client" && state.me.role === "client" && state.me.email) {
+        try { localStorage.setItem("pd_known_client", JSON.stringify({ email: state.me.email, first: state.me.first || "" })); } catch {}
+      }
       if (typeof I18n !== "undefined") I18n.syncCompte(state.me, prof?.lang ?? null); // même langue sur le téléphone et dans le compte
       const staff = ["conseiller", "gerant"].includes(state.me.role);
       const [ds, fs, os, rs, ls, us, ns] = await Promise.all([
@@ -153,6 +158,9 @@ const Store = (() => {
       if (error) return { ok: false, reason: /confirm/i.test(error.message) ? "unverified" : "bad" };
       await load(); return { ok: true, user: state.me };
     },
+    knownClient() {
+      try { const o = JSON.parse(localStorage.getItem("pd_known_client") || "null"); return o && o.email ? o : null; } catch { return null; }
+    },
     async magicLink({ first, last, email, next }) {
       /* Destination gardée dans ce navigateur : le retour e-mail arrive à la racine,
          sans #/chat, pour que Supabase reconnaisse bien le jeton dans l'adresse. */
@@ -160,9 +168,12 @@ const Store = (() => {
         localStorage.setItem("pd_magic_next", String(next || "compte"));
         localStorage.setItem("pd_magic_pending", String(Date.now()));
       } catch {}
-      const { error } = await sb.auth.signInWithOtp({ email, options: {
-        data: { first_name: first, last_name: last },
-        emailRedirectTo: location.origin + location.pathname } });
+      // Même e-mail = même compte : nom et prénom seulement la première fois.
+      // En reconnexion, on n'envoie aucun nom, le compte existant est retrouvé tel quel.
+      const options = { emailRedirectTo: location.origin + location.pathname };
+      if (first || last) options.data = { first_name: first || "", last_name: last || "" };
+      const { error } = await sb.auth.signInWithOtp({ email, options });
+      if (!error) { try { localStorage.setItem("pd_known_client", JSON.stringify({ email, first: first || Store.knownClient()?.first || "" })); } catch {} }
       if (error) { try { localStorage.removeItem("pd_magic_pending"); } catch {} }
       return { ok: !error, error };
     },

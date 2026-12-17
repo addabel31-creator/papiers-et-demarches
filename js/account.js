@@ -100,7 +100,8 @@ Views.rdv = (el, _p, query) => {
 };
 
 /* ---------------- Entrée dans l'espace client ----------------
-   Un seul écran côté client, sans mot de passe : nom, prénom, e-mail.
+   Un seul écran côté client, sans mot de passe : e-mail seul si déjà enregistré,
+   prénom, nom et e-mail la première fois.
    Les anciennes adresses #/compte/connexion, /inscription, /verification,
    /oubli et /nouveau-mdp arrivent toutes ici. */
 function authError(err) {
@@ -112,34 +113,64 @@ function authError(err) {
   return "Envoi impossible pour le moment. Patientez une minute puis réessayez.";
 }
 
-function authView(el, _tab, query) {
-  const next = query?.get("next") || "";
-  el.innerHTML = pageHead({ title: "Mon espace", sub: "Indiquez votre nom, votre prénom et votre e-mail pour échanger avec votre conseiller et recevoir votre dossier dans votre espace." }) + `<div class="page-body"><div class="auth">
-      <form class="card" id="fMagic" novalidate>
-        <div class="grid-2"><div class="field"><label for="mFirst">Votre prénom</label><input id="mFirst" autocomplete="given-name" required></div>
-        <div class="field"><label for="mLast">Votre nom</label><input id="mLast" autocomplete="family-name" required></div></div>
-        <div class="field"><label for="mEmail">Votre e-mail</label><input id="mEmail" type="email" autocomplete="email" required></div>
-        <label class="check small"><input type="checkbox" id="mCgv"> <span>J'accepte les <a href="#/mentions">conditions générales et la politique de confidentialité</a>.</span></label>
-        <button class="btn btn-primary" style="width:100%;margin-top:16px">${ico("mail")} Recevoir mon lien de connexion</button>
-        <p class="small muted" style="margin:12px 0 0">Pas de mot de passe. Nous vous envoyons un e-mail, vous cliquez sur le bouton, et vous êtes dans votre espace.</p>
-        <div id="magicDone"></div>
-      </form>
-    </div></div>`;
-  el.querySelector("#fMagic").onsubmit = async (e) => {
+/* Formulaire d'entrée partagé (Mon espace + écrire à un conseiller).
+   Client déjà enregistré : e-mail seul, pré-rempli sur cet appareil.
+   Première fois : prénom, nom et e-mail. Même e-mail = même compte. */
+function magicFormHTML() {
+  const known = Store.knownClient();
+  return `<div class="seg" role="tablist" aria-label="Entrée dans mon espace" style="display:flex;gap:8px;margin-bottom:16px">
+      <button type="button" class="btn ${known ? "btn-primary" : "btn-ghost"}" data-magic-mode="retour" style="flex:1">J'ai déjà un compte</button>
+      <button type="button" class="btn ${known ? "btn-ghost" : "btn-primary"}" data-magic-mode="nouveau" style="flex:1">Première fois</button>
+    </div>
+    <p class="small muted" data-magic-hint style="margin:0 0 14px">${known ? `Bonjour${known.first ? " " + esc(known.first) : ""} : indiquez votre e-mail, nous vous envoyons un lien. Vous retrouverez vos conversations et vos documents.` : "Indiquez votre prénom, votre nom et votre e-mail. Nous vous envoyons un lien pour entrer dans votre espace."}</p>
+    <div class="grid-2" data-magic-names ${known ? "hidden" : ""}><div class="field"><label for="mFirst">Votre prénom</label><input id="mFirst" autocomplete="given-name"></div>
+    <div class="field"><label for="mLast">Votre nom</label><input id="mLast" autocomplete="family-name"></div></div>
+    <div class="field"><label for="mEmail">Votre e-mail</label><input id="mEmail" type="email" autocomplete="email" value="${known ? esc(known.email) : ""}" required></div>
+    <label class="check small"><input type="checkbox" id="mCgv"> <span>J'accepte les <a href="#/mentions">conditions générales et la politique de confidentialité</a>.</span></label>
+    <button type="submit" class="btn btn-primary magic-submit" style="width:100%;margin-top:16px">${ico("mail")} Recevoir mon lien de connexion</button>
+    <p class="small muted" style="margin:12px 0 0">Pas de mot de passe. Nous vous envoyons un e-mail, vous cliquez sur le bouton, et vous êtes dans votre espace.</p>
+    <div id="magicDone"></div>`;
+}
+function wireMagicForm(el, next) {
+  let mode = Store.knownClient() ? "retour" : "nouveau";
+  const names = el.querySelector("[data-magic-names]"), hint = el.querySelector("[data-magic-hint]");
+  const setMode = (m) => {
+    mode = m;
+    names.hidden = m === "retour";
+    hint.textContent = m === "retour"
+      ? "Indiquez votre e-mail, nous vous envoyons un lien. Vous retrouverez vos conversations et vos documents."
+      : "Indiquez votre prénom, votre nom et votre e-mail. Nous vous envoyons un lien pour entrer dans votre espace.";
+    el.querySelectorAll("[data-magic-mode]").forEach(b => {
+      const on = b.dataset.magicMode === m;
+      b.classList.toggle("btn-primary", on); b.classList.toggle("btn-ghost", !on);
+    });
+  };
+  el.querySelectorAll("[data-magic-mode]").forEach(b => b.onclick = () => setMode(b.dataset.magicMode));
+  const form = el.querySelector("form");
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    const first = el.querySelector("#mFirst").value.trim();
-    const last = el.querySelector("#mLast").value.trim();
     const email = el.querySelector("#mEmail").value.trim().toLowerCase();
-    if (!first || !last) return toast("Indiquez votre prénom et votre nom");
+    const first = mode === "nouveau" ? el.querySelector("#mFirst").value.trim() : "";
+    const last = mode === "nouveau" ? el.querySelector("#mLast").value.trim() : "";
+    if (mode === "nouveau" && (!first || !last)) return toast("Indiquez votre prénom et votre nom");
     if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Cet e-mail ne semble pas valide");
     if (!el.querySelector("#mCgv").checked) return toast("Acceptez les conditions pour continuer");
-    const btn = e.target.querySelector("button.btn-primary");
-    btn.disabled = true;
+    const btn = form.querySelector(".magic-submit");
+    if (btn) btn.disabled = true;
     const r = await Store.magicLink({ first, last, email, next: next || "compte" });
-    btn.disabled = false;
+    if (btn) btn.disabled = false;
     if (!r.ok) return toast(authError(r.error));
     el.querySelector("#magicDone").innerHTML = `<div class="notice" style="margin-top:14px">${ico("mail-check")}<p><strong>Regardez votre e-mail.</strong> Nous avons envoyé un lien à ${esc(email)}. Cliquez sur le bouton dans l'e-mail pour entrer dans votre espace. Pensez aux courriers indésirables.</p></div>`;
   };
+}
+
+function authView(el, _tab, query) {
+  const next = query?.get("next") || "";
+  const known = Store.knownClient();
+  el.innerHTML = pageHead({ title: "Mon espace", sub: known ? "Vous avez déjà un compte : indiquez votre e-mail pour recevoir votre lien de connexion." : "Entrez dans votre espace pour échanger avec votre conseiller et recevoir votre dossier." }) + `<div class="page-body"><div class="auth">
+      <form class="card" id="fMagic" novalidate>${magicFormHTML()}</form>
+    </div></div>`;
+  wireMagicForm(el, next || "compte");
 }
 
 /* ---------------- Espace client ---------------- */

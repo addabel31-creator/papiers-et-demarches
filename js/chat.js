@@ -645,7 +645,7 @@ const Chat = (() => {
         el.innerHTML = shell(`<div class="card chat-gate">
           <span class="tile-ico">${ico("mail-open")}</span>
           <h2>Votre conseiller vous a répondu</h2>
-          <p>Indiquez votre nom, votre prénom et votre e-mail pour lire son message et lui répondre. Utilisez le même e-mail : vous retrouverez toute la conversation.</p>
+          <p>Indiquez votre e-mail pour lire son message et lui répondre. Utilisez le même e-mail : vous retrouverez toute la conversation.</p>
           <div class="btn-row"><a class="btn btn-primary" href="#/compte?next=chat/${id}">${ico("mail")} Recevoir mon lien de connexion</a></div></div>`);
         return;
       }
@@ -653,31 +653,9 @@ const Chat = (() => {
       el.innerHTML = shell(`<div class="card chat-gate">
         <span class="tile-ico">${ico("message-circle")}</span>
         <h2>${choisi ? esc(choisi) : "Écrire à un conseiller"}</h2>
-        <p>Indiquez votre nom, votre prénom et votre e-mail pour échanger avec votre conseiller et recevoir votre dossier dans votre espace.</p>
-        <form class="stack" id="magicForm" novalidate style="text-align:left">
-          <div class="grid-2"><div class="field"><label for="mFirst">Votre prénom</label><input id="mFirst" autocomplete="given-name" required></div><div class="field"><label for="mLast">Votre nom</label><input id="mLast" autocomplete="family-name" required></div></div>
-          <div class="field"><label for="mEmail">Votre e-mail</label><input id="mEmail" type="email" autocomplete="email" required></div>
-          <label class="check small"><input type="checkbox" id="mCgv"> <span>J'accepte les <a href="#/mentions">conditions générales et la politique de confidentialité</a>.</span></label>
-          <button class="btn btn-primary" style="width:100%">${ico("mail")} Recevoir mon lien de connexion</button>
-          <p class="small muted" style="margin:0">Pas de mot de passe. Nous vous envoyons un e-mail, vous cliquez sur le bouton, et vous êtes dans votre espace.</p>
-        </form>
-        <div id="magicDone"></div>
+        <form class="stack" id="magicForm" novalidate style="text-align:left">${magicFormHTML()}</form>
 </div>`);
-      el.querySelector("#magicForm").onsubmit = async (e) => {
-        e.preventDefault();
-        const first = el.querySelector("#mFirst").value.trim();
-        const last = el.querySelector("#mLast").value.trim();
-        const email = el.querySelector("#mEmail").value.trim().toLowerCase();
-        if (!first || !last) return toast("Indiquez votre prénom et votre nom");
-        if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Cet e-mail ne semble pas valide");
-        if (!el.querySelector("#mCgv").checked) return toast("Acceptez les conditions pour continuer");
-        const btn = e.target.querySelector("button.btn-primary");
-        btn.disabled = true;
-        const r = await Store.magicLink({ first, last, email, next: "chat" });
-        btn.disabled = false;
-        if (!r.ok) return toast("Envoi impossible pour le moment. Patientez une minute puis réessayez.");
-        el.querySelector("#magicDone").innerHTML = `<div class="notice" style="margin-top:14px">${ico("mail-check")}<p><strong>Regardez votre e-mail.</strong> Nous avons envoyé un lien à ${esc(email)}. Cliquez sur le bouton dans l'e-mail pour entrer dans votre espace. Pensez aux courriers indésirables.</p></div>`;
-      };
+      wireMagicForm(el, "chat");
       return;
     }
     if (ESPACE === "conseiller" && !opts.embedded) { location.replace("#/admin/chat"); return; }
