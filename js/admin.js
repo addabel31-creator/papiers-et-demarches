@@ -16,16 +16,10 @@ Views.admin = (el, [tab, sub], query) => {
         <button type="button" class="btn btn-primary" id="staffOut">${ico("log-out")} Me déconnecter</button>`
       : `<form id="fStaff" class="stack" novalidate>
         <div class="field"><label for="sEmail">Identifiant ou e-mail</label><input id="sEmail" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
-        <div class="field"><label for="sPw">Mot de passe</label><div class="team-pwrow"><input id="sPw" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required><button type="button" class="btn btn-ghost btn-sm" id="sShow" aria-pressed="false">${ico("eye")} Afficher</button></div></div>
+        <div class="field"><label for="sPw">Mot de passe</label><input id="sPw" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
         <button class="btn btn-primary">${ico("log-in")} Me connecter</button>
         <p class="small muted" style="margin:0;text-align:center">Mot de passe oublié ? Demandez-en un nouveau à votre responsable.</p></form>`}
       </div></div>`;
-    const show = el.querySelector("#sShow");
-    if (show) show.onclick = () => {
-      const i = el.querySelector("#sPw"), on = i.type === "password";
-      i.type = on ? "text" : "password"; show.setAttribute("aria-pressed", on);
-      show.innerHTML = ico(on ? "eye-off" : "eye") + (on ? " Masquer" : " Afficher"); if (window.lucide) lucide.createIcons();
-    };
     const out = el.querySelector("#staffOut");
     if (out) out.onclick = async () => { await Store.logout(); };
     const f = el.querySelector("#fStaff");
