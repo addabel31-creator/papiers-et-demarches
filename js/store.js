@@ -164,6 +164,12 @@ const Store = (() => {
     },
     async verifyCode(email, token) { const { error } = await sb.auth.verifyOtp({ email, token: token.trim(), type: "signup" }); if (error) return false; await load(); return true; },
     async resendConfirmation(email) { const { error } = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: location.origin + location.pathname } }); return !error; },
+    async magicLink({ first, email }) {
+      const { error } = await sb.auth.signInWithOtp({ email, options: {
+        data: { first_name: first },
+        emailRedirectTo: location.origin + location.pathname + "#/chat" } });
+      return { ok: !error, error };
+    },
     async sendReset(email) { await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); },
     async setPassword(pw) { const { error } = await sb.auth.updateUser({ password: pw }); return !error; },
     /* Déconnexion de CET espace seulement (l'autre appli reste connectée).
