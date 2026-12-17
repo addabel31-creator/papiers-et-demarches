@@ -45,8 +45,9 @@ Views.admin = (el, [tab, sub], query) => {
       ${me ? `<div class="notice warn">${ico("lock")}<p>Vous êtes connecté avec un <strong>compte client</strong> (${esc(me.email || "")}). Déconnectez-vous pour entrer avec votre compte de l'équipe.</p></div>
         <button type="button" class="btn btn-primary" id="staffOut">${ico("log-out")} Me déconnecter</button>`
       : `<form id="fStaff" class="stack" novalidate>
-        <div class="field"><label for="sEmail">Identifiant ou e-mail</label><input id="sEmail" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
-        <div class="field"><label for="sPw">Mot de passe</label><input id="sPw" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
+        <div class="field"><label for="sEmail">E-mail complet ou identifiant équipe</label><input id="sEmail" name="username" type="text" inputmode="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="ex. prenom@exemple.fr" required><span class="small muted">Gérant ou conseiller avec un e-mail personnel : écrivez l’adresse complète, avec le @. L’identifiant court sert seulement aux comptes équipe.</span></div>
+        <div class="field"><label for="sPw">Mot de passe</label><input id="sPw" name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required><span class="small" id="capsMsg" style="color:#b42318;font-weight:700"></span></div>
+        <p class="small" id="staffMsg" role="alert" style="margin:0;text-align:center;font-weight:700"></p>
         <button class="btn btn-primary">${ico("log-in")} Me connecter</button>
         <button type="button" class="btn btn-ghost" id="staffForgot">${ico("mail")} Mot de passe oublié ?</button>
         <p class="small muted" id="forgotMsg" style="margin:0;text-align:center"></p></form>`}
@@ -54,11 +55,18 @@ Views.admin = (el, [tab, sub], query) => {
     const out = el.querySelector("#staffOut");
     if (out) out.onclick = async () => { await Store.logout(); };
     const f = el.querySelector("#fStaff");
+    if (f) {
+      try { const saved = localStorage.getItem("pd_staff_login"); if (saved) el.querySelector("#sEmail").value = saved; } catch {}
+      const pwInput = el.querySelector("#sPw");
+      pwInput.addEventListener("keyup", (ev) => { el.querySelector("#capsMsg").textContent = ev.getModifierState && ev.getModifierState("CapsLock") ? "Attention : les majuscules sont activées." : ""; });
+    }
     if (f) f.onsubmit = async (e) => {
       e.preventDefault();
       let email = el.querySelector("#sEmail").value.replace(/\s+/g, "").toLowerCase(); // sans les espaces ajoutés par le clavier du téléphone
       const pw = el.querySelector("#sPw").value;
       if (!email || !pw) return toast("Indiquez votre identifiant et votre mot de passe");
+      const typed = email;
+      try { localStorage.setItem("pd_staff_login", typed); } catch {}
       if (!email.includes("@")) email += "@" + STAFF_DOMAIN; // identifiant « sarah » → compte de l'équipe
       const btn = f.querySelector("button.btn-primary"); btn.disabled = true;
       let r; try { r = await Store.signIn(email, pw); } catch { r = { ok: false }; }
@@ -67,12 +75,14 @@ Views.admin = (el, [tab, sub], query) => {
         let st = "";
         if (email.endsWith("@" + STAFF_DOMAIN)) // identifiant court seulement (jamais une adresse e-mail personnelle)
           try { st = (await sb.rpc("staff_login_status", { p_login: email.split("@")[0] })).data || ""; } catch { /* hors ligne */ }
-        return toast(st === "inconnu" ? "Identifiant inconnu : vérifiez l'orthographe (en minuscules, ex. louisa)"
-          : st === "désactivé" ? "Ce compte a été désactivé : contactez l'administrateur"
-          : st === "ok" ? "Mot de passe incorrect (attention aux majuscules et aux espaces)"
-          : "Identifiant ou mot de passe incorrect");
+        el.querySelector("#sPw").value = "";
+        const detail = st === "inconnu" ? "cet identifiant équipe n’existe pas. Si vous êtes le gérant, écrivez votre e-mail complet avec le @."
+          : st === "désactivé" ? "ce compte équipe est désactivé."
+          : "le mot de passe envoyé ne correspond pas à celui enregistré pour ce compte. Sur PC, Chrome peut remplir l’ancien mot de passe : effacez le champ, tapez le nouveau mot de passe, vérifiez avec l’œil, attention aux majuscules.";
+        const m = el.querySelector("#staffMsg"); if (m) m.textContent = "Connexion refusée pour " + email + " : " + detail;
+        return toast("Connexion refusée pour " + email);
       }
-      if (!Store.isStaff()) { await Store.logout(); return toast("Ce compte n'est pas un compte de l'équipe"); }
+      if (!Store.isStaff()) { const m = el.querySelector("#staffMsg"); if (m) m.textContent = "Connecté avec " + email + ", mais ce compte n’est pas conseiller/gérant dans l’application. Déconnectez-vous ci-dessus, puis reconnectez-vous."; return; }
       toast("Bonjour " + (r.user?.first || ""));
     };
     const forgot = el.querySelector("#staffForgot");

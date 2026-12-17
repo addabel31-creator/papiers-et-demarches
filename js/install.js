@@ -13,7 +13,11 @@
   const STAFF = ESPACE === "conseiller";
   const ICON = ROOT + "assets/icons/" + (STAFF ? "conseiller" : "icon") + "-192.png";
   const NAME = STAFF ? "P&amp;D Conseiller" : "Papiers &amp; Démarches";
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register(ROOT + "sw.js", { scope: ROOT || "./" }).catch(() => {});
+  if ("serviceWorker" in navigator) {
+    let reloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloading && sessionStorage.getItem("pd_sw_reloaded") !== "20261217180200") { reloading = true; try { sessionStorage.setItem("pd_sw_reloaded", "20261217180200"); } catch {} location.reload(); } });
+    navigator.serviceWorker.register(ROOT + "sw.js?v=20261217180200", { scope: ROOT || "./", updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  }
 
   const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const ua = navigator.userAgent;

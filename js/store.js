@@ -155,7 +155,7 @@ const Store = (() => {
     normPhone(s) { let d = (s || "").replace(/\D/g, ""); if (d.startsWith("33") && d.length === 11) d = "0" + d.slice(2); return d; },
     async signIn(email, pw) {
       const { error } = await sb.auth.signInWithPassword({ email, password: pw });
-      if (error) return { ok: false, reason: /confirm/i.test(error.message) ? "unverified" : "bad" };
+      if (error) return { ok: false, reason: /confirm/i.test(error.message) ? "unverified" : "bad", error };
       await load(); return { ok: true, user: state.me };
     },
     /* Mot de passe oublié (équipe) : e-mail de réinitialisation Supabase.
