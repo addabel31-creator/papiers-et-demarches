@@ -242,7 +242,7 @@ Views.home = (el) => {
 
   // « Qui sommes-nous » : le visiteur vit la difficulté, l'équipe apporte la solution
   const QUI = [
-    { art: () => ART.histoire[0](), k: "Depuis 2008", h: "Tout a commencé à Toulouse.", p: "En 2008, nous avons ouvert à Toulouse un bureau où l'on arrive avec un dossier compliqué et d'où l'on repart avec une solution. Depuis, plus de 15 ans de dossiers CAF, d'impôts, de préfecture, de retraite… Votre situation, on l'a déjà rencontrée, et on sait comment la débloquer." },
+    { art: () => ART.histoire[0](), k: "Depuis 2008", h: "Tout a commencé à Toulouse.", p: "En 2008, nous avons ouvert à Toulouse un bureau où l'on arrive avec un dossier compliqué et d'où l'on repart avec une solution. Depuis, plus de 15 ans de dossiers CAF, d'impôts, de préfecture, de retraite… Votre situation, nous l'avons déjà rencontrée : nous savons constituer un dossier complet, sans rien oublier, et le présenter dans les règles. La décision reste celle de l'administration." },
     { art: () => ART.histoire[1](), h: "Avec nous, ça avance", list: [
       "On lit votre courrier avec vous et on vous l'explique simplement.",
       "On vous dit exactement quoi faire, dans quel ordre.",
@@ -673,17 +673,27 @@ Views.panier = (el) => {
   };
 };
 
+/* ---------------- Avis clients ---------------- */
+Views.avis = (el) => {
+  el.innerHTML = pageHead({ title: "Avis de nos clients", sub: "Des avis réels, publiés sur Google, affichés ici tels quels." }) + `<div class="page-body">
+  <section class="section" style="margin-top:0"><div class="card" style="text-align:center">
+    <p style="margin:0 0 8px"><strong>Nos avis Google arrivent bientôt.</strong></p>
+    <p class="small muted" style="margin:0">Nous préparons notre fiche d'établissement Google. Les avis de nos clients y seront publiés, puis affichés ici, sans retouche.</p>
+  </div></section>
+  <p class="small muted">Vous avez été accompagné par un conseiller ? Votre avis compte : demandez le lien à votre conseiller, ou scannez le QR code en boutique.</p>
+  </div>`;
+};
+
 /* ---------------- Mentions ---------------- */
 Views.mentions = (el) => {
   el.innerHTML = pageHead({ title: "Mentions légales, CGV et confidentialité", c: "entreprise", tab: ico("scroll-text") + " Informations" }) + `<div class="page-body"><div class="sheet" style="max-width:860px">
-  <div class="notice" style="margin-bottom:18px">${ico("triangle-alert")}<p>Modèle à compléter et à faire valider par un professionnel du droit avant la mise en ligne.</p></div>
   <h3>Éditeur</h3><p>${esc(BRAND.editor || BRAND.name)}${isPlaceholder(BRAND.address) ? "" : " – " + esc(BRAND.address)} – SIRET ${esc(BRAND.siret)} – ${esc(BRAND.email)}</p>
-  <p>Le site ${esc(BRAND.name)} est édité par ${esc(BRAND.editor || BRAND.name)}.</p>
+  <p>Le site ${esc(BRAND.name)} est édité par ${esc(BRAND.editor || BRAND.name)}. Directeur de la publication : Belalia Adda.</p>
   <h3>Nature du service</h3><p>${esc(BRAND.name)} est une entreprise privée d'assistance administrative. Elle n'est ni un service public, ni mandatée par l'administration. Les démarches peuvent être accomplies gratuitement par l'usager sur les sites officiels. Le service ne constitue pas une consultation juridique au sens de la loi n° 71-1130 du 31 décembre 1971 ; pour toute question juridique, nous vous orientons vers un avocat.</p>
-  <h3>Prix et paiement</h3><p>Prix TTC indiqués avant commande. Les taxes, timbres fiscaux et frais d'affranchissement non mentionnés restent à la charge du client.</p>
+  <h3>Prix et paiement</h3><p>Prix TTC indiqués avant commande. Les taxes et timbres fiscaux dus à l'administration restent à la charge du client. Les courriers rédigés par un conseiller sont déposés dans l'espace client, sans envoi postal par nos soins.</p>
   <h3>Droit de rétractation</h3><p>Le client dispose de 14 jours pour se rétracter, sauf demande expresse d'exécution immédiate du service et renonciation pour la partie exécutée.</p>
   <h3>Données personnelles (RGPD)</h3><p>Les documents transmis (titres de séjour, actes d'état civil, casier judiciaire…) sont des données sensibles. Elles servent uniquement au traitement du dossier, sont hébergées en France ou dans l'UE, et sont supprimées au plus tard 12 mois après la clôture du dossier. Droits d'accès, de rectification et de suppression : ${esc(BRAND.email)}.</p>
-  <h3>Médiation</h3><p>En cas de litige, le client peut recourir gratuitement à un médiateur de la consommation (à désigner).</p></div></div>`;
+  <h3>Médiation</h3><p>En cas de litige, le client peut d'abord nous contacter à ${esc(BRAND.email)} pour rechercher une solution amiable.</p></div></div>`;
 };
 
 Views.notFound = (el) => { el.innerHTML = pageHead({ title: "Page introuvable", sub: "Cette page n'existe pas ou a été déplacée.", c: "logement", tab: ico("folder-x") + " Erreur" }) + `<div class="page-body"><div class="sheet"><a class="btn btn-primary" href="#/">Retour à l'accueil</a></div></div>`; };
