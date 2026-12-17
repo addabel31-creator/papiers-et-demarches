@@ -138,9 +138,18 @@ const Alertes = (() => {
   }
 
   // Message du service : appli ouverte → son + bandeau ; clic sur une alerte → ouvrir la page
-  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", async (e) => {
     const d = e.data || {};
-    if (d.type === "alerte") { ding(typePush(d)); toast(d.title + (d.body ? " — " + d.body : "")); }
+    if (d.type === "alerte") {
+      // Dossier pris en charge par un collègue : ni sonnerie ni bandeau chez moi
+      // (le gérant supervise dans l'appli, sans sonnerie pour les autres).
+      const cid = ESPACE === "conseiller" && String(d.tag || "").match(/[0-9a-f]{8}-[0-9a-f-]{27,}/i)?.[0];
+      if (cid && Store.s.user) {
+        try { const { data } = await sb.from("chats").select("owner").eq("id", cid).maybeSingle();
+          if (data?.owner && data.owner !== Store.s.user) return; } catch {}
+      }
+      ding(typePush(d)); toast(d.title + (d.body ? " — " + d.body : ""));
+    }
     if (d.type === "ouvrir" && d.url) location.href = d.url;
   });
   document.addEventListener("store:change", sync);

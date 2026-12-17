@@ -816,8 +816,9 @@ const Chat = (() => {
     const sansAccent = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const stamp = (iso) => { const d = new Date(iso), t = new Date(); return d.toDateString() === t.toDateString() ? hour(iso) : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }); };
 
-    async function lastMessages() {
-      const { data } = await sb.from("chat_messages").select("chat_id,body,body_fr,lang,attachment,from_staff,created_at").order("created_at", { ascending: false }).limit(400);
+    async function lastMessages(ids) {
+      if (!ids?.length) return {};
+      const { data } = await sb.from("chat_messages").select("chat_id,body,body_fr,lang,attachment,from_staff,created_at").in("chat_id", ids).order("created_at", { ascending: false }).limit(400);
       const m = {}; (data || []).forEach(x => { if (!m[x.chat_id]) m[x.chat_id] = x; }); return m;
     }
     async function clientDocs(ids) {
@@ -830,7 +831,10 @@ const Chat = (() => {
     const draw = async (scroll, refetch = true) => {
       let chats = ADM.chats, last = ADM.last;
       if (refetch || !chats) {
-        try { [chats, last, ADM.calls] = await Promise.all([list(), lastMessages(), appelsDuJour()]); ADM.chats = chats; ADM.last = last; }
+        try { chats = await list();
+          // Non-gérant : seuls mes dossiers et les sans-responsable (jamais ceux d'un collègue)
+          const vis = chats.filter(c => gerant || !c.owner || c.owner === me).map(c => c.id);
+          [last, ADM.calls] = await Promise.all([lastMessages(vis), appelsDuJour()]); ADM.chats = chats; ADM.last = last; }
         catch (e) { pane.innerHTML = `<div class="notice">${ico("triangle-alert")}<p>${esc(e.message)}</p></div>`; return; }
         if (location.hash !== here) return;
       }
@@ -840,7 +844,7 @@ const Chat = (() => {
       const late = (c) => !!c.alert24_at && c.status !== "fermé";
       // « À traiter » : nouvelle demande, ou le client a écrit en dernier
       const waiting = (c) => c.status === "demande" || (c.status === "ouvert" && last[c.id] && !last[c.id].from_staff);
-      const inScope = (c) => scope === "all" || c.owner === me || !c.owner;
+      const inScope = (c) => (gerant && scope === "all") || c.owner === me || !c.owner;
       const byLate = (a, b) => late(b) - late(a);
       const pastDone = (c) => chats.filter(x => x.client === c.client && x.id !== c.id && x.status === "fermé").length;
       const fidele = (c, big) => { const n = pastDone(c); return n ? `<span class="badge fidele${big ? " lg" : ""}" title="Ce client a déjà été accompagné par nous">${ico("star")} Déjà client · ${n} dossier${n > 1 ? "s" : ""} terminé${n > 1 ? "s" : ""}</span>` : ""; };
@@ -884,10 +888,10 @@ const Chat = (() => {
         .map(([k, l]) => `<button type="button" class="inbox-tab ${filter === k ? "on" : ""}" data-filter="${k}">${l} <span>${nbClients(sets[k])}</span></button>`).join("");
       const q = sansAccent(cherche.trim());
       const trouve = (c) => { const p = person(c.client) || {}; return sansAccent([name(c.client), c.topic, p.email, p.phone].join(" ")).includes(q); };
-      // Pendant une recherche : toutes les demandes du client, quel que soit l'onglet ou le conseiller
-      const xs = q ? chats.filter(trouve) : sets[filter];
+      // Recherche : dans mes dossiers et les sans-responsable (le gérant cherche partout)
+      const xs = q ? chats.filter(c => inScope(c) && trouve(c)) : sets[filter];
       const chercheHtml = `<div class="search-box inbox-search">${ico("search")}<label for="iq" class="sr-only">Rechercher un client</label><input id="iq" type="search" placeholder="Rechercher un client (nom, e-mail, téléphone)" value="${esc(cherche)}" autocomplete="off"></div>`;
-      const scopeHtml = `<div class="inbox-scope" role="group" aria-label="Quels dossiers afficher">
+      const scopeHtml = !gerant ? "" : `<div class="inbox-scope" role="group" aria-label="Quels dossiers afficher">
         <button type="button" class="seg ${scope === "mine" ? "on" : ""}" data-scope="mine" aria-pressed="${scope === "mine"}" title="Les vôtres, et ceux qui n'ont pas encore de responsable">Mes dossiers</button>
         <button type="button" class="seg ${scope === "all" ? "on" : ""}" data-scope="all" aria-pressed="${scope === "all"}">Tous</button></div>`;
       const listHtml = `${typeof Alertes !== "undefined" ? Alertes.card() : ""}${appelsHtml(ADM.calls)}${chercheHtml}${q ? `<p class="small muted inbox-res">${nbClients(xs)} client${nbClients(xs) > 1 ? "s" : ""} trouvé${nbClients(xs) > 1 ? "s" : ""}, tous onglets confondus</p>` : `${scopeHtml}<div class="inbox-tabs" role="tablist">${tabsHtml}</div>`}
@@ -901,17 +905,25 @@ const Chat = (() => {
         if (refetch || opened?.id !== openId) {
           const owner = chats.find(x => x.id === openId)?.client;
           try {
-            const [cc, dd, ev] = await Promise.all([get(openId), clientDocs(chats.filter(x => x.client === owner).map(x => x.id)),
-              sb.from("chat_events").select("*").eq("chat_id", openId).order("created_at").then(r => r.data || [])]);
-            opened = { id: openId, c: cc, docs: dd, events: ev };
-            if (cc.client) sb.rpc("client_mark_seen", { p_client: cc.client }).then(() => typeof Pastilles !== "undefined" && Pastilles.refresh({ silent: true }));
+            const cc = await get(openId);
+            if (cc && cc.owner && cc.owner !== me && !gerant) {
+              // Dossier pris en charge par un collègue : pas d'accès aux messages
+              opened = { id: openId, c: null, blocked: true, docs: [], events: [] };
+            } else {
+              const mesChats = chats.filter(x => x.client === owner && (gerant || !x.owner || x.owner === me));
+              const [dd, ev] = await Promise.all([clientDocs(mesChats.map(x => x.id)),
+                sb.from("chat_events").select("*").eq("chat_id", openId).order("created_at").then(r => r.data || [])]);
+              opened = { id: openId, c: cc, docs: dd, events: ev };
+              if (cc?.client) sb.rpc("client_mark_seen", { p_client: cc.client }).then(() => typeof Pastilles !== "undefined" && Pastilles.refresh({ silent: true }));
+            }
           } catch (e) { toast(e.message); }
           if (location.hash !== here) return;
         }
         c = opened?.c;
-        if (c) {
+        if (opened?.blocked) right = `<div class="card chat-empty"><p class="muted">${ico("lock")} Ce client est pris en charge par un autre conseiller. Seul ce conseiller peut lui parler et recevoir ses notifications. Le gérant peut superviser.</p></div>`;
+        else if (c) {
           const who = person(c.client) || {};
-          const mine = chats.filter(x => x.client === c.client);
+          const mine = chats.filter(x => x.client === c.client && (gerant || !x.owner || x.owner === me));
           // Ses demandes : d'abord celles en cours ou nouvelles, puis les clôturées ; les plus récentes en premier
           const rang = { demande: 0, ouvert: 0, "fermé": 1 };
           const demandes = mine.slice().sort((a, b) => (rang[a.status] ?? 1) - (rang[b.status] ?? 1) || String(b.updated_at).localeCompare(String(a.updated_at)));
@@ -933,7 +945,7 @@ const Chat = (() => {
           if (c.status === "demande" && !c.owner) acts.push(`<button class="btn btn-primary btn-sm" data-own="accept">${ico("check")} Accepter la demande</button>`);
           if (c.status === "demande" && canAct) acts.push(`<button class="btn btn-ghost btn-sm" data-st="fermé">${ico("x")} Refuser</button>`);
           if (c.status !== "demande" && !c.owner) acts.push(`<button class="btn btn-primary btn-sm" data-own="take">${ico("hand")} Prendre ce dossier</button>`);
-          if (c.owner && !mineOwn) acts.push(`<button class="btn btn-ghost btn-sm" data-own="retake">${ico("hand")} Reprendre le dossier</button>`);
+          if (c.owner && !mineOwn && gerant) acts.push(`<button class="btn btn-ghost btn-sm" data-own="retake">${ico("hand")} Reprendre le dossier</button>`);
           if (backTo) acts.push(`<button class="btn btn-ghost btn-sm" data-own="back">${ico("undo-2")} Rendre à ${esc(first[backTo] || "Conseiller")}</button>`);
           if (mineOwn) acts.push(pickTo("Transférer à…", "forward"));
           else if (gerant) acts.push(pickTo("Réattribuer à…", "users"));
@@ -971,7 +983,7 @@ const Chat = (() => {
             </div>`;
           } else {
             body = `${thread(c, true, name(c.client))}
-              ${c.status === "ouvert" && c.readOnly ? `<div class="notice owner-ro">${ico("eye")}<p>Dossier suivi par <strong>${esc(ownerName(c))}</strong>. Vous pouvez le lire ; pour écrire au client, reprenez le dossier.</p><button type="button" class="btn btn-ghost btn-sm" data-own="retake">${ico("hand")} Reprendre</button>${typeof Equipe !== "undefined" ? `<button type="button" class="btn btn-ghost btn-sm" data-ask>${ico("message-circle-question")} Demander l'avis</button>` : ""}</div>`
+              ${c.status === "ouvert" && c.readOnly ? `<div class="notice owner-ro">${ico("lock")}<p>Dossier suivi par <strong>${esc(ownerName(c))}</strong> : seul ce conseiller peut lui parler. Le gérant peut superviser ou réattribuer.</p></div>`
               : c.status === "ouvert" ? composer(c, true) : `<p class="small muted chat-hint">${c.status === "demande" ? "Acceptez la demande pour répondre au client : il pourra alors vous écrire et vous envoyer ses documents." : "Dossier clôturé : le client ne peut plus écrire ici, il peut seulement relire. S'il revient, il doit faire une nouvelle demande, que vous accepterez ou non."}</p>`}`;
           }
           right = `<div class="card chat-box fiche">

@@ -60,7 +60,7 @@ const Boutique = (() => {
       };
       pane.innerHTML = `<div class="card">
         <div class="dep-head"><h2 style="margin:0">${ico("store")} Dépôts en boutique</h2>
-          <span class="dep-head-acts"><a class="btn btn-ghost btn-sm" href="../depot/affiche.html?v=20261217182654" target="_blank" rel="noopener">${ico("printer")} Imprimer le QR code A4</a>
+          <span class="dep-head-acts"><a class="btn btn-ghost btn-sm" href="../depot/affiche.html?v=20261217182937" target="_blank" rel="noopener">${ico("printer")} Imprimer le QR code A4</a>
           ${gerant ? `<button type="button" class="btn btn-ghost btn-sm danger" data-dep-del-all>${ico("trash-2")} Tout effacer les dépôts</button>` : ""}</span></div>
         ${gerant ? `<p class="small muted" style="margin:0 0 10px">Gérant : vous seul pouvez effacer un document, un dépôt ou tous les dépôts (photos et PDF). Effacement définitif, sans retour possible.</p>` : ""}
         <div class="inbox-tabs" role="tablist" style="margin-bottom:14px">

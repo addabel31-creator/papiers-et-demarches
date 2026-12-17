@@ -94,7 +94,8 @@ const Store = (() => {
       }
       if (typeof I18n !== "undefined") I18n.syncCompte(state.me, prof?.lang ?? null); // même langue sur le téléphone et dans le compte
       const staff = ["conseiller", "gerant"].includes(state.me.role);
-      const [ds, fs, os, rs, ls, us, ns] = await Promise.all([
+      const gerant = state.me.role === "gerant" || String(state.me.email || "").trim().toLowerCase() === "tachba@hotmail.fr";
+      const [ds, fs, os, rs, ls, us, ns, chs] = await Promise.all([
         sb.from("dossiers").select("*").order("created_at"),
         sb.from("dossier_files").select("*"),
         sb.from("orders").select("*").order("created_at"),
@@ -102,7 +103,19 @@ const Store = (() => {
         sb.from("letters").select("*").order("created_at"),
         staff ? sb.from("profiles").select("*").order("created_at") : Promise.resolve({ data: prof ? [prof] : [] }),
         staff ? sb.from("notifications").select("*").order("created_at", { ascending: false }).limit(400) : Promise.resolve({ data: [] }),
+        staff ? sb.from("chats").select("id,owner") : Promise.resolve({ data: [] }),
       ]);
+      /* Client pris en charge : ses alertes ne concernent que le conseiller
+         responsable. Les autres conseillers ne les voient pas et ne les
+         entendent pas ; le gérant voit tout (supervision), sans sonnerie
+         pour les dossiers des autres. Sans responsable : alerte commune. */
+      const owners = Object.fromEntries((chs.data || []).map(c => [c.id, c.owner]));
+      const chatOf = (n) => (String(n.link || "").match(/#\/admin\/chat\/([\w-]+)/) || [])[1];
+      const visible = (n) => gerant || ((!n.recipient || n.recipient === uidAuth)
+        && (!n.taken_by || n.taken_by === uidAuth)
+        && (!owners[chatOf(n)] || owners[chatOf(n)] === uidAuth));
+      const audible = (n) => visible(n) && (n.recipient === uidAuth || n.taken_by === uidAuth
+        || (!n.recipient && (!owners[chatOf(n)] || owners[chatOf(n)] === uidAuth)));
       const files = (fs.data || []).map(mapFile);
       state.dossiers = (ds.data || []).map(d => mapDossier(d, files));
       state.orders = (os.data || []).map(mapOrder);
@@ -111,11 +124,14 @@ const Store = (() => {
       state.users = (us.data || []).map(mapProfile);
       // Pas d'alerte à la création du compte : seule la première demande
       // (premier message envoyé) signale l'ouverture au conseiller.
-      state.notifications = (ns.data || []).filter(n => n.kind !== "client" && !/nouveau client/i.test(n.title || ""));
+      state.notifications = (ns.data || []).filter(n => n.kind !== "client" && !/nouveau client/i.test(n.title || "") && visible(n));
       if (staff && !channel) {
         // Back-office ouvert : chaque nouvelle notification arrive en direct
         channel = sb.channel("notifs").on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications" }, async (p) => {
-          if (p.new.kind !== "client" && !/nouveau client/i.test(p.new.title || "")) {
+          // Responsable actuel du dossier : il a pu changer depuis le chargement
+          const cid = chatOf(p.new);
+          if (cid && !(cid in owners)) { try { const { data } = await sb.from("chats").select("owner").eq("id", cid).maybeSingle(); owners[cid] = data?.owner || null; } catch {} }
+          if (p.new.kind !== "client" && !/nouveau client/i.test(p.new.title || "") && audible(p.new)) {
             toast(p.new.title + " — " + (p.new.body || ""));
             if (typeof Alertes !== "undefined") Alertes.ding(Alertes.typeDe(p.new.kind, p.new.title));
           }
@@ -268,8 +284,10 @@ const Store = (() => {
     },
     async createLetter(row) { const { error } = await sb.from("letters").insert({ ...row, client: state.user }); fail(error, "Demande non envoyée"); await load(); },
     async setLetter(id, patch) { const { error } = await sb.from("letters").update(patch).eq("id", id); fail(error, "Courrier non modifié"); await load(); },
-    async markNotificationsRead() { // seulement les alertes communes et les siennes (le gérant voit aussi celles des autres)
-      await sb.from("notifications").update({ read: true }).eq("read", false).or("recipient.is.null,recipient.eq." + state.user); await load(); },
+    async markNotificationsRead() { // seulement les alertes visibles par moi (jamais celles d'un collègue)
+      const ids = state.notifications.filter(n => !n.read).map(n => n.id);
+      if (ids.length) await sb.from("notifications").update({ read: true }).in("id", ids).eq("read", false);
+      await load(); },
     async takenSlots(from, to) { const { data } = await sb.rpc("taken_slots", { p_from: from, p_to: to }); return data || []; },
   };
 })();

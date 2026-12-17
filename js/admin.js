@@ -395,11 +395,13 @@ Views.admin = (el, [tab, sub], query) => {
     let people = S.users.filter(u => !u.role || u.role === "client");
     pane.innerHTML = `<div class="card"><p class="muted">Chargement…</p></div>`;
     Promise.all([
-      sb.from("chats").select("id,client,updated_at").order("updated_at", { ascending: false }),
+      sb.from("chats").select("id,client,owner,updated_at").order("updated_at", { ascending: false }),
       sb.from("clients_vus").select("client,seen_by,seen_at"),
       sb.rpc("staff_directory"),
     ]).then(([{ data }, { data: vus }, { data: staff }]) => {
-      const lastChat = {}; (data || []).forEach(c => { if (!lastChat[c.client]) lastChat[c.client] = c.id; });
+      // Non-gérant : seulement mes clients et les sans-responsable
+      const lastChat = {}; (data || []).filter(c => Store.isGerant() || !c.owner || c.owner === me.id)
+        .forEach(c => { if (!lastChat[c.client]) lastChat[c.client] = c.id; });
       people = people.filter(u => lastChat[u.id]); // pas de message envoyé = pas encore d'ouverture
       const vu = Object.fromEntries((vus || []).map(v => [v.client, v]));
       const who = (id) => id === me.id ? "vous" : (staff || []).find(t => t.id === id)?.first_name || "un conseiller";
