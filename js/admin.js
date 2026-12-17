@@ -128,7 +128,7 @@ Views.admin = (el, [tab, sub], query) => {
   if (!PAID_OFFERS && tab === "courriers") { location.replace("#/admin/outils/courrier"); return; }
   if (typeof Outils !== "undefined") tabs.outils = ico("wrench") + " Outils";
   if (typeof Equipe !== "undefined") tabs.messages = ico("messages-square") + ` Messages de l'équipe <span class="badge accent" data-team-badge hidden></span>`;
-  if (me.role === "gerant") tabs.equipe = ico("users-round") + " Équipe";
+  if (Store.isGerant()) tabs.equipe = ico("users-round") + " Équipe";
   el.innerHTML = pageHead({ title: "Espace conseiller" }) + `<div class="page-body"><div class="with-side adm-layout">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<a class="side-link" href="${ROOT}" target="_blank" rel="noopener">${ico("external-link")} Voir le site client</a></nav>
     <section id="pane"></section></div></div>`;
@@ -157,7 +157,7 @@ Views.admin = (el, [tab, sub], query) => {
   if (tab === "depots" && typeof Boutique !== "undefined") { Boutique.mount(pane); return; }
   if (tab === "outils" && typeof Outils !== "undefined") { Outils.mount(pane, sub || null, query); return; }
   if (tab === "chat") { Chat.admin(pane, sub || null); return; }
-  if (tab === "equipe" && me.role === "gerant") { teamPane(pane); return; }
+  if (tab === "equipe" && Store.isGerant()) { teamPane(pane); return; }
 
   if (tab === "dashboard") {
     const now = new Date(), month = S.orders.filter(o => new Date(o.date).getMonth() === now.getMonth() && new Date(o.date).getFullYear() === now.getFullYear());
@@ -230,9 +230,10 @@ Views.admin = (el, [tab, sub], query) => {
     pane.innerHTML = `<div class="card">
       <nav class="notif-tabs" aria-label="Alertes">${onglet("a-traiter", "Nouvelles")}${onglet("mes", "Prises en charge par moi")}${onglet("historique", "Historique")}</nav>
       ${vue === "a-traiter" && groupes.length ? `<div class="notif-bar"><span class="small muted">${groupes.length} client${groupes.length > 1 ? "s" : ""} · ${liste.length} alerte${liste.length > 1 ? "s" : ""}</span>
-        <button class="btn btn-ghost btn-sm" id="readall">${ico("check-check")} Tout marquer comme traité</button></div>` : ""}
+        <span><button class="btn btn-ghost btn-sm" id="readall">${ico("check-check")} Tout marquer comme traité</button>
+        ${Store.isGerant() ? `<button class="btn btn-ghost btn-sm btn-danger-ghost" id="alertes-tout-effacer">${ico("trash-2")} Tout effacer les alertes</button>` : ""}</span></div>` : ""}
       ${vue === "historique" ? `<div class="notif-bar"><span class="small muted">Les alertes traitées s'effacent toutes seules au bout de 30 jours.</span>
-        ${me.role === "gerant" && groupes.length ? `<button class="btn btn-ghost btn-sm btn-danger-ghost" id="vider">${ico("trash-2")} Vider l'historique</button>` : ""}</div>` : ""}
+        ${Store.isGerant() && groupes.length ? `<button class="btn btn-ghost btn-sm btn-danger-ghost" id="vider">${ico("trash-2")} Vider l'historique</button>` : ""}</div>` : ""}
       ${groupes.length ? `<div class="search-box notif-search">${ico("search")}<label for="nq" class="sr-only">Rechercher un client dans les alertes</label><input id="nq" type="search" placeholder="Rechercher un client" value="${esc(nq)}" autocomplete="off"></div>
       <ul class="notif-list">${groupes.map(ligne).join("")}</ul><p class="muted notif-none" hidden>Aucune alerte pour ce client dans cet onglet.</p>` : `<p class="muted" style="margin:14px 0 0">${vide}</p>`}
     </div>`;
@@ -247,6 +248,27 @@ Views.admin = (el, [tab, sub], query) => {
       if (!confirm(`Vider l'historique ?\n\n${n} alerte${n > 1 ? "s" : ""} déjà traitée${n > 1 ? "s" : ""} ser${n > 1 ? "ont" : "a"} effacée${n > 1 ? "s" : ""} définitivement, pour toute l'équipe.\nLes nouvelles alertes ne sont pas touchées.`)) return;
       vd.disabled = true;
       run(async () => { const { error } = await sb.rpc("alertes_vider_historique"); if (error) throw new Error("Impossible de vider l'historique, réessayez"); await Store.load?.(); }, "Historique vidé");
+    };
+    // Gérant seulement : effacer TOUTES les alertes, nouvelles et traitées
+    const tae = pane.querySelector("#alertes-tout-effacer");
+    if (tae) tae.onclick = () => {
+      if (!confirm("ATTENTION : effacer TOUTES les alertes ?\n\nNouvelles alertes et historique seront supprimés définitivement, pour toute l'équipe. Les demandes et les conversations ne sont pas touchées.")) return;
+      if (prompt("Pour confirmer cet effacement définitif, écrivez EFFACER :") !== "EFFACER") { toast("Effacement annulé"); return; }
+      tae.disabled = true;
+      run(async () => {
+        let n = 0;
+        for (;;) {
+          const { data: rows, error } = await sb.from("notifications").select("id").limit(500);
+          if (error) throw new Error("Effacement refusé : droits de suppression à vérifier dans Supabase");
+          if (!rows?.length) break;
+          const { error: e2 } = await sb.from("notifications").delete().in("id", rows.map(r => r.id));
+          if (e2) throw new Error("Effacement refusé : droits de suppression à vérifier dans Supabase");
+          n += rows.length;
+          if (rows.length < 500) break;
+        }
+        await Store.load?.();
+        toast(n ? `${n} alerte${n > 1 ? "s" : ""} effacée${n > 1 ? "s" : ""} définitivement` : "Aucune alerte à effacer");
+      });
     };
     const ra = pane.querySelector("#readall");
     if (ra) ra.onclick = () => { ra.disabled = true; run(() => Store.markNotificationsRead(), "Toutes les alertes sont marquées comme traitées"); };

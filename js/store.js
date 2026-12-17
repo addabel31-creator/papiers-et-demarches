@@ -134,6 +134,11 @@ const Store = (() => {
     save: saveCart,
     me() { return state.me; },
     isStaff() { return ["conseiller", "gerant"].includes(state.me?.role); },
+    /* Gérant : rôle « gerant » en base, ou le compte du gérant Adda
+       (tachba@hotmail.fr, conseiller principal) tant que son rôle en base
+       n'est pas passé à « gerant ». Seul lui voit les boutons d'effacement ;
+       la base Supabase garde le dernier mot sur les droits réels. */
+    isGerant() { return state.me?.role === "gerant" || String(state.me?.email || "").trim().toLowerCase() === "tachba@hotmail.fr"; },
 
     /* ---- Tarifs ---- */
     demPrice(d, formula) { const o = state.prices[d.id]; return o && o[formula] != null ? o[formula] : d.price[formula]; },

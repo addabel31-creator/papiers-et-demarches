@@ -330,6 +330,7 @@ const Chat = (() => {
       `<button type="button" class="btn btn-ghost btn-sm" data-save="${esc(m.id)}">${ico("download")} Enregistrer</button>`,
       staff && !c.readOnly && !m.from_staff ? `<button type="button" class="btn btn-ghost btn-sm danger" data-refuse="${esc(m.id)}">${ico("file-x")} Refuser</button>` : "",
       mineDoc && c.status === "ouvert" ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del="${esc(m.id)}">${ico("trash-2")} Supprimer</button>` : "",
+      staff && Store.isGerant() && !mineDoc ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del-gerant="${esc(m.id)}">${ico("trash-2")} Effacer (gérant)</button>` : "",
     ].join("");
     return `<div class="msg-file">
       <a class="msg-doc" data-doc="${esc(att.path)}" target="_blank" rel="noopener" aria-label="Ouvrir le document">${thumb ? `<img data-thumb="${esc(thumb)}" alt="Aperçu du document" loading="lazy">` : `<span class="msg-pdf">${ico("file-text")} ${pdf ? "PDF" : "Word"}</span>`}</a>
@@ -357,6 +358,15 @@ const Chat = (() => {
       const m = find(b.dataset.del); if (!m || !confirm("Supprimer ce document ? Le conseiller ne le verra plus.")) return;
       b.disabled = true;
       try { await removeDoc(m, "supprimé"); toast("Document supprimé"); } catch (e) { toast(e.message); }
+      reload(false);
+    });
+    // Gérant seulement : effacer définitivement n'importe quel document d'une conversation
+    root.querySelectorAll("[data-del-gerant]").forEach(b => b.onclick = async () => {
+      const m = find(b.dataset.delGerant); if (!m) return;
+      if (!confirm(`ATTENTION : effacement DÉFINITIF de « ${m.attachment?.name || "ce document"} ».\n\nLe client et les conseillers ne le verront plus, sans retour possible. Continuer ?`)) return;
+      b.disabled = true;
+      try { await removeDoc(m, "supprimé"); toast("Document effacé définitivement"); }
+      catch (e) { toast("Effacement refusé : droits de suppression à vérifier dans Supabase"); }
       reload(false);
     });
     root.querySelectorAll("[data-refuse]").forEach(b => b.onclick = async () => {
@@ -800,7 +810,7 @@ const Chat = (() => {
     // Étiquettes côté équipe
     const ST = { demande: ["Nouvelle", "new"], ouvert: ["En cours", "ok"], "fermé": ["Clôturé", "muted"] };
     const stBadge = (s) => `<span class="badge chat-badge ${ST[s]?.[1] || ""}">${ST[s]?.[0] || esc(s)}</span>`;
-    const me = Store.s.user, gerant = Store.me()?.role === "gerant";
+    const me = Store.s.user, gerant = Store.isGerant();
     let filter = "todo", view = "conv", scope = gerant ? "all" : "mine", cherche = sessionStorage.getItem("pd_isearch") || "";
     // Recherche d'un client : sans accents ni majuscules, sur le nom, le sujet, l'e-mail et le téléphone
     const sansAccent = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();

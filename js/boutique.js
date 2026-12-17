@@ -19,7 +19,7 @@ const Boutique = (() => {
   async function mount(pane) {
     clearInterval(timer);
     const here = location.hash;
-    const gerant = Store.me()?.role === "gerant";
+    const gerant = Store.isGerant();
     const draw = async (quiet) => {
       if (location.hash !== here) { clearInterval(timer); return; }
       if (!quiet) pane.innerHTML = `<div class="card"><p class="muted">Chargement…</p></div>`;
@@ -44,7 +44,8 @@ const Boutique = (() => {
           <span class="small">${esc(f.name)}</span>
           <div class="dep-file-acts"><a class="btn btn-ghost btn-sm" href="${esc(u)}" target="_blank" rel="noopener">${ico("printer")} Ouvrir</a>
             <button type="button" class="btn btn-ghost btn-sm" data-dl="${esc(f.path)}" data-name="${esc(f.name)}">${ico("download")} Enregistrer</button>
-            ${!pdf && !crop ? `<button type="button" class="btn btn-primary btn-sm dep-crop-btn" data-crop="${esc(f.path)}" data-dep="${d.id}" data-name="${esc(f.name)}" data-mime="${esc(f.mime || "image/jpeg")}">${ico("crop")} Recadrer</button>` : ""}</div></li>`;
+            ${!pdf && !crop ? `<button type="button" class="btn btn-primary btn-sm dep-crop-btn" data-crop="${esc(f.path)}" data-dep="${d.id}" data-name="${esc(f.name)}" data-mime="${esc(f.mime || "image/jpeg")}">${ico("crop")} Recadrer</button>` : ""}
+            ${gerant ? `<button type="button" class="btn btn-ghost btn-sm danger" data-file-del="${esc(f.path)}" data-dep="${d.id}" data-name="${esc(f.name)}">${ico("trash-2")} Effacer</button>` : ""}</div></li>`;
       };
       const item = (d) => {
         const n = (d.files || []).length, who = [d.first_name, d.last_name].filter(Boolean).join(" ");
@@ -59,7 +60,9 @@ const Boutique = (() => {
       };
       pane.innerHTML = `<div class="card">
         <div class="dep-head"><h2 style="margin:0">${ico("store")} Dépôts en boutique</h2>
-          <a class="btn btn-ghost btn-sm" href="../depot/affiche.html?v=20261217181500" target="_blank" rel="noopener">${ico("printer")} Imprimer le QR code A4</a></div>
+          <span class="dep-head-acts"><a class="btn btn-ghost btn-sm" href="../depot/affiche.html?v=20261217182654" target="_blank" rel="noopener">${ico("printer")} Imprimer le QR code A4</a>
+          ${gerant ? `<button type="button" class="btn btn-ghost btn-sm danger" data-dep-del-all>${ico("trash-2")} Tout effacer les dépôts</button>` : ""}</span></div>
+        ${gerant ? `<p class="small muted" style="margin:0 0 10px">Gérant : vous seul pouvez effacer un document, un dépôt ou tous les dépôts (photos et PDF). Effacement définitif, sans retour possible.</p>` : ""}
         <div class="inbox-tabs" role="tablist" style="margin-bottom:14px">
           <button type="button" class="inbox-tab ${filter === "nouveau" ? "on" : ""}" data-f="nouveau">À traiter <span>${nNew}</span></button>
           <button type="button" class="inbox-tab ${filter === "traité" ? "on" : ""}" data-f="traité">Traités</button></div>
@@ -192,6 +195,44 @@ const Boutique = (() => {
         toast(e2 ? "Suppression impossible, réessayez" : "Dépôt supprimé");
         draw(true);
       });
+      // Gérant seulement : effacer UN document (photo ou PDF) d'un dépôt
+      pane.querySelectorAll("[data-file-del]").forEach(b => b.onclick = async () => {
+        if (!confirm(`ATTENTION : effacement DÉFINITIF de « ${b.dataset.name} ».\n\nCe document ne pourra pas être récupéré. Continuer ?`)) return;
+        b.disabled = true;
+        const d = data.find(x => x.id === b.dataset.dep);
+        const { error: e1 } = await sb.storage.from("depots").remove([b.dataset.fileDel]);
+        if (e1) { toast("Effacement impossible : droits de suppression refusés par la base"); b.disabled = false; return; }
+        const list = (d?.files || []).filter(f => f.path !== b.dataset.fileDel);
+        const { error: e2 } = await sb.from("depots").update({ files: list }).eq("id", b.dataset.dep);
+        toast(e2 ? "Fichier effacé, liste non mise à jour : rechargez" : "Document effacé définitivement");
+        draw(true);
+      });
+      // Gérant seulement : TOUT effacer (tous les dépôts, à traiter et traités, photos et PDF)
+      const delAll = pane.querySelector("[data-dep-del-all]");
+      if (delAll) delAll.onclick = async () => {
+        if (!confirm("ATTENTION : effacer TOUS les dépôts en boutique ?\n\nToutes les photos et tous les PDF envoyés par les clients (à traiter et traités) seront supprimés définitivement, pour toute l'équipe.\n\nEnregistrez d'abord ce dont vous avez besoin.")) return;
+        if (prompt("Pour confirmer cet effacement définitif, écrivez EFFACER :") !== "EFFACER") { toast("Effacement annulé"); return; }
+        delAll.disabled = true; delAll.textContent = "Effacement en cours…";
+        try {
+          let nDep = 0, nFic = 0;
+          for (;;) {
+            const { data: rows, error } = await sb.from("depots").select("id,files").limit(100);
+            if (error) throw error;
+            if (!rows?.length) break;
+            const ps = rows.flatMap(d => (d.files || []).map(f => f.path));
+            for (let i = 0; i < ps.length; i += 100) {
+              const { error: e1 } = await sb.storage.from("depots").remove(ps.slice(i, i + 100));
+              if (e1) throw e1;
+            }
+            const { error: e2 } = await sb.from("depots").delete().in("id", rows.map(d => d.id));
+            if (e2) throw e2;
+            nDep += rows.length; nFic += ps.length;
+            if (rows.length < 100) break;
+          }
+          toast(nDep ? `${nDep} dépôt${nDep > 1 ? "s" : ""} et ${nFic} document${nFic > 1 ? "s" : ""} effacés définitivement` : "Aucun dépôt à effacer");
+        } catch (e) { console.error(e); toast("Effacement refusé ou incomplet : droits de suppression à vérifier dans Supabase"); }
+        draw(true);
+      };
       icons?.();
     };
     await draw();

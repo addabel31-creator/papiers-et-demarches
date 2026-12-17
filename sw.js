@@ -1,4 +1,4 @@
-/* v7 20261217181500 — Rend l'appli installable, et affiche les alertes (nouveaux messages).
+/* v7 20261217182654 — Rend l'appli installable, et affiche les alertes (nouveaux messages).
    Il ne garde rien en mémoire : chaque page vient toujours du site à jour. */
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil((async () => { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); await self.clients.claim(); })()));
