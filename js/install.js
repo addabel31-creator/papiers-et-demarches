@@ -15,8 +15,8 @@
   const NAME = STAFF ? "P&amp;D Conseiller" : "Papiers &amp; Démarches";
   if ("serviceWorker" in navigator) {
     let reloading = false;
-    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloading && sessionStorage.getItem("pd_sw_reloaded") !== "20261217192000") { reloading = true; try { sessionStorage.setItem("pd_sw_reloaded", "20261217192000"); } catch {} location.reload(); } });
-    navigator.serviceWorker.register(ROOT + "sw.js?v=20261217192000", { scope: ROOT || "./", updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloading && sessionStorage.getItem("pd_sw_reloaded") !== "20261217192100") { reloading = true; try { sessionStorage.setItem("pd_sw_reloaded", "20261217192100"); } catch {} location.reload(); } });
+    navigator.serviceWorker.register(ROOT + "sw.js?v=20261217192100", { scope: ROOT || "./", updateViaCache: "none" }).then(r => r.update()).catch(() => {});
   }
 
   const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
