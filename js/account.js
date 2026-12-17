@@ -99,209 +99,47 @@ Views.rdv = (el, _p, query) => {
   loadSlots();
 };
 
-/* ---------------- Connexion / création de compte ----------------
-   #/compte              → se connecter
-   #/compte/inscription  → créer un compte
-   #/compte/verification → valider l'e-mail (lien reçu, ou code à 6 chiffres)
-   #/compte/oubli        → mot de passe oublié (envoi d'un lien)
-   #/compte/nouveau-mdp  → choisir un nouveau mot de passe (après le lien)
-   ?next=panier          → page où revenir après connexion */
-
-/* Messages d'erreur Supabase traduits en français simple */
+/* ---------------- Entrée dans l'espace client ----------------
+   Un seul écran côté client, sans mot de passe : nom, prénom, e-mail.
+   Les anciennes adresses #/compte/connexion, /inscription, /verification,
+   /oubli et /nouveau-mdp arrivent toutes ici. */
 function authError(err) {
   const m = String(err?.message || err || "");
   if (/rate limit|too many|only request this after|security purposes/i.test(m)) return "Trop de demandes en peu de temps. Patientez une minute puis réessayez.";
-  if (/password.*(at least|short|weak|characters)|weak password/i.test(m)) return "Ce mot de passe est trop simple. Choisissez-en un plus long, avec chiffres et lettres.";
   if (/invalid.*email|email.*invalid|unable to validate email/i.test(m)) return "Cet e-mail ne semble pas valide.";
-  if (/already registered|already exists/i.test(m)) return "Un compte existe déjà avec cet e-mail.";
-  if (/signups? not allowed|disabled/i.test(m)) return "La création de compte est momentanément fermée. Contactez-nous.";
+  if (/signups? not allowed|disabled/i.test(m)) return "L'entrée dans l'espace est momentanément fermée. Contactez-nous.";
   if (/network|fetch/i.test(m)) return "Connexion impossible. Vérifiez votre accès à Internet.";
-  return "Une erreur est survenue. Réessayez dans un instant.";
+  return "Envoi impossible pour le moment. Patientez une minute puis réessayez.";
 }
 
-function authView(el, tab, query) {
-  if (query?.get("next")) sessionStorage.setItem("pd_next", query.get("next"));
-  const done = () => { const n = sessionStorage.getItem("pd_next"); sessionStorage.removeItem("pd_next"); location.hash = n ? "#/" + n : "#/compte"; };
-  const pending = () => sessionStorage.getItem("pd_pending") || "";
-  const head = (title, sub) => pageHead({ title, sub });
-  const wrap = (inner) => `<div class="page-body"><div class="auth">${inner}</div></div>`;
-  const busy = (btn, on, label) => { if (!btn) return; btn.disabled = on; if (label) btn.textContent = label; };
-
-  /* --- Se connecter --- */
-  if (!tab || tab === "connexion") {
-    el.innerHTML = head("Se connecter", "Accédez à vos dossiers, courriers et rendez-vous.") + wrap(`
-      <form class="card" id="fLogin" novalidate>
-        <div class="field"><label for="lEmail">E-mail</label><input id="lEmail" type="email" autocomplete="email" required></div>
-        <div class="field"><label for="lPw">Mot de passe</label><input id="lPw" type="password" autocomplete="current-password" required></div>
-        <div id="unv"></div>
-        <button class="btn btn-primary" style="width:100%">Se connecter</button>
-        <p class="small" style="margin:12px 0 0;text-align:center"><a href="#/compte/oubli">Mot de passe oublié ?</a></p>
+function authView(el, _tab, query) {
+  const next = query?.get("next") || "";
+  el.innerHTML = pageHead({ title: "Mon espace", sub: "Indiquez votre nom, votre prénom et votre e-mail pour échanger avec votre conseiller et recevoir votre dossier dans votre espace." }) + `<div class="page-body"><div class="auth">
+      <form class="card" id="fMagic" novalidate>
+        <div class="grid-2"><div class="field"><label for="mFirst">Votre prénom</label><input id="mFirst" autocomplete="given-name" required></div>
+        <div class="field"><label for="mLast">Votre nom</label><input id="mLast" autocomplete="family-name" required></div></div>
+        <div class="field"><label for="mEmail">Votre e-mail</label><input id="mEmail" type="email" autocomplete="email" required></div>
+        <label class="check small"><input type="checkbox" id="mCgv"> <span>J'accepte les <a href="#/mentions">conditions générales et la politique de confidentialité</a>.</span></label>
+        <button class="btn btn-primary" style="width:100%;margin-top:16px">${ico("mail")} Recevoir mon lien de connexion</button>
+        <p class="small muted" style="margin:12px 0 0">Pas de mot de passe. Nous vous envoyons un e-mail, vous cliquez sur le bouton, et vous êtes dans votre espace.</p>
+        <div id="magicDone"></div>
       </form>
-      <div class="auth-switch"><p>Vous n'avez pas encore de compte ?</p><a class="btn btn-ghost" href="#/compte/inscription">${ico("user-plus")} Créer un compte</a></div>`);
-    el.querySelector("#fLogin").onsubmit = async (e) => {
-      e.preventDefault();
-      const email = el.querySelector("#lEmail").value.trim().toLowerCase(), pw = el.querySelector("#lPw").value;
-      if (!email || !pw) return toast("Indiquez votre e-mail et votre mot de passe");
-      const btn = e.target.querySelector("button.btn-primary");
-      busy(btn, true);
-      let r;
-      try { r = await Store.signIn(email, pw); } catch (err) { busy(btn, false); return toast(authError(err)); }
-      busy(btn, false);
-      if (r.ok) { toast("Bienvenue " + (r.user?.first || r.user?.name || "")); return done(); }
-      if (r.reason === "unverified") {
-        sessionStorage.setItem("pd_pending", email);
-        el.querySelector("#unv").innerHTML = `<div class="notice warn" style="margin-bottom:14px">${ico("mail-warning")}<div><p><strong>Votre e-mail n'est pas encore validé.</strong></p>
-          <p class="small" style="margin-top:4px">Ouvrez l'e-mail que nous vous avons envoyé et cliquez sur le lien qu'il contient. Pensez à regarder dans les courriers indésirables.</p>
-          <div class="btn-row" style="margin-top:10px"><button type="button" class="btn btn-primary btn-sm" id="unvResend">Renvoyer l'e-mail</button><a class="btn btn-ghost btn-sm" href="#/compte/verification">J'ai reçu un code</a></div></div></div>`;
-        el.querySelector("#unvResend").onclick = async () => {
-          const ok = await Store.resendConfirmation(email);
-          toast(ok ? "E-mail renvoyé à " + email : "Envoi impossible pour le moment. Patientez une minute puis réessayez.");
-          if (ok) location.hash = "#/compte/verification";
-        };
-        return;
-      }
-      toast("E-mail ou mot de passe incorrect");
-    };
-    return;
-  }
-
-  /* --- Créer un compte --- */
-  if (tab === "inscription") {
-    el.innerHTML = head("Créer un compte", "Votre nom, votre e-mail et un mot de passe : c'est tout. Un e-mail de validation vous est ensuite envoyé.") + wrap(`
-      <form class="card" id="fReg" novalidate>
-        <div class="grid-2"><div class="field"><label for="rFirst">Prénom</label><input id="rFirst" autocomplete="given-name" required></div>
-        <div class="field"><label for="rLast">Nom</label><input id="rLast" autocomplete="family-name" required></div></div>
-        <div class="field"><label for="rEmail">E-mail</label><input id="rEmail" type="email" autocomplete="email" required></div>
-        <div class="grid-2"><div class="field"><label for="rPw">Mot de passe</label><input id="rPw" type="password" autocomplete="new-password" minlength="8" required>
-          <p class="small muted" style="margin:6px 0 0">8 caractères minimum.</p></div>
-        <div class="field"><label for="rPw2">Confirmer le mot de passe</label><input id="rPw2" type="password" autocomplete="new-password" required></div></div>
-        <label class="check small"><input type="checkbox" id="rCgv"> <span>J'accepte les <a href="#/mentions">conditions générales et la politique de confidentialité</a>.</span></label>
-        <div id="dup"></div>
-        <button class="btn btn-primary" style="width:100%;margin-top:16px">Créer mon compte</button>
-      </form>
-      <div class="auth-switch"><p>Vous avez déjà un compte ?</p><a class="btn btn-ghost" href="#/compte">${ico("log-in")} Se connecter</a></div>`);
-    const dup = el.querySelector("#dup");
-    const showDup = (field) => {
-      const why = { email: "Un compte existe déjà avec cet e-mail.", phone: "Un compte existe déjà avec ce numéro de téléphone.", identity: "Un compte existe déjà à ce nom, avec cette date de naissance." }[field] || "Un compte existe déjà.";
-      dup.innerHTML = `<div class="notice dup-notice">${ico("user-check")}<div><p><strong>${why}</strong></p>
-        <p class="small" style="margin-top:4px">Pour protéger vos dossiers, une même personne ne peut avoir qu'un seul compte. Connectez-vous, ou récupérez l'accès avec « Mot de passe oublié ».</p>
-        <div class="btn-row" style="margin-top:10px"><a class="btn btn-primary btn-sm" href="#/compte">Se connecter</a><a class="btn btn-ghost btn-sm" href="#/compte/oubli">Mot de passe oublié</a><a class="btn btn-ghost btn-sm" href="#/rdv">Nous contacter</a></div></div></div>`;
-      dup.scrollIntoView({ behavior: "smooth", block: "center" });
-    };
-    el.querySelector("#fReg").onsubmit = async (e) => {
-      e.preventDefault();
-      const v = (id) => el.querySelector(id).value.trim();
-      const d = { first: v("#rFirst"), last: v("#rLast"), birth: "", email: v("#rEmail").toLowerCase(), phone: "", pw: el.querySelector("#rPw").value };
-      dup.innerHTML = "";
-      if (!d.first || !d.last) return toast("Indiquez votre prénom et votre nom");
-      if (!/^\S+@\S+\.\S+$/.test(d.email)) return toast("Cet e-mail ne semble pas valide");
-      if (d.pw.length < 8) return toast("Le mot de passe doit faire au moins 8 caractères");
-      if (d.pw !== el.querySelector("#rPw2").value) return toast("Les deux mots de passe ne sont pas identiques");
-      if (!el.querySelector("#rCgv").checked) return toast("Acceptez les conditions pour continuer");
-      const btn = e.target.querySelector("button.btn-primary");
-      busy(btn, true, "Création en cours…");
-      try {
-        const found = await Store.checkDuplicate({ email: d.email, phone: "", first: d.first, last: d.last, birth: null });
-        if (found) return showDup(found);
-        const r = await Store.signUp(d);
-        if (r.duplicate) return showDup(r.duplicate);
-        if (!r.ok) return toast(authError(r.error));
-        sessionStorage.setItem("pd_pending", d.email);
-        location.hash = "#/compte/verification";
-      } catch (err) {
-        toast(err instanceof TypeError || !err?.message ? authError(err) : err.message);
-      } finally { busy(btn, false, "Créer mon compte"); }
-    };
-    return;
-  }
-
-  /* --- Valider l'e-mail --- */
-  if (tab === "verification") {
-    const email = pending();
-    if (!email) { location.hash = "#/compte"; return; }
-    el.innerHTML = head("Validez votre e-mail", "") + wrap(`
-      <div class="card">
-        <p>${ico("mail-check")} Nous avons envoyé un e-mail à <strong>${esc(email)}</strong>.</p>
-        <p>Ouvrez-le et cliquez sur le lien pour activer votre compte.</p>
-        <p class="small muted">Vous ne le trouvez pas ? Regardez dans les courriers indésirables (spam), ou demandez un nouvel envoi.</p>
-        <div class="btn-row" style="justify-content:space-between;margin-top:12px"><button type="button" class="btn btn-ghost btn-sm" id="resend">${ico("refresh-cw")} Renvoyer l'e-mail</button><a class="small" href="#/compte/inscription">Changer d'e-mail</a></div>
-      </div>
-      <form class="card" id="fCode" novalidate style="margin-top:16px">
-        <div class="field"><label for="cCode">Vous avez reçu un code à 6 chiffres ? (facultatif)</label><input id="cCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="••••••"></div>
-        <button class="btn btn-primary" style="width:100%">Valider avec ce code</button>
-      </form>
-      <div class="auth-switch"><a href="#/compte">${ico("arrow-left")} Retour à la connexion</a></div>`);
-    el.querySelector("#resend").onclick = async (e) => {
-      busy(e.currentTarget, true);
-      const ok = await Store.resendConfirmation(email);
-      busy(e.currentTarget, false);
-      toast(ok ? "E-mail renvoyé à " + email : "Envoi impossible pour le moment. Patientez une minute puis réessayez.");
-    };
-    el.querySelector("#fCode").onsubmit = async (e) => {
-      e.preventDefault();
-      const code = el.querySelector("#cCode").value.replace(/\D/g, "");
-      if (code.length !== 6) return toast("Le code contient 6 chiffres");
-      const btn = e.target.querySelector("button.btn-primary");
-      busy(btn, true);
-      const ok = await Store.verifyCode(email, code);
-      busy(btn, false);
-      if (!ok) return toast("Code incorrect ou expiré");
-      sessionStorage.removeItem("pd_pending");
-      const me = Store.me();
-      toast("Compte validé, bienvenue " + (me?.first || me?.name || ""));
-      done();
-    };
-    return;
-  }
-
-  /* --- Mot de passe oublié --- */
-  if (tab === "oubli") {
-    el.innerHTML = head("Mot de passe oublié", "Nous vous envoyons un lien pour choisir un nouveau mot de passe.") + wrap(`
-      <form class="card" id="fForgot" novalidate>
-        <div class="field"><label for="fEmail">E-mail de votre compte</label><input id="fEmail" type="email" autocomplete="email" required></div>
-        <div id="sent"></div>
-        <button class="btn btn-primary" style="width:100%">Recevoir un lien</button>
-      </form>
-      <div class="auth-switch"><a href="#/compte">${ico("arrow-left")} Retour à la connexion</a></div>`);
-    el.querySelector("#fForgot").onsubmit = async (e) => {
-      e.preventDefault();
-      const email = el.querySelector("#fEmail").value.trim().toLowerCase();
-      if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Cet e-mail ne semble pas valide");
-      const btn = e.target.querySelector("button.btn-primary");
-      busy(btn, true);
-      try { await Store.sendReset(email); } catch (err) { console.error(err); }
-      busy(btn, false);
-      // Même message que le compte existe ou non, pour ne pas révéler qui est inscrit
-      el.querySelector("#sent").innerHTML = `<div class="notice info" style="margin-bottom:14px">${ico("mail")}<p>Si un compte existe avec <strong>${esc(email)}</strong>, un e-mail vient d'être envoyé avec un lien. Cliquez dessus pour choisir un nouveau mot de passe.</p></div>`;
-    };
-    return;
-  }
-
-  /* --- Nouveau mot de passe (après le lien de l'e-mail) --- */
-  if (tab === "nouveau-mdp") {
-    el.innerHTML = head("Nouveau mot de passe", "Choisissez votre nouveau mot de passe.") + wrap(`
-      <form class="card" id="fNew" novalidate>
-        <div class="field"><label for="nPw">Nouveau mot de passe</label><input id="nPw" type="password" autocomplete="new-password" minlength="8" required><p class="small muted" style="margin:6px 0 0">8 caractères minimum.</p></div>
-        <div class="field"><label for="nPw2">Confirmer le mot de passe</label><input id="nPw2" type="password" autocomplete="new-password" required></div>
-        <button class="btn btn-primary" style="width:100%">Changer mon mot de passe</button>
-      </form>`);
-    el.querySelector("#fNew").onsubmit = async (e) => {
-      e.preventDefault();
-      const pw = el.querySelector("#nPw").value;
-      if (pw.length < 8) return toast("Le mot de passe doit faire au moins 8 caractères");
-      if (pw !== el.querySelector("#nPw2").value) return toast("Les deux mots de passe ne sont pas identiques");
-      const btn = e.target.querySelector("button.btn-primary");
-      busy(btn, true);
-      const ok = await Store.setPassword(pw);
-      busy(btn, false);
-      if (!ok) return toast(Store.me() ? "Mot de passe non changé. Choisissez-en un plus long ou réessayez." : "Le lien a expiré. Refaites une demande « Mot de passe oublié ».");
-      sessionStorage.removeItem("pd_recovery");
-      toast("Mot de passe changé");
-      location.hash = "#/compte";
-    };
-    return;
-  }
-  location.hash = "#/compte";
+    </div></div>`;
+  el.querySelector("#fMagic").onsubmit = async (e) => {
+    e.preventDefault();
+    const first = el.querySelector("#mFirst").value.trim();
+    const last = el.querySelector("#mLast").value.trim();
+    const email = el.querySelector("#mEmail").value.trim().toLowerCase();
+    if (!first || !last) return toast("Indiquez votre prénom et votre nom");
+    if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Cet e-mail ne semble pas valide");
+    if (!el.querySelector("#mCgv").checked) return toast("Acceptez les conditions pour continuer");
+    const btn = e.target.querySelector("button.btn-primary");
+    btn.disabled = true;
+    const r = await Store.magicLink({ first, last, email, next: next || "compte" });
+    btn.disabled = false;
+    if (!r.ok) return toast(authError(r.error));
+    el.querySelector("#magicDone").innerHTML = `<div class="notice" style="margin-top:14px">${ico("mail-check")}<p><strong>Regardez votre e-mail.</strong> Nous avons envoyé un lien à ${esc(email)}. Cliquez sur le bouton dans l'e-mail pour entrer dans votre espace. Pensez aux courriers indésirables.</p></div>`;
+  };
 }
 
 /* ---------------- Espace client ---------------- */
@@ -310,8 +148,8 @@ const accOrderRef = (id) => String(id).slice(0, 8).toUpperCase();
 
 Views.compte = (el, [tab], query) => {
   const me = Store.me();
-  if (me && tab === "nouveau-mdp") return authView(el, tab, query);
-  if (!me || ["inscription", "verification", "oubli", "connexion", "nouveau-mdp"].includes(tab)) { if (me) { location.hash = "#/compte"; return; } return authView(el, tab, query); }
+  if (!me) return authView(el, tab, query);
+  if (["inscription", "verification", "oubli", "connexion", "nouveau-mdp"].includes(tab)) { location.hash = "#/compte"; return; }
   tab = tab || "dossiers";
   const mine = (arr) => arr.filter(x => x.client === me.id);
   const tabs = PAID_OFFERS

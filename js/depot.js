@@ -129,8 +129,8 @@
       <button type="button" class="btn btn-ghost" id="dAgain"><i data-lucide="plus"></i> Envoyer d'autres documents</button>
       <div class="depot-account">
         <h2>Suivre votre dossier depuis chez vous ?</h2>
-        <p>Avec un compte gratuit, vous retrouvez vos documents, vous discutez avec votre conseiller et vous recevez ses réponses.</p>
-        <a class="btn btn-primary" href="../#/compte/inscription"><i data-lucide="user-plus"></i> Créer mon compte</a>
+        <p>Avec votre espace, vous retrouvez vos documents, vous discutez avec votre conseiller et vous recevez ses réponses.</p>
+        <a class="btn btn-primary" href="../#/compte"><i data-lucide="mail"></i> Entrer dans mon espace</a>
         <p class="small muted">C'est facultatif : vos documents sont déjà envoyés.</p>
       </div></div>`;
     $("#dAgain").onclick = () => location.reload();

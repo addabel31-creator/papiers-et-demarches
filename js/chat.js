@@ -645,8 +645,8 @@ const Chat = (() => {
         el.innerHTML = shell(`<div class="card chat-gate">
           <span class="tile-ico">${ico("mail-open")}</span>
           <h2>Votre conseiller vous a répondu</h2>
-          <p>Connectez-vous pour lire son message et lui répondre. Utilisez le même compte que sur votre téléphone : vous retrouverez toute la conversation.</p>
-          <div class="btn-row"><a class="btn btn-primary" href="#/compte?next=chat/${id}">${ico("log-in")} Me connecter</a></div></div>`);
+          <p>Indiquez votre nom, votre prénom et votre e-mail pour lire son message et lui répondre. Utilisez le même e-mail : vous retrouverez toute la conversation.</p>
+          <div class="btn-row"><a class="btn btn-primary" href="#/compte?next=chat/${id}">${ico("mail")} Recevoir mon lien de connexion</a></div></div>`);
         return;
       }
       const choisi = topicFromQuery(sujet);
@@ -673,7 +673,7 @@ const Chat = (() => {
         if (!el.querySelector("#mCgv").checked) return toast("Acceptez les conditions pour continuer");
         const btn = e.target.querySelector("button.btn-primary");
         btn.disabled = true;
-        const r = await Store.magicLink({ first, last, email });
+        const r = await Store.magicLink({ first, last, email, next: "chat" });
         btn.disabled = false;
         if (!r.ok) return toast("Envoi impossible pour le moment. Patientez une minute puis réessayez.");
         el.querySelector("#magicDone").innerHTML = `<div class="notice" style="margin-top:14px">${ico("mail-check")}<p><strong>Regardez votre e-mail.</strong> Nous avons envoyé un lien à ${esc(email)}. Cliquez sur le bouton dans l'e-mail pour entrer dans votre espace. Pensez aux courriers indésirables.</p></div>`;

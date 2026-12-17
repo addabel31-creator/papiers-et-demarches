@@ -144,34 +144,24 @@ const Store = (() => {
 
     /* ---- Comptes ---- */
     normPhone(s) { let d = (s || "").replace(/\D/g, ""); if (d.startsWith("33") && d.length === 11) d = "0" + d.slice(2); return d; },
-    async checkDuplicate({ email, phone, first, last, birth }) {
-      const { data, error } = await sb.rpc("check_duplicate", { p_email: email, p_phone: phone, p_first: first, p_last: last, p_birth: birth });
-      fail(error, "Vérification impossible, réessayez"); return data; // 'email' | 'phone' | 'identity' | null
-    },
-    async signUp({ first, last, birth, email, phone, pw }) {
-      const { data, error } = await sb.auth.signUp({ email, password: pw, options: {
-        data: { first_name: first, last_name: last, birth_date: birth, phone },
-        emailRedirectTo: location.origin + location.pathname } });
-      if (error) return { ok: false, error };
-      // Adresse déjà inscrite : Supabase renvoie un compte sans identité
-      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) return { ok: false, duplicate: "email" };
-      return { ok: true };
-    },
     async signIn(email, pw) {
       const { error } = await sb.auth.signInWithPassword({ email, password: pw });
       if (error) return { ok: false, reason: /confirm/i.test(error.message) ? "unverified" : "bad" };
       await load(); return { ok: true, user: state.me };
     },
-    async verifyCode(email, token) { const { error } = await sb.auth.verifyOtp({ email, token: token.trim(), type: "signup" }); if (error) return false; await load(); return true; },
-    async resendConfirmation(email) { const { error } = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: location.origin + location.pathname } }); return !error; },
-    async magicLink({ first, last, email }) {
+    async magicLink({ first, last, email, next }) {
+      /* Destination gardée dans ce navigateur : le retour e-mail arrive à la racine,
+         sans #/chat, pour que Supabase reconnaisse bien le jeton dans l'adresse. */
+      try {
+        localStorage.setItem("pd_magic_next", String(next || "compte"));
+        localStorage.setItem("pd_magic_pending", String(Date.now()));
+      } catch {}
       const { error } = await sb.auth.signInWithOtp({ email, options: {
         data: { first_name: first, last_name: last },
-        emailRedirectTo: location.origin + location.pathname + "#/chat" } });
+        emailRedirectTo: location.origin + location.pathname } });
+      if (error) { try { localStorage.removeItem("pd_magic_pending"); } catch {} }
       return { ok: !error, error };
     },
-    async sendReset(email) { await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }); },
-    async setPassword(pw) { const { error } = await sb.auth.updateUser({ password: pw }); return !error; },
     /* Déconnexion de CET espace seulement (l'autre appli reste connectée).
        Si le serveur ne répond pas, on efface quand même la session du téléphone. */
     async logout() {
@@ -255,7 +245,6 @@ const Store = (() => {
 
 /* Connexion / déconnexion / lien de l'e-mail : on recharge les données */
 sb.auth.onAuthStateChange((event) => {
-  if (event === "PASSWORD_RECOVERY") { sessionStorage.setItem("pd_recovery", "1"); setTimeout(() => { location.hash = "#/compte/nouveau-mdp"; }, 0); }
   if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") setTimeout(() => Store.load(), 0);
 });
 

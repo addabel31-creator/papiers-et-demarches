@@ -33,13 +33,38 @@
     Object.assign(routes, { outils: to("#/"), courrier: to("#/chat") });
   }
 
-  function route() {
-    // Retour depuis un e-mail Supabase (#access_token=… ou #error=…) : la bibliothèque s'en occupe
+  let authReturn = false, authRedirectDone = false;
+  const isAuthHash = () => /access_token=|type=(magiclink|recovery|signup|invite)/.test(location.hash);
+  function magicDestination() {
+    let next = "";
+    try { next = localStorage.getItem("pd_magic_next") || ""; } catch {}
+    if (!next) { try { if (localStorage.getItem("pd_chat_sujet")) next = "chat"; } catch {} }
+    next = String(next).replace(/^#\/?/, "");
+    if (!/^(compte|chat(\/[0-9a-f-]{36})?|panier|courrier|demarches|tarifs|avis|mentions)$/i.test(next)) next = "compte";
+    try { localStorage.removeItem("pd_magic_next"); localStorage.removeItem("pd_magic_pending"); } catch {}
+    return "#/" + next;
+  }
+  /* Retour du lien e-mail : le jeton peut arriver après #/chat dans les anciens liens.
+     On le lit où qu'il soit, on nettoie l'adresse, puis la session est reconnue. */
+  async function consumeAuthReturn() {
+    if (STAFF || !isAuthHash()) return;
+    authReturn = true;
     const h = location.hash;
-    if (/access_token=|type=recovery/.test(h)) { app.innerHTML = '<p class="muted" style="padding:40px 0">Connexion en cours…</p>'; return; }
+    const at = h.indexOf("access_token=");
+    const params = new URLSearchParams(at >= 0 ? h.slice(at) : h.replace(/^#/, ""));
+    const access = params.get("access_token"), refresh = params.get("refresh_token");
+    try { localStorage.setItem("pd_magic_pending", String(Date.now())); } catch {}
+    history.replaceState(null, "", location.pathname + location.search);
+    if (access && refresh) { try { await sb.auth.setSession({ access_token: access, refresh_token: refresh }); } catch (e) { console.error(e); } }
+  }
+
+  function route() {
+    const h = location.hash;
+    if (isAuthHash()) { app.innerHTML = '<p class="muted" style="padding:40px 0">Connexion en cours…</p>'; return; }
     if (/error_code=|error=/.test(h)) {
-      const p = new URLSearchParams(h.replace(/^#/, ""));
-      toast(p.get("error_code") === "otp_expired" ? "Ce lien a expiré ou a déjà servi. Connectez-vous ou demandez un nouveau lien." : "Le lien n'a pas fonctionné, réessayez.");
+      const p = new URLSearchParams(h.slice(h.indexOf("error")));
+      toast(p.get("error_code") === "otp_expired" ? "Ce lien a expiré ou a déjà servi. Demandez un nouveau lien." : "Le lien n'a pas fonctionné, réessayez.");
+      try { localStorage.removeItem("pd_magic_pending"); } catch {}
       location.hash = "#/compte"; return;
     }
     const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
@@ -82,10 +107,21 @@
       document.getElementById("navAccount").textContent = me ? (me.first || me.name.split(" ")[0]) : "Mon espace";
     }
     document.getElementById("navLogout").hidden = !me;
-    // Connexion ou déconnexion : on réaffiche la page (et on sort d'un retour d'e-mail)
+    // Retour du lien e-mail : session reconnue, entrée directe, jamais l'écran mot de passe
+    if (!STAFF && Store.s.ready && me && !authRedirectDone) {
+      let pending = 0;
+      try { pending = Number(localStorage.getItem("pd_magic_pending") || 0); } catch {}
+      if (authReturn || (pending && Date.now() - pending < 2 * 3600e3)) {
+        authRedirectDone = true;
+        const dest = magicDestination();
+        if (location.hash === dest) route(); else location.hash = dest;
+        lastUser = Store.s.user;
+        return;
+      }
+    }
+    // Connexion ou déconnexion : on réaffiche la page
     if (Store.s.ready && Store.s.user !== lastUser) {
       const first = lastUser === undefined; lastUser = Store.s.user;
-      if (/access_token=|type=recovery/.test(location.hash)) { location.hash = sessionStorage.getItem("pd_recovery") ? "#/compte/nouveau-mdp" : "#/compte"; return; }
       if (!first) route();
     }
   }
@@ -156,6 +192,11 @@
   window.addEventListener("hashchange", route);
   // Premier affichage : on attend les données (session, tarifs, dossiers…)
   app.innerHTML = '<p class="muted" style="padding:40px 0">Chargement…</p>';
-  Store.load().catch(e => { console.error(e); toast("Connexion au serveur impossible, réessayez dans un instant"); })
-    .finally(() => { header(); if (!/access_token=|type=recovery/.test(location.hash)) route(); if (!STAFF && typeof PointClient !== "undefined") PointClient.start(); });
+  consumeAuthReturn().then(() => Store.load()).catch(e => { console.error(e); toast("Connexion au serveur impossible, réessayez dans un instant"); })
+    .finally(() => {
+      header();
+      if (authReturn && !Store.me()) { toast("Ce lien a expiré ou a déjà servi. Demandez un nouveau lien."); try { localStorage.removeItem("pd_magic_pending"); } catch {} location.hash = "#/compte"; }
+      else if (!isAuthHash() && !authRedirectDone) route();
+      if (!STAFF && typeof PointClient !== "undefined") PointClient.start();
+    });
 })();

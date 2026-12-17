@@ -510,9 +510,8 @@ Views.courrier = (el, _p, query) => {
         try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(st)); } catch {}
         box.querySelector("#loginNeed")?.remove();
         ev.currentTarget.insertAdjacentHTML("beforebegin", `<div class="notice" id="loginNeed" style="margin-bottom:12px">
-          <p style="margin:0 0 10px">Pour envoyer votre demande, connectez-vous ou créez votre compte. Vos réponses sont gardées.</p>
-          <div class="btn-row"><a class="btn btn-primary btn-sm" href="#/compte?next=courrier">${ico("log-in")} Me connecter</a>
-          <a class="btn btn-ghost btn-sm" href="#/compte/inscription?next=courrier">${ico("user-plus")} Créer mon compte</a></div></div>`);
+          <p style="margin:0 0 10px">Pour envoyer votre demande, indiquez votre nom, votre prénom et votre e-mail. Vos réponses sont gardées.</p>
+          <div class="btn-row"><a class="btn btn-primary btn-sm" href="#/compte?next=courrier">${ico("mail")} Recevoir mon lien de connexion</a></div></div>`);
         return;
       }
       const btn = ev.currentTarget;

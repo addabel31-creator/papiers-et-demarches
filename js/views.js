@@ -649,8 +649,8 @@ Views.panier = (el) => {
       ${cart.map(i => `<tr><td>${esc(i.title)}${i.detail ? `<br><span class="muted small">${esc(i.detail)}</span>` : ""}</td><td>${euro(i.price)}</td><td><button class="btn btn-danger btn-sm" data-rm="${i.id}">${ico("x")} Retirer</button></td></tr>`).join("")}
       <tr class="total-row"><td>Total TTC</td><td colspan="2">${euro(Store.cartTotal())}</td></tr></tbody></table></div>
     <div class="sheet"><h2>Paiement</h2>
-      ${me ? `<p class="small">Connecté en tant que <strong>${esc(me.email)}</strong></p>${me.phone ? "" : `<div class="field"><label for="pPhone">Votre téléphone</label><input id="pPhone" type="tel" autocomplete="tel" inputmode="tel"><p class="small muted" style="margin:6px 0 0">Pour que votre conseiller puisse vous rappeler.</p></div>`}` : `<div class="notice" style="margin-bottom:16px">${ico("user-round")}<p>Pour payer et suivre vos dossiers, connectez-vous ou créez votre compte (validation par e-mail).</p></div>
-        <div class="btn-row" style="margin-bottom:18px"><a class="btn btn-primary" href="#/compte?next=panier">Se connecter</a><a class="btn btn-ghost" href="#/compte/inscription?next=panier">Créer un compte</a></div>`}
+      ${me ? `<p class="small">Connecté en tant que <strong>${esc(me.email)}</strong></p>${me.phone ? "" : `<div class="field"><label for="pPhone">Votre téléphone</label><input id="pPhone" type="tel" autocomplete="tel" inputmode="tel"><p class="small muted" style="margin:6px 0 0">Pour que votre conseiller puisse vous rappeler.</p></div>`}` : `<div class="notice" style="margin-bottom:16px">${ico("user-round")}<p>Indiquez votre nom, votre prénom et votre e-mail pour payer et suivre vos dossiers.</p></div>
+        <div class="btn-row" style="margin-bottom:18px"><a class="btn btn-primary" href="#/compte?next=panier">Recevoir mon lien de connexion</a></div>`}
       <div class="field"><label for="pMethod">Moyen de paiement</label><select id="pMethod"><option value="carte">Carte bancaire</option><option value="paypal">PayPal</option></select></div>
       <label class="check small"><input type="checkbox" id="pCgv"> <span>J'accepte les <a href="#/mentions">conditions générales de vente</a> et je sais que les démarches officielles peuvent être faites gratuitement sur les sites publics.</span></label>
       <label class="check small" style="margin-top:10px"><input type="checkbox" id="pRetract"> <span>Je demande que le service commence tout de suite et je renonce à mon droit de rétractation pour la partie déjà réalisée.</span></label>
@@ -660,7 +660,7 @@ Views.panier = (el) => {
   el.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { Store.removeFromCart(b.dataset.rm); Views.panier(el); });
   el.querySelector("#pPay").onclick = async (ev) => {
     if (!el.querySelector("#pCgv").checked) return toast("Cochez les conditions générales pour continuer");
-    if (!Store.me()) return toast("Connectez-vous ou créez votre compte pour payer");
+    if (!Store.me()) return toast("Entrez dans votre espace pour payer");
     const tel = el.querySelector("#pPhone");
     if (tel && Store.normPhone(tel.value).length < 9) { tel.focus(); return toast("Indiquez votre numéro de téléphone"); }
     const btn = ev.currentTarget; btn.disabled = true; btn.textContent = "Enregistrement…";
