@@ -175,6 +175,7 @@ const Chat = (() => {
   }
   /* Conditions de remboursement : montrées avant de payer et avant de demander un remboursement */
   const CONDITIONS = `<ul class="pay-cond-list">
+      <li>Ce paiement couvre uniquement la démarche indiquée ci-dessus. Toute demande supplémentaire fera l'objet d'un devis séparé, annoncé avant de commencer, que vous pourrez accepter ou refuser.</li>
       <li>Tant que votre conseiller n'a pas commencé le travail, vous pouvez demander un remboursement total.</li>
       <li>Dès que le travail a commencé, aucun remboursement n'est possible.</li>
       <li>Le remboursement est fait sur la carte utilisée pour payer, sous 5 à 10 jours ouvrés après l'acceptation de votre demande.</li></ul>`;
@@ -455,7 +456,8 @@ const Chat = (() => {
             <label><input type="radio" name="payKind" value="acompte" checked> Acompte</label>
             <label><input type="radio" name="payKind" value="total"> Paiement complet</label></fieldset>
           <label class="field"><span>Montant en euros</span><input type="text" inputmode="decimal" data-pay-amount placeholder="Ex. 30 ou 49,90" autocomplete="off"></label>
-          <label class="field"><span>Libellé (facultatif)</span><input type="text" data-pay-label maxlength="120" placeholder="Ex. Acompte – dossier titre de séjour"></label>
+          <label class="field"><span>Démarche couverte par ce paiement</span><input type="text" data-pay-label maxlength="120" placeholder="Ex. Demande de RSA (uniquement cette démarche)"></label>
+          <p class="small muted">Précisez la démarche couverte : toute demande supplémentaire du client fera l'objet d'une nouvelle demande de paiement.</p>
           <button type="button" class="btn btn-primary" data-pay-send>${ico("send")} Envoyer la demande</button>
         </div>` : `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Prendre un papier en photo" title="Prendre en photo">${ico("camera")}</button>
         <input type="file" accept="image/*" capture="environment" data-file hidden>
@@ -495,7 +497,8 @@ const Chat = (() => {
         if (!/^\d+(\.\d{1,2})?$/.test(raw) || !(cents >= 100 && cents <= 1000000)) return toast("Indiquez un montant entre 1 € et 10 000 €");
         const kind = pp.querySelector("input[name=payKind]:checked").value;
         const lab = pp.querySelector("[data-pay-label]").value.trim();
-        const p = { kind, amount_cents: cents, label: lab || (kind === "acompte" ? "Acompte" : "Paiement") + " – " + c.topic, status: "en attente" };
+        if (!lab) return toast("Indiquez la démarche couverte par ce paiement");
+        const p = { kind, amount_cents: cents, label: lab, status: "en attente" };
         const okPay = await confirmApercu({ titre: "Aperçu de la demande de paiement", intro: `Voici ce que le client va voir : ${kind === "acompte" ? "un acompte" : "un paiement complet"} de ${euros(cents)}.`,
           html: payCard({ payment_id: "apercu" }, false, { payments: { apercu: p } }), ok: "Envoyer la demande" });
         if (!okPay) return;
@@ -703,6 +706,8 @@ const Chat = (() => {
             <div class="field"><label for="chatQ">Votre question</label>
               <textarea id="chatQ" maxlength="2000" required placeholder="Expliquez votre situation en quelques phrases. Par exemple : j'ai reçu une lettre de la CAF qui me demande de rembourser 400 €, je ne comprends pas pourquoi."></textarea></div>
             <p class="small muted" style="margin:0">${ico("lock")} Ne mettez pas de mot de passe ni de numéro de carte bancaire.</p>
+            <p class="small muted" style="margin:0">Écrivez votre demande, un conseiller la prend en charge et vous répond dans les plus brefs délais.<br>
+            * Nos tarifs sont dans l'onglet <a href="#/tarifs">Tarification</a>. Pour toute demande spécifique ou personnalisée, votre conseiller étudiera votre demande et vous proposera un devis avant de commencer.</p>
             <button class="btn btn-primary">${ico("send")} Envoyer ma demande</button></form>`}
       </div>`);
       el.querySelectorAll("[data-topic]").forEach(b => b.onclick = () => { topic = b.dataset.topic; draw(); el.querySelector("#chatQ")?.focus(); });
