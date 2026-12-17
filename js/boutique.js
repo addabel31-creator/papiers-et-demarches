@@ -2,7 +2,7 @@
    Les documents envoyés par les clients en face de vous via l'affiche A4 (QR code),
    à part des demandes et des conversations. */
 const Boutique = (() => {
-  let filter = "nouveau", timer = null, cropping = false, deleting = false;
+  let filter = "nouveau", timer = null, cropping = false, deleting = false, delMsg = "";
   const selDep = new Set(), selFile = new Set(); // sélection gérant, gardée pendant les rafraîchissements
 
   async function badge() {
@@ -62,13 +62,13 @@ const Boutique = (() => {
       };
       pane.innerHTML = `<div class="card">
         <div class="dep-head"><h2 style="margin:0">${ico("store")} Dépôts en boutique</h2>
-          <span class="dep-head-acts"><a class="btn btn-ghost btn-sm" href="../depot/affiche.html?v=20261217184000" target="_blank" rel="noopener">${ico("printer")} Imprimer le QR code A4</a>
+          <span class="dep-head-acts"><a class="btn btn-ghost btn-sm" href="../depot/affiche.html?v=20261217184500" target="_blank" rel="noopener">${ico("printer")} Imprimer le QR code A4</a>
           ${gerant ? `<button type="button" class="btn btn-ghost btn-sm danger" data-dep-del-all>${ico("trash-2")} Tout effacer les dépôts</button>` : ""}</span></div>
         ${gerant ? `<p class="small muted" style="margin:0 0 10px">Gérant : vous seul pouvez effacer. Cochez des dépôts ou des documents, puis « Effacer la sélection », ou « Tout effacer les dépôts » pour tout en une fois. Effacement définitif, sans retour possible.</p>
         <div class="sel-bar"><label class="sel-check"><input type="checkbox" data-sel-all> Tout cocher (dépôts affichés)</label>
           <span class="small" data-sel-count></span>
           <button type="button" class="btn btn-ghost btn-sm danger" data-sel-del disabled>${ico("trash-2")} Effacer la sélection</button>
-          <span class="small muted" data-del-progress role="status"></span></div>` : ""}
+          <span class="small muted" data-del-progress role="status">${esc(delMsg)}</span></div>${delMsg ? `<div class="notice" role="alert"><p>${esc(delMsg)}</p></div>` : ""}` : ""}
         <div class="inbox-tabs" role="tablist" style="margin-bottom:14px">
           <button type="button" class="inbox-tab ${filter === "nouveau" ? "on" : ""}" data-f="nouveau">À traiter <span>${nNew}</span></button>
           <button type="button" class="inbox-tab ${filter === "traité" ? "on" : ""}" data-f="traité">Traités</button></div>
@@ -211,23 +211,33 @@ const Boutique = (() => {
       // Supprime des fichiers du stockage par lots de 100 et VÉRIFIE le nombre réellement effacé :
       // un refus silencieux des droits (RLS) ne doit jamais passer pour un succès ni boucler.
       const removeFiles = async (paths, progress) => {
-        let done = 0;
-        for (let i = 0; i < paths.length; i += 100) {
-          const lot = paths.slice(i, i + 100);
+        // Ne bloque plus tout si un fichier est refusé ou déjà absent :
+        // lot, puis nouvel essai fichier par fichier, échecs comptés et nommés.
+        const uniq = [...new Set(paths.filter(Boolean))];
+        let done = 0; const failed = [];
+        for (let i = 0; i < uniq.length; i += 100) {
+          const lot = uniq.slice(i, i + 100);
           const { data: removed, error } = await sb.storage.from("depots").remove(lot);
-          if (error) throw new Error("Stockage : " + error.message);
-          if ((removed || []).length < lot.length) throw new Error(`Stockage : ${lot.length - (removed || []).length} fichier(s) refusé(s) par les droits de suppression Supabase (rôle gérant à vérifier dans la base). Rien d'autre n'a été effacé après ce refus.`);
-          done += lot.length; if (progress) progress(done, paths.length);
+          const gone = new Set((removed || []).map(r => r.name || r.path || r.id));
+          // Supabase renvoie les objets supprimés ; si la liste est vide sans erreur,
+          // les droits storage refusent en silence : on réessaie un par un pour le prouver.
+          for (const path of lot) {
+            if (!error && (gone.size === lot.length || gone.has(path) || [...gone].some(g => path.endsWith(g) || g.endsWith(path)))) { done++; continue; }
+            const one = await sb.storage.from("depots").remove([path]);
+            if (!one.error && (one.data || []).length) done++;
+            else failed.push(path + (one.error ? " (" + one.error.message + ")" : error ? " (" + error.message + ")" : " (refusé par les droits de suppression du stockage)"));
+          }
+          if (progress) progress(done, uniq.length);
         }
-        return done;
+        return { done, failed };
       };
       const deleteDepots = async (rows, progress) => {
         const ps = rows.flatMap(d => (d.files || []).map(f => f.path));
-        await removeFiles(ps, progress);
+        const r = await removeFiles(ps, progress);
         const { data: gone, error } = await sb.from("depots").delete().in("id", rows.map(d => d.id)).select("id");
-        if (error) throw new Error("Base : " + error.message);
-        if ((gone || []).length < rows.length) throw new Error(`Base : suppression refusée pour ${rows.length - (gone || []).length} dépôt(s) (droits RLS, rôle gérant à vérifier dans Supabase).`);
-        return ps.length;
+        if (error) throw new Error("Base dépôts : " + error.message + (r.done ? ` (${r.done} fichier(s) déjà effacé(s) du stockage)` : ""));
+        if ((gone || []).length < rows.length) throw new Error(`Base dépôts : suppression refusée pour ${rows.length - (gone || []).length} dépôt(s) sur ${rows.length} (droits RLS table depots, rôle gérant à vérifier dans Supabase).`);
+        return r;
       };
       const selDel = pane.querySelector("[data-sel-del]");
       if (selDel) selDel.onclick = async () => {
@@ -236,24 +246,28 @@ const Boutique = (() => {
         const nFic = depRows.reduce((s, d) => s + (d.files || []).length, 0) + fileJobs.reduce((s, [, fs]) => s + fs.length, 0);
         if (!depRows.length && !fileJobs.length) return;
         if (!confirm(`ATTENTION : effacement DÉFINITIF de la sélection ?\n\n${depRows.length} dépôt(s) entier(s) et ${nFic} document(s) au total (photos et PDF), sans retour possible.`)) return;
-        if (prompt("Pour confirmer cet effacement définitif, écrivez EFFACER :") !== "EFFACER") { toast("Effacement annulé"); return; }
+        if ((prompt("Pour confirmer cet effacement définitif, écrivez EFFACER :") || "").trim() !== "EFFACER") { toast("Effacement annulé"); return; }
         deleting = true; paintSel();
         const prog = pane.querySelector("[data-del-progress]");
         try {
           let done = 0; const total = depRows.length + fileJobs.length;
           const step = () => { if (prog) prog.textContent = `Effacement ${++done} sur ${total}…`; };
+          const failedAll = [];
           for (const [d, fs] of fileJobs) {
-            await removeFiles(fs.map(f => f.path));
+            const r = await removeFiles(fs.map(f => f.path)); failedAll.push(...r.failed);
             const list = (d.files || []).filter(f => !selFile.has(f.path));
             const { data: upd, error } = await sb.from("depots").update({ files: list }).eq("id", d.id).select("id");
             if (error) throw new Error("Base : " + error.message);
             if (!upd?.length) throw new Error("Base : mise à jour refusée (droits RLS, rôle gérant à vérifier dans Supabase).");
             step();
           }
-          if (depRows.length) { await deleteDepots(depRows); done = total; if (prog) prog.textContent = `Effacement ${done} sur ${total}…`; }
+          if (depRows.length) { const r = await deleteDepots(depRows); failedAll.push(...r.failed); done = total; if (prog) prog.textContent = `Effacement ${done} sur ${total}…`; }
           selDep.clear(); selFile.clear();
-          toast(`Sélection effacée définitivement : ${depRows.length} dépôt(s), ${nFic} document(s)`);
-        } catch (e) { console.error(e); toast(e.message || "Effacement refusé ou incomplet"); }
+          delMsg = failedAll.length
+            ? `Sélection effacée de la liste, mais ${failedAll.length} fichier(s) refusé(s) par le stockage Supabase : ${failedAll.slice(0, 3).join(" ; ")}${failedAll.length > 3 ? "…" : ""} Droits DELETE du bucket « depots » à autoriser au gérant dans Supabase.`
+            : `Sélection effacée définitivement : ${depRows.length} dépôt(s), ${nFic} document(s).`;
+          toast(delMsg);
+        } catch (e) { console.error(e); delMsg = "Effacement refusé ou incomplet : " + (e.message || e); toast(delMsg); }
         deleting = false; draw(true);
       };
       pane.querySelectorAll("[data-dep-del]").forEach(b => b.onclick = async () => {
@@ -261,9 +275,12 @@ const Boutique = (() => {
         b.disabled = true;
         const d = data.find(x => x.id === b.dataset.depDel);
         const ps = (d?.files || []).map(f => f.path);
-        if (ps.length) { const { error: e1 } = await sb.storage.from("depots").remove(ps); if (e1) { toast("Suppression impossible, réessayez"); b.disabled = false; return; } }
-        const { error: e2 } = await sb.from("depots").delete().eq("id", b.dataset.depDel);
-        toast(e2 ? "Suppression impossible, réessayez" : "Dépôt supprimé");
+        const r = await removeFiles(ps);
+        const { data: gone, error: e2 } = await sb.from("depots").delete().eq("id", b.dataset.depDel).select("id");
+        delMsg = e2 ? "Base dépôts : " + e2.message : !gone?.length ? "Base dépôts : suppression refusée (droits RLS table depots, rôle gérant à vérifier dans Supabase)."
+          : r.failed.length ? `Dépôt effacé de la liste, mais ${r.failed.length} fichier(s) refusé(s) par le stockage Supabase : ${r.failed.slice(0, 3).join(" ; ")}`
+          : "Dépôt supprimé définitivement.";
+        toast(delMsg);
         draw(true);
       });
       // Gérant seulement : effacer UN document (photo ou PDF) d'un dépôt
@@ -271,35 +288,41 @@ const Boutique = (() => {
         if (!confirm(`ATTENTION : effacement DÉFINITIF de « ${b.dataset.name} ».\n\nCe document ne pourra pas être récupéré. Continuer ?`)) return;
         b.disabled = true;
         const d = data.find(x => x.id === b.dataset.dep);
-        const { error: e1 } = await sb.storage.from("depots").remove([b.dataset.fileDel]);
-        if (e1) { toast("Effacement impossible : droits de suppression refusés par la base"); b.disabled = false; return; }
+        const r = await removeFiles([b.dataset.fileDel]);
         const list = (d?.files || []).filter(f => f.path !== b.dataset.fileDel);
-        const { error: e2 } = await sb.from("depots").update({ files: list }).eq("id", b.dataset.dep);
-        toast(e2 ? "Fichier effacé, liste non mise à jour : rechargez" : "Document effacé définitivement");
+        const { data: upd, error: e2 } = await sb.from("depots").update({ files: list }).eq("id", b.dataset.dep).select("id");
+        delMsg = e2 ? "Base dépôts : " + e2.message : !upd?.length ? "Base dépôts : mise à jour refusée (droits RLS, rôle gérant à vérifier dans Supabase)."
+          : r.failed.length ? `Document retiré de la liste, mais fichier refusé par le stockage Supabase : ${r.failed[0]}`
+          : "Document effacé définitivement.";
+        toast(delMsg);
         draw(true);
       });
       // Gérant seulement : TOUT effacer (tous les dépôts, à traiter et traités, photos et PDF)
       const delAll = pane.querySelector("[data-dep-del-all]");
       if (delAll) delAll.onclick = async () => {
         if (!confirm("ATTENTION : effacer TOUS les dépôts en boutique ?\n\nToutes les photos et tous les PDF envoyés par les clients (à traiter et traités) seront supprimés définitivement, pour toute l'équipe.\n\nEnregistrez d'abord ce dont vous avez besoin.")) return;
-        if (prompt("Pour confirmer cet effacement définitif, écrivez EFFACER :") !== "EFFACER") { toast("Effacement annulé"); return; }
+        if ((prompt("Pour confirmer cet effacement définitif, écrivez EFFACER :") || "").trim() !== "EFFACER") { toast("Effacement annulé"); return; }
         deleting = true; delAll.disabled = true;
         const prog = pane.querySelector("[data-del-progress]");
         try {
-          let nDep = 0, nFic = 0;
+          let nDep = 0, nFic = 0; const failedAll = [];
           for (;;) {
             const { data: rows, error } = await sb.from("depots").select("id,files").limit(100);
             if (error) throw new Error("Base : " + error.message);
             if (!rows?.length) break;
             if (prog) prog.textContent = `Effacement en cours : ${nDep} dépôt(s) déjà effacé(s), lot de ${rows.length}…`;
-            nFic += await deleteDepots(rows, (done, total) => { if (prog) prog.textContent = `Effacement des fichiers ${done} sur ${total} (lot en cours), ${nDep} dépôt(s) déjà effacé(s)…`; });
+            const r = await deleteDepots(rows, (done, total) => { if (prog) prog.textContent = `Effacement des fichiers ${done} sur ${total} (lot en cours), ${nDep} dépôt(s) déjà effacé(s)…`; });
+            nFic += r.done; failedAll.push(...r.failed);
             nDep += rows.length;
             if (prog) prog.textContent = `Effacement en cours : ${nDep} dépôt(s), ${nFic} document(s) effacés…`;
             if (rows.length < 100) break;
           }
           selDep.clear(); selFile.clear();
-          toast(nDep ? `${nDep} dépôt${nDep > 1 ? "s" : ""} et ${nFic} document${nFic > 1 ? "s" : ""} effacés définitivement` : "Aucun dépôt à effacer");
-        } catch (e) { console.error(e); toast(e.message || "Effacement refusé ou incomplet : droits de suppression à vérifier dans Supabase"); }
+          delMsg = !nDep ? "Aucun dépôt à effacer."
+            : failedAll.length ? `${nDep} dépôt(s) effacé(s) de la liste et ${nFic} document(s) effacé(s) du stockage, mais ${failedAll.length} fichier(s) refusé(s) par le stockage Supabase : ${failedAll.slice(0, 3).join(" ; ")}${failedAll.length > 3 ? "…" : ""} Droits DELETE du bucket « depots » à autoriser au gérant dans Supabase (Storage, Policies).`
+            : `${nDep} dépôt(s) et ${nFic} document(s) effacés définitivement.`;
+          toast(delMsg);
+        } catch (e) { console.error(e); delMsg = "Effacement refusé ou incomplet : " + (e.message || e); toast(delMsg); }
         deleting = false;
         draw(true);
       };
