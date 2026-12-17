@@ -274,10 +274,10 @@ Views.compte = (el, [tab], query) => {
   const me = Store.me();
   if (!me) return authView(el, tab, query);
   if (["inscription", "verification", "oubli", "connexion", "nouveau-mdp"].includes(tab)) { location.hash = "#/compte"; return; }
-  /* Mon espace, simplement : conversations, documents, profil, déconnexion. Rien d'autre. */
-  const tabs = { chat: ico("message-circle") + " Mes conversations", documents: ico("folder-open") + " Mes documents", profil: ico("user-round") + " Mon profil" };
-  if (!tabs[tab]) tab = "chat";
-  el.innerHTML = pageHead({ title: "Bonjour " + esc(me.first || me.name), sub: "Vos conversations, vos documents et votre profil sont ici." }) + `<div class="page-body">
+  /* Mon espace, simplement, dans cet ordre : profil, conversations, documents, déconnexion. Rien d'autre. */
+  const tabs = { profil: ico("user-round") + " Mon profil", chat: ico("message-circle") + " Mes conversations", documents: ico("folder-open") + " Mes documents" };
+  if (!tabs[tab]) tab = "profil";
+  el.innerHTML = pageHead({ title: "Bonjour " + esc(me.first || me.name), sub: "Votre profil, vos conversations et vos documents sont ici." }) + `<div class="page-body">
     <div class="with-side">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}<span class="nav-dot" data-acc-dot="${k}" hidden></span></button>`).join("")}<button data-logout>${ico("log-out")} Déconnexion</button></nav>
     <section id="pane"></section></div></div>`;
