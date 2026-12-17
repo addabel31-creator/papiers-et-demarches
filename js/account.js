@@ -146,6 +146,53 @@ function authView(el, _tab, query) {
 const accFileSize = (n) => n >= 1048576 ? (n / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " Mo" : Math.max(1, Math.round((n || 0) / 1024)) + " Ko";
 const accOrderRef = (id) => String(id).slice(0, 8).toUpperCase();
 
+
+/* Conversations + documents envoyés par le conseiller : bien visibles dans l'espace.
+   Nouveau = message du conseiller pas encore lu (client_seen_at de la conversation). */
+async function accData(me) {
+  const { data: chats } = await sb.from("chats").select("id, topic, status, updated_at, client_seen_at").eq("client", me.id).order("updated_at", { ascending: false });
+  const list = chats || [];
+  let msgs = [];
+  if (list.length) {
+    const { data } = await sb.from("chat_messages").select("id, chat_id, body, attachment, doc_state, created_at")
+      .in("chat_id", list.map(c => c.id)).eq("from_staff", true).order("created_at", { ascending: false }).limit(300);
+    msgs = data || [];
+  }
+  const seen = Object.fromEntries(list.map(c => [c.id, c.client_seen_at]));
+  const topic = Object.fromEntries(list.map(c => [c.id, c.topic]));
+  const isNew = (m) => !seen[m.chat_id] || new Date(m.created_at) > new Date(seen[m.chat_id]);
+  const docs = msgs.filter(m => m.attachment?.path && !m.doc_state).map(m => ({ ...m, topic: topic[m.chat_id] || "", nouveau: isNew(m) }));
+  return { chats: list, msgs, docs, newMsgs: msgs.filter(isNew).length, newDocs: docs.filter(d => d.nouveau).length };
+}
+async function accResume(el, me) {
+  try {
+    const d = await accData(me);
+    if (!el.isConnected) return;
+    const set = (sel, txt) => { const n = el.querySelector(sel); if (n) n.textContent = txt; };
+    set('[data-acc-info="chat"]', d.chats.length ? `${d.chats.length} conversation${d.chats.length > 1 ? "s" : ""}` : "Écrire à mon conseiller");
+    set('[data-acc-info="documents"]', d.docs.length ? `${d.docs.length} document${d.docs.length > 1 ? "s" : ""} reçu${d.docs.length > 1 ? "s" : ""}` : "Aucun document pour l'instant");
+    const show = (key, n, one, many) => {
+      const b = el.querySelector(`[data-acc-new="${key}"]`);
+      if (b) { b.hidden = !n; b.textContent = n > 1 ? `${n} ${many}` : one; }
+      const dot = el.querySelector(`[data-acc-dot="${key}"]`);
+      if (dot) { dot.hidden = !n; dot.textContent = n > 9 ? "9+" : n ? String(n) : ""; }
+    };
+    show("chat", d.newMsgs, "Nouveau message", "nouveaux messages");
+    show("documents", d.newDocs, "Nouveau document", "nouveaux documents");
+  } catch (e) { console.error(e); }
+}
+async function accOpenDoc(path, name, download) {
+  const { data } = await sb.storage.from("chat").createSignedUrl(path, 3600);
+  if (!data?.signedUrl) return toast("Document introuvable, réessayez");
+  if (!download) { window.open(data.signedUrl, "_blank", "noopener"); return; }
+  try {
+    const blob = await (await fetch(data.signedUrl)).blob(), a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name || "document.pdf";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast("Document enregistré dans vos téléchargements");
+  } catch { window.open(data.signedUrl, "_blank", "noopener"); }
+}
+
 Views.compte = (el, [tab], query) => {
   const me = Store.me();
   if (!me) return authView(el, tab, query);
@@ -153,13 +200,20 @@ Views.compte = (el, [tab], query) => {
   tab = tab || "dossiers";
   const mine = (arr) => arr.filter(x => x.client === me.id);
   const tabs = PAID_OFFERS
-    ? { dossiers: ico("folder") + " Mes dossiers", courriers: ico("mail") + " Mes courriers", rdv: ico("calendar-days") + " Mes rendez-vous", factures: ico("receipt") + " Factures", profil: ico("user-round") + " Mon profil" }
-    : { chat: ico("message-circle") + " Mes conversations", courriers: ico("mail") + " Mes courriers", profil: ico("user-round") + " Mon profil" };
+    ? { dossiers: ico("folder") + " Mes dossiers", chat: ico("message-circle") + " Mes conversations", documents: ico("folder-open") + " Mes documents", courriers: ico("mail") + " Mes courriers", rdv: ico("calendar-days") + " Mes rendez-vous", factures: ico("receipt") + " Factures", profil: ico("user-round") + " Mon profil" }
+    : { chat: ico("message-circle") + " Mes conversations", documents: ico("folder-open") + " Mes documents", courriers: ico("mail") + " Mes courriers", profil: ico("user-round") + " Mon profil" };
   if (!PAID_OFFERS && !mine(Store.s.letters).length) delete tabs.courriers; // les courriers se font maintenant avec un conseiller
   if (!PAID_OFFERS && (tab === "dossiers" || !tabs[tab])) tab = "chat";
-  el.innerHTML = pageHead({ title: "Bonjour " + esc(me.first || me.name) }) + `<div class="page-body">${Store.isStaff() ? `<div class="notice info" style="margin-bottom:20px">${ico("shield-check")}<p>Ceci est un compte de l'équipe. Les demandes des clients se traitent dans <a href="conseiller/"><strong>l'espace conseiller</strong></a>.</p></div>` : ""}<div class="with-side">
-    <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<button data-logout>${ico("log-out")} Déconnexion</button></nav>
+  el.innerHTML = pageHead({ title: "Bonjour " + esc(me.first || me.name), sub: "Vos conversations, vos documents et votre profil sont ici." }) + `<div class="page-body">${Store.isStaff() ? `<div class="notice info" style="margin-bottom:20px">${ico("shield-check")}<p>Ceci est un compte de l'équipe. Les demandes des clients se traitent dans <a href="conseiller/"><strong>l'espace conseiller</strong></a>.</p></div>` : ""}
+    <div class="acc-resume" id="accResume" aria-live="polite">
+      <a class="card acc-card" href="#/compte/chat"><span class="acc-ico">${ico("message-circle")}</span><strong>Mes conversations</strong><span class="small muted" data-acc-info="chat">Écrire à mon conseiller</span><span class="acc-new" data-acc-new="chat" hidden>Nouveau message</span></a>
+      <a class="card acc-card" href="#/compte/documents"><span class="acc-ico">${ico("folder-open")}</span><strong>Mes documents</strong><span class="small muted" data-acc-info="documents">Documents de mon conseiller</span><span class="acc-new" data-acc-new="documents" hidden>Nouveau document</span></a>
+      <a class="card acc-card" href="#/compte/profil"><span class="acc-ico">${ico("user-round")}</span><strong>Mon profil</strong><span class="small muted">${esc(me.email)}</span></a>
+    </div>
+    <div class="with-side">
+    <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}<span class="nav-dot" data-acc-dot="${k}" hidden></span></button>`).join("")}<button data-logout>${ico("log-out")} Déconnexion</button></nav>
     <section id="pane"></section></div></div>`;
+  accResume(el, me);
   el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => location.hash = "#/compte/" + b.dataset.tab);
   el.querySelector("[data-logout]").onclick = async () => { try { await Store.logout(); } catch (e) { console.error(e); } location.hash = "#/"; };
   const pane = el.querySelector("#pane");
@@ -190,6 +244,37 @@ Views.compte = (el, [tab], query) => {
       toast(refused.length ? `Non envoyé (plus de 15 Mo ou erreur) : ${refused.join(", ")}` : "Documents envoyés à votre conseiller");
       Views.compte(el, [tab]);
     });
+  }
+
+  if (tab === "documents") {
+    pane.innerHTML = `<div class="card"><h2>${ico("folder-open")} Mes documents</h2>
+      <p class="muted">Les documents envoyés par votre conseiller sont ici. Touchez « Ouvrir » pour les voir, « Télécharger » pour les garder.</p>
+      <div id="accDocs"><p class="muted">Chargement…</p></div></div>`;
+    accData(me).then(d => {
+      const box = pane.querySelector("#accDocs"); if (!box) return;
+      const letters = mine(Store.s.letters).filter(l => l.html);
+      if (!d.docs.length && !letters.length) {
+        box.innerHTML = `<div class="notice info">${ico("folder-open")}<p><strong>Aucun document pour l'instant.</strong><br>Quand votre conseiller vous en enverra un, il apparaîtra ici, avec une pastille rouge « Nouveau document ».</p></div>
+          <div class="btn-row" style="margin-top:14px"><a class="btn btn-primary" href="#/compte/chat">${ico("message-circle")} Aller à ma conversation</a></div>`;
+        return;
+      }
+      box.innerHTML = `<ul class="acc-docs">${d.docs.map(m => `<li class="${m.nouveau ? "is-new" : ""}">
+          <span class="acc-doc-ico">${ico(/image\//.test(m.attachment.mime || "") ? "image" : "file-text")}</span>
+          <span class="acc-doc-txt"><strong>${esc(m.attachment.name || "Document")}</strong>
+          <span class="small muted">Envoyé par votre conseiller · ${fdate(m.created_at)}${m.attachment.size ? " · " + accFileSize(m.attachment.size) : ""}${m.topic ? "<br>" + esc(m.topic) : ""}</span>
+          ${m.nouveau ? `<span class="acc-new">Nouveau document</span>` : ""}</span>
+          <span class="acc-doc-acts">
+            <button type="button" class="btn btn-primary btn-sm" data-acc-open="${esc(m.attachment.path)}" data-name="${esc(m.attachment.name || "document")}">${ico("eye")} Ouvrir</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-acc-dl="${esc(m.attachment.path)}" data-name="${esc(m.attachment.name || "document")}">${ico("download")} Télécharger</button>
+            <a class="btn btn-ghost btn-sm" href="#/chat/${esc(m.chat_id)}">${ico("message-circle")} Conversation</a>
+          </span></li>`).join("")}
+        ${letters.slice().reverse().map(l => `<li><span class="acc-doc-ico">${ico("mail")}</span>
+          <span class="acc-doc-txt"><strong>Courrier du ${fdate(l.created)}</strong><span class="small muted">${esc(l.dest?.nom || "")}</span></span>
+          <span class="acc-doc-acts"><a class="btn btn-primary btn-sm" href="#/compte/courriers">${ico("eye")} Ouvrir</a></span></li>`).join("")}
+      </ul>`;
+      box.querySelectorAll("[data-acc-open]").forEach(b => b.onclick = () => accOpenDoc(b.dataset.accOpen, b.dataset.name, false));
+      box.querySelectorAll("[data-acc-dl]").forEach(b => b.onclick = () => accOpenDoc(b.dataset.accDl, b.dataset.name, true));
+    }).catch(e => { console.error(e); const box = pane.querySelector("#accDocs"); if (box) box.innerHTML = `<p class="muted">Documents introuvables pour le moment. Réessayez dans un instant.</p>`; });
   }
   if (tab === "courriers") {
     const ls = mine(Store.s.letters);

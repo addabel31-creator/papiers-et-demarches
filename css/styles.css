@@ -1527,3 +1527,19 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .dem-card .lucide { width: 14px; height: 14px; vertical-align: -2px; }
 .dem-sel { margin: 14px 0 4px; padding-top: 12px; border-top: 1px solid var(--rule); display: grid; gap: 2px; }
 .dem-sel-titre { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 1.02rem; }
+
+/* Espace client : conversations, documents, profil bien visibles */
+.acc-resume { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 24px; }
+.acc-card { display: flex; flex-direction: column; gap: 4px; padding: 18px; }
+.acc-card strong { font-size: 1.05rem; }
+.acc-ico { width: 42px; height: 42px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; margin-bottom: 6px; }
+.acc-ico .lucide { width: 22px; height: 22px; }
+.acc-new { display: inline-flex; align-self: flex-start; margin-top: 6px; background: #c4321f; color: #fff; font-size: .78rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
+.acc-new[hidden] { display: none; }
+.acc-docs { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.acc-docs li { display: flex; gap: 14px; align-items: flex-start; border: 1px solid var(--rule); border-radius: 12px; padding: 14px; }
+.acc-docs li.is-new { border-color: #e3b6b9; background: #fff7f7; }
+.acc-doc-ico { width: 42px; height: 42px; flex-shrink: 0; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); display: grid; place-items: center; }
+.acc-doc-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.acc-doc-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 760px) { .acc-resume { grid-template-columns: 1fr; } .acc-docs li { flex-wrap: wrap; } .acc-doc-acts { width: 100%; } .acc-doc-acts .btn { flex: 1; } }
