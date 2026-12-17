@@ -127,7 +127,7 @@ function magicFormHTML() {
     <div class="field"><label for="mLast">Votre nom</label><input id="mLast" autocomplete="family-name"></div></div>
     <div class="field"><label for="mEmail">Votre e-mail</label><input id="mEmail" type="email" autocomplete="email" value="${known ? esc(known.email) : ""}" required></div>
     <label class="check small"><input type="checkbox" id="mCgv"> <span>J'accepte les <a href="#/mentions">conditions générales et la politique de confidentialité</a>.</span></label>
-    <button type="submit" class="btn btn-primary magic-submit" style="width:100%;margin-top:16px">${ico("mail")} Recevoir mon lien de connexion</button>
+    <button type="submit" class="btn btn-primary magic-submit" style="width:100%;margin-top:16px">${known ? "Connexion" : ico("mail") + " Recevoir mon lien de connexion"}</button>
     <p class="small muted" style="margin:12px 0 0">Pas de mot de passe. Nous vous envoyons un e-mail, vous cliquez sur le bouton, et vous êtes dans votre espace.</p>
     <div id="magicDone"></div>`;
 }
@@ -144,6 +144,8 @@ function wireMagicForm(el, next) {
       const on = b.dataset.magicMode === m;
       b.classList.toggle("btn-primary", on); b.classList.toggle("btn-ghost", !on);
     });
+    const submit = el.querySelector(".magic-submit");
+    if (submit) submit.innerHTML = m === "retour" ? "Connexion" : ico("mail") + " Recevoir mon lien de connexion";
   };
   el.querySelectorAll("[data-magic-mode]").forEach(b => b.onclick = () => setMode(b.dataset.magicMode));
   const form = el.querySelector("form");
