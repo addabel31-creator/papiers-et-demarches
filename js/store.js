@@ -158,6 +158,17 @@ const Store = (() => {
       if (error) return { ok: false, reason: /confirm/i.test(error.message) ? "unverified" : "bad" };
       await load(); return { ok: true, user: state.me };
     },
+    /* Mot de passe oublié (équipe) : e-mail de réinitialisation Supabase.
+       Retour sur CETTE page (espace conseiller) pour choisir le nouveau mot de passe. */
+    async resetPassword(email) {
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+      return { ok: !error, error };
+    },
+    async updatePassword(pw) {
+      const { error } = await sb.auth.updateUser({ password: pw });
+      if (!error) await load();
+      return { ok: !error, error };
+    },
     knownClient() {
       try { const o = JSON.parse(localStorage.getItem("pd_known_client") || "null"); return o && o.email ? o : null; } catch { return null; }
     },

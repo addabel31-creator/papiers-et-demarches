@@ -68,12 +68,15 @@
   /* Retour du lien e-mail : le jeton peut arriver après #/chat dans les anciens liens.
      On le lit où qu'il soit, on nettoie l'adresse, puis la session est reconnue. */
   async function consumeAuthReturn() {
-    if (STAFF || !isAuthHash()) return;
+    if (!isAuthHash()) return;
     authReturn = true;
     const h = location.hash;
     const at = h.indexOf("access_token=");
     const params = new URLSearchParams(at >= 0 ? h.slice(at) : h.replace(/^#/, ""));
     const access = params.get("access_token"), refresh = params.get("refresh_token");
+    if (STAFF && params.get("type") === "recovery") { try { sessionStorage.setItem("pd_staff_recovery", "1"); } catch {} }
+    // Lien de réinitialisation retombé sur le site client : on le renvoie à l'espace conseiller
+    if (!STAFF && params.get("type") === "recovery") { location.replace("conseiller/" + h); return; }
     try { localStorage.setItem("pd_magic_pending", String(Date.now())); } catch {}
     history.replaceState(null, "", location.pathname + location.search);
     if (access && refresh) { try { await sb.auth.setSession({ access_token: access, refresh_token: refresh }); } catch (e) { console.error(e); } }
@@ -84,9 +87,9 @@
     if (isAuthHash()) { app.innerHTML = '<p class="muted" style="padding:40px 0">Connexion en cours…</p>'; return; }
     if (/error_code=|error=/.test(h)) {
       const p = new URLSearchParams(h.slice(h.indexOf("error")));
-      toast(p.get("error_code") === "otp_expired" ? "Ce lien a expiré ou a déjà servi. Demandez un nouveau lien." : "Le lien n'a pas fonctionné, réessayez.");
-      try { localStorage.removeItem("pd_magic_pending"); } catch {}
-      location.hash = "#/compte"; return;
+      toast(p.get("error_code") === "otp_expired" ? "Ce lien a expiré ou a déjà servi. Demandez-en un nouveau avec « Mot de passe oublié ? »." : "Le lien n'a pas fonctionné, réessayez.");
+      try { localStorage.removeItem("pd_magic_pending"); sessionStorage.removeItem("pd_staff_recovery"); } catch {}
+      location.hash = STAFF ? "#/admin" : "#/compte"; return;
     }
     const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
     const [name, ...params] = path.split("/").filter(Boolean);
@@ -216,7 +219,7 @@
   consumeAuthReturn().then(() => Store.load()).catch(e => { console.error(e); toast("Connexion au serveur impossible, réessayez dans un instant"); })
     .finally(() => {
       header();
-      if (authReturn && !Store.me()) { toast("Ce lien a expiré ou a déjà servi. Demandez un nouveau lien."); try { localStorage.removeItem("pd_magic_pending"); } catch {} location.hash = "#/compte"; }
+      if (authReturn && !Store.me()) { toast("Ce lien a expiré ou a déjà servi. Demandez-en un nouveau avec « Mot de passe oublié ? »."); try { localStorage.removeItem("pd_magic_pending"); sessionStorage.removeItem("pd_staff_recovery"); } catch {} location.hash = STAFF ? "#/admin" : "#/compte"; }
       else if (!isAuthHash() && !authRedirectDone) route();
       if (!STAFF && typeof PointClient !== "undefined") PointClient.start();
     });

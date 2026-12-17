@@ -6,6 +6,36 @@
    ========================================================= */
 Views.admin = (el, [tab, sub], query) => {
   const me = Store.me();
+  // Retour du lien « Mot de passe oublié » : choisir le nouveau mot de passe
+  let recovery = false; try { recovery = !!sessionStorage.getItem("pd_staff_recovery"); } catch {}
+  if (recovery && me) {
+    el.innerHTML = `<div class="page-body"><div class="card stack staff-login">
+      <span class="staff-badge">${ico("shield-check")} Espace conseiller</span>
+      <h1 style="font-size:1.6rem;margin:4px 0 0">Nouveau mot de passe</h1>
+      <p class="muted" style="margin:0">Bonjour ${esc(me.first || "")}, choisissez un nouveau mot de passe pour <strong>${esc(me.email || "")}</strong> (8 caractères minimum).</p>
+      <form id="fNewPw" class="stack" novalidate>
+        <div class="field"><label for="nPw">Nouveau mot de passe</label><input id="nPw" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
+        <div class="field"><label for="nPw2">Le même, encore une fois</label><input id="nPw2" type="password" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
+        <button class="btn btn-primary">${ico("lock")} Enregistrer mon nouveau mot de passe</button>
+        <p class="small muted" id="newPwMsg" style="margin:0;text-align:center"></p></form>
+      </div></div>`;
+    el.querySelector("#fNewPw").onsubmit = async (e) => {
+      e.preventDefault();
+      const a = el.querySelector("#nPw").value, b = el.querySelector("#nPw2").value;
+      const msg = el.querySelector("#newPwMsg");
+      if (a.length < 8) { msg.textContent = "8 caractères minimum."; return; }
+      if (a !== b) { msg.textContent = "Les deux mots de passe ne sont pas les mêmes."; return; }
+      const btn = e.target.querySelector("button.btn-primary"); btn.disabled = true; msg.textContent = "Enregistrement…";
+      let r; try { r = await Store.updatePassword(a); } catch { r = { ok: false }; }
+      btn.disabled = false;
+      if (!r.ok) { msg.textContent = "Ça n'a pas fonctionné : le lien a peut-être expiré. Demandez-en un nouveau avec « Mot de passe oublié ? »."; return; }
+      try { sessionStorage.removeItem("pd_staff_recovery"); } catch {}
+      if (!Store.isStaff()) { await Store.logout(); return toast("Mot de passe changé, mais ce compte n'est pas un compte de l'équipe"); }
+      toast("Nouveau mot de passe enregistré, bonjour " + (Store.me()?.first || ""));
+      location.hash = "#/admin/chat"; Views.admin(el, ["chat"]);
+    };
+    return;
+  }
   // Connexion de l'équipe : séparée de l'espace client
   if (!me || !Store.isStaff()) {
     el.innerHTML = `<div class="page-body"><div class="card stack staff-login">
@@ -18,7 +48,8 @@ Views.admin = (el, [tab, sub], query) => {
         <div class="field"><label for="sEmail">Identifiant ou e-mail</label><input id="sEmail" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
         <div class="field"><label for="sPw">Mot de passe</label><input id="sPw" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
         <button class="btn btn-primary">${ico("log-in")} Me connecter</button>
-        <p class="small muted" style="margin:0;text-align:center">Mot de passe oublié ? Demandez-en un nouveau à votre responsable.</p></form>`}
+        <button type="button" class="btn btn-ghost" id="staffForgot">${ico("mail")} Mot de passe oublié ?</button>
+        <p class="small muted" id="forgotMsg" style="margin:0;text-align:center"></p></form>`}
       </div></div>`;
     const out = el.querySelector("#staffOut");
     if (out) out.onclick = async () => { await Store.logout(); };
@@ -43,6 +74,26 @@ Views.admin = (el, [tab, sub], query) => {
       }
       if (!Store.isStaff()) { await Store.logout(); return toast("Ce compte n'est pas un compte de l'équipe"); }
       toast("Bonjour " + (r.user?.first || ""));
+    };
+    const forgot = el.querySelector("#staffForgot");
+    if (forgot) forgot.onclick = async () => {
+      const msg = el.querySelector("#forgotMsg");
+      const email = el.querySelector("#sEmail").value.replace(/\s+/g, "").toLowerCase();
+      if (!email) { msg.textContent = "Écrivez d'abord votre e-mail ci-dessus, puis touchez « Mot de passe oublié ? »."; el.querySelector("#sEmail").focus(); return; }
+      if (!email.includes("@")) { msg.textContent = "Un identifiant court (sans @) n'a pas de boîte e-mail : demandez un nouveau mot de passe à votre responsable. Avec votre e-mail personnel, le lien part tout seul."; return; }
+      forgot.disabled = true; msg.textContent = "Envoi de l'e-mail…";
+      let r; try { r = await Store.resetPassword(email); } catch { r = { ok: false }; }
+      if (r.ok) {
+        msg.textContent = "E-mail envoyé à " + email + ". Ouvrez le lien reçu : vous choisirez un nouveau mot de passe, puis vous entrerez dans l'espace conseiller.";
+        let left = 60; forgot.textContent = "Réessayer dans " + left + " s";
+        const tick = setInterval(() => { left--; if (left <= 0) { clearInterval(tick); forgot.disabled = false; forgot.innerHTML = ico("mail") + " Mot de passe oublié ?"; } else forgot.textContent = "Réessayer dans " + left + " s"; }, 1000);
+      } else {
+        forgot.disabled = false;
+        const m = String(r.error?.message || "");
+        msg.textContent = /rate|seconds|too many/i.test(m)
+          ? "Trop de demandes en peu de temps : attendez une minute, puis réessayez une seule fois. Le dernier lien reçu reste valable."
+          : "L'e-mail n'a pas pu partir. Vérifiez l'adresse, puis réessayez.";
+      }
     };
     return;
   }
