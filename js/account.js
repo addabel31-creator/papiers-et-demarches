@@ -222,7 +222,6 @@ function authView(el, _tab, query) {
 
 /* ---------------- Espace client ---------------- */
 const accFileSize = (n) => n >= 1048576 ? (n / 1048576).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " Mo" : Math.max(1, Math.round((n || 0) / 1024)) + " Ko";
-const accOrderRef = (id) => String(id).slice(0, 8).toUpperCase();
 
 
 /* Conversations + documents envoyés par le conseiller : bien visibles dans l'espace.
@@ -275,14 +274,10 @@ Views.compte = (el, [tab], query) => {
   const me = Store.me();
   if (!me) return authView(el, tab, query);
   if (["inscription", "verification", "oubli", "connexion", "nouveau-mdp"].includes(tab)) { location.hash = "#/compte"; return; }
-  tab = tab || "dossiers";
-  const mine = (arr) => arr.filter(x => x.client === me.id);
-  const tabs = PAID_OFFERS
-    ? { dossiers: ico("folder") + " Mes dossiers", chat: ico("message-circle") + " Mes conversations", documents: ico("folder-open") + " Mes documents", courriers: ico("mail") + " Mes courriers", rdv: ico("calendar-days") + " Mes rendez-vous", factures: ico("receipt") + " Factures", profil: ico("user-round") + " Mon profil" }
-    : { chat: ico("message-circle") + " Mes conversations", documents: ico("folder-open") + " Mes documents", courriers: ico("mail") + " Mes courriers", profil: ico("user-round") + " Mon profil" };
-  if (!PAID_OFFERS && !mine(Store.s.letters).length) delete tabs.courriers; // les courriers se font maintenant avec un conseiller
-  if (!PAID_OFFERS && (tab === "dossiers" || !tabs[tab])) tab = "chat";
-  el.innerHTML = pageHead({ title: "Bonjour " + esc(me.first || me.name), sub: "Vos conversations, vos documents et votre profil sont ici." }) + `<div class="page-body">${Store.isStaff() ? `<div class="notice info" style="margin-bottom:20px">${ico("shield-check")}<p>Ceci est un compte de l'équipe. Les demandes des clients se traitent dans <a href="conseiller/"><strong>l'espace conseiller</strong></a>.</p></div>` : ""}
+  /* Mon espace, simplement : conversations, documents, profil, déconnexion. Rien d'autre. */
+  const tabs = { chat: ico("message-circle") + " Mes conversations", documents: ico("folder-open") + " Mes documents", profil: ico("user-round") + " Mon profil" };
+  if (!tabs[tab]) tab = "chat";
+  el.innerHTML = pageHead({ title: "Bonjour " + esc(me.first || me.name), sub: "Vos conversations, vos documents et votre profil sont ici." }) + `<div class="page-body">
     <div class="with-side">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}<span class="nav-dot" data-acc-dot="${k}" hidden></span></button>`).join("")}<button data-logout>${ico("log-out")} Déconnexion</button></nav>
     <section id="pane"></section></div></div>`;
@@ -293,40 +288,13 @@ Views.compte = (el, [tab], query) => {
 
   if (tab === "chat") { Chat.mount(pane, null, { embedded: true }); return; }
 
-  if (tab === "dossiers") {
-    const ds = mine(Store.s.dossiers);
-    pane.innerHTML = ds.length ? ds.slice().reverse().map(d => {
-      const dem = demOf(d.demarche);
-      const msg = (d.messages || []).filter(x => x.from === "conseiller").slice(-1)[0];
-      return `<div class="card" style="margin-bottom:16px">
-        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><h3>${esc(d.title)}</h3><span class="muted small">Dossier ${esc(d.ref)} · ouvert le ${fdate(d.created)}</span></div><div>${badge(d.status)}</div></div>
-        ${msg ? `<div class="notice info" style="margin-top:12px">${ico("message-square")}<p><strong>Message du conseiller</strong> <span class="small muted">(${fdate(msg.at)})</span><br>${esc(msg.text)}</p></div>` : ""}
-        ${dem ? `<details style="margin-top:12px"><summary class="small"><strong>Pièces attendues (${dem.docs.length})</strong></summary><ul class="small">${dem.docs.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : ""}
-        <div style="margin-top:12px"><label class="small" for="up-${d.id}">Envoyer des documents (PDF, JPG, PNG · 15 Mo maximum par fichier)</label><input id="up-${d.id}" type="file" multiple accept=".pdf,.jpg,.jpeg,.png" data-up="${d.id}">
-          <p class="small muted" data-upmsg="${d.id}" style="margin:6px 0 0" aria-live="polite"></p></div>
-        ${d.files.length ? `<p class="small" style="margin:10px 0 4px"><strong>Documents envoyés (${d.files.length})</strong></p><ul class="small" style="margin-top:0">${d.files.map(f => `<li>${ico("paperclip")} ${esc(f.name)} <span class="muted">(${accFileSize(f.size)}, ${fdate(f.date)})</span></li>`).join("")}</ul>` : ""}
-      </div>`;
-    }).join("") : `<div class="card empty">Aucun dossier pour l'instant.<br><br><a class="btn btn-primary" href="#/?demarches=1">Commencer une démarche</a></div>`;
-    pane.querySelectorAll("[data-up]").forEach(i => i.onchange = async () => {
-      if (!i.files.length) return;
-      const info = pane.querySelector(`[data-upmsg="${i.dataset.up}"]`);
-      i.disabled = true; if (info) info.textContent = "Envoi en cours…";
-      let refused;
-      try { refused = await Store.uploadFiles(i.dataset.up, Array.from(i.files)); }
-      catch (e) { i.disabled = false; if (info) info.textContent = ""; return toast(e.message || "Envoi impossible, réessayez"); }
-      toast(refused.length ? `Non envoyé (plus de 15 Mo ou erreur) : ${refused.join(", ")}` : "Documents envoyés à votre conseiller");
-      Views.compte(el, [tab]);
-    });
-  }
-
   if (tab === "documents") {
     pane.innerHTML = `<div class="card"><h2>${ico("folder-open")} Mes documents</h2>
       <p class="muted">Les documents envoyés par votre conseiller sont ici. Touchez « Ouvrir » pour les voir, « Télécharger » pour les garder.</p>
       <div id="accDocs"><p class="muted">Chargement…</p></div></div>`;
     accData(me).then(d => {
       const box = pane.querySelector("#accDocs"); if (!box) return;
-      const letters = mine(Store.s.letters).filter(l => l.html);
-      if (!d.docs.length && !letters.length) {
+      if (!d.docs.length) {
         box.innerHTML = `<div class="notice info">${ico("folder-open")}<p><strong>Aucun document pour l'instant.</strong><br>Quand votre conseiller vous en enverra un, il apparaîtra ici, avec une pastille rouge « Nouveau document ».</p></div>
           <div class="btn-row" style="margin-top:14px"><a class="btn btn-primary" href="#/compte/chat">${ico("message-circle")} Aller à ma conversation</a></div>`;
         return;
@@ -341,53 +309,10 @@ Views.compte = (el, [tab], query) => {
             <button type="button" class="btn btn-ghost btn-sm" data-acc-dl="${esc(m.attachment.path)}" data-name="${esc(m.attachment.name || "document")}">${ico("download")} Télécharger</button>
             <a class="btn btn-ghost btn-sm" href="#/chat/${esc(m.chat_id)}">${ico("message-circle")} Conversation</a>
           </span></li>`).join("")}
-        ${letters.slice().reverse().map(l => `<li><span class="acc-doc-ico">${ico("mail")}</span>
-          <span class="acc-doc-txt"><strong>Courrier du ${fdate(l.created)}</strong><span class="small muted">${esc(l.dest?.nom || "")}</span></span>
-          <span class="acc-doc-acts"><a class="btn btn-primary btn-sm" href="#/compte/courriers">${ico("eye")} Ouvrir</a></span></li>`).join("")}
       </ul>`;
       box.querySelectorAll("[data-acc-open]").forEach(b => b.onclick = () => accOpenDoc(b.dataset.accOpen, b.dataset.name, false));
       box.querySelectorAll("[data-acc-dl]").forEach(b => b.onclick = () => accOpenDoc(b.dataset.accDl, b.dataset.name, true));
     }).catch(e => { console.error(e); const box = pane.querySelector("#accDocs"); if (box) box.innerHTML = `<p class="muted">Documents introuvables pour le moment. Réessayez dans un instant.</p>`; });
-  }
-  if (tab === "courriers") {
-    const ls = mine(Store.s.letters);
-    pane.innerHTML = (ls.length ? `<div class="card table-wrap" style="padding:0"><table><thead><tr><th>Date</th><th>Destinataire</th><th>Envoi</th><th>Statut</th><th></th></tr></thead><tbody>
-      ${ls.slice().reverse().map(l => `<tr><td>${fdate(l.created)}</td><td>${esc(l.dest?.nom || "")}</td><td>${l.kind === "redaction" ? "Rédaction · " : ""}${esc(letterMode(l.mode).label)}${l.tracking ? `<br><span class="small muted">N° ${esc(l.tracking)}</span>` : ""}</td><td>${badge(l.status)}</td><td>${l.html ? `<button class="btn btn-ghost btn-sm" data-view="${l.id}">Voir</button>` : ""}</td></tr>`).join("")}</tbody></table></div><div id="lv" style="margin-top:20px"></div>`
-      : `<div class="card empty">Aucun courrier.</div>`);
-    pane.querySelectorAll("[data-view]").forEach(b => b.onclick = () => {
-      const l = ls.find(x => String(x.id) === b.dataset.view);
-      // html : courrier généré par le site lui-même (letters.js), affiché tel quel
-      pane.querySelector("#lv").innerHTML = (l?.html || "") + `<button class="btn btn-ghost" style="margin-top:10px" onclick="window.print()">${ico("printer")} Imprimer</button>`;
-      pane.querySelector("#lv").scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  }
-  if (tab === "rdv") {
-    const rs = mine(Store.s.rdvs);
-    pane.innerHTML = `<div class="btn-row" style="margin-bottom:14px"><a class="btn btn-primary" href="#/rdv">Nouveau rendez-vous</a></div>` + (rs.length ? rs.slice().reverse().map(r => `<div class="card" style="margin-bottom:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
-      <div><strong>${fdate(r.date + "T12:00", { weekday: "long", day: "numeric", month: "long", year: "numeric" })} à ${esc(r.time)}</strong><br>
-      <span class="small muted">${rdvType(r.type).label} · ${esc(RDV_DURATIONS.find(d => d.id === String(r.dur))?.label || "")} · ${esc(ADVISORS.find(a => a.id === r.advisor)?.name || "")}</span></div>
-      <div style="text-align:right">${badge(r.status)}${r.status === "confirmé" && new Date(r.date + "T" + r.time) - new Date() > 864e5 ? `<br><button class="btn btn-danger btn-sm" style="margin-top:8px" data-cancel="${r.id}">Annuler</button>` : ""}</div></div>`).join("")
-      : `<div class="card empty">Aucun rendez-vous.</div>`);
-    pane.querySelectorAll("[data-cancel]").forEach(b => b.onclick = async () => {
-      if (!confirm("Annuler ce rendez-vous ?")) return;
-      b.disabled = true;
-      try { await Store.setRdv(b.dataset.cancel, { status: "annulé" }); toast("Rendez-vous annulé"); Views.compte(el, [tab]); }
-      catch (e) { b.disabled = false; toast(e.message); }
-    });
-  }
-  if (tab === "factures") {
-    const os = mine(Store.s.orders);
-    pane.innerHTML = os.length ? `<div class="card table-wrap" style="padding:0"><table><thead><tr><th>Référence</th><th>Date</th><th>Détail</th><th>Montant</th><th></th></tr></thead><tbody>
-      ${os.slice().reverse().map(o => `<tr><td>${accOrderRef(o.id)}</td><td>${fdate(o.date)}</td><td class="small">${o.items.map(i => esc(i.title)).join("<br>")}</td><td><strong>${euro(o.total)}</strong></td><td><button class="btn btn-ghost btn-sm" data-inv="${o.id}">Facture</button></td></tr>`).join("")}</tbody></table></div><div id="inv"></div>`
-      : `<div class="card empty">Aucune facture.</div>`;
-    pane.querySelectorAll("[data-inv]").forEach(b => b.onclick = () => {
-      const o = os.find(x => String(x.id) === b.dataset.inv);
-      pane.querySelector("#inv").innerHTML = `<div class="card printable" style="margin-top:20px"><h2>Facture ${accOrderRef(o.id)}</h2>
-        <p class="small">${esc(BRAND.name)} – ${esc(BRAND.address)} – SIRET ${esc(BRAND.siret)}<br>Client : ${esc(me.name)} – ${esc(me.email)}<br>Date : ${fdate(o.date)} · Paiement : ${esc(o.payment)}</p>
-        <table><tbody>${o.items.map(i => `<tr><td>${esc(i.title)}</td><td>${euro(i.price)}</td></tr>`).join("")}
-        <tr><td>Total HT</td><td>${euro(o.total / 1.2)}</td></tr><tr><td>TVA 20 %</td><td>${euro(o.total - o.total / 1.2)}</td></tr><tr class="total-row"><td>Total TTC</td><td>${euro(o.total)}</td></tr></tbody></table>
-        <button class="btn btn-ghost" style="margin-top:12px" onclick="window.print()">${ico("printer")} Imprimer / PDF</button></div>`;
-    });
   }
   if (tab === "profil") {
     const a = me.address && typeof me.address === "object" ? me.address : { street: me.address || "" };

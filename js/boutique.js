@@ -62,7 +62,7 @@ const Boutique = (() => {
       };
       pane.innerHTML = `<div class="card">
         <div class="dep-head"><h2 style="margin:0">${ico("store")} Dépôts en boutique</h2>
-          <span class="dep-head-acts"><a class="btn btn-ghost btn-sm" href="../depot/affiche.html?v=20261217192200" target="_blank" rel="noopener">${ico("printer")} Imprimer le QR code A4</a>
+          <span class="dep-head-acts"><a class="btn btn-ghost btn-sm" href="../depot/affiche.html?v=20261217192500" target="_blank" rel="noopener">${ico("printer")} Imprimer le QR code A4</a>
           ${gerant ? `<button type="button" class="btn btn-ghost btn-sm danger" data-dep-del-all>${ico("trash-2")} Tout effacer les dépôts</button>` : ""}</span></div>
         ${gerant ? `<p class="small muted" style="margin:0 0 10px">Gérant : vous seul pouvez effacer. Cochez des dépôts ou des documents, puis « Effacer la sélection », ou « Tout effacer les dépôts » pour tout en une fois. Effacement définitif, sans retour possible.</p>
         <div class="sel-bar"><label class="sel-check"><input type="checkbox" data-sel-all> Tout cocher (dépôts affichés)</label>
