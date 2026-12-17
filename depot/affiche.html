@@ -3,53 +3,61 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Affiche A4 – Envoyez-nous vos documents</title>
+  <title>QR code A4 – Envoyez vos photos et dossiers</title>
+  <meta name="version" content="20261217181500">
   <meta name="robots" content="noindex, nofollow">
   <link rel="preload" href="../assets/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
   <style>
     @font-face { font-family: "Atkinson Hyperlegible Next"; src: url("../assets/fonts/atkinson-hyperlegible-next-latin.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
-    @page { size: A4 portrait; margin: 0; }
-    * { box-sizing: border-box; }
+    /* Vraie page A4 portrait : 210 x 297 mm, marges d'impression de 10 mm.
+       La zone imprimée fait donc 190 x 277 mm, sans débordement ni 2e page. */
+    @page { size: A4 portrait; margin: 10mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     html, body { margin: 0; background: #e9eeed; font-family: "Atkinson Hyperlegible Next", system-ui, sans-serif; color: #12302c; }
-    .bar { display: flex; gap: 12px; justify-content: center; padding: 16px; }
-    .bar button { font: inherit; font-weight: 700; font-size: 16px; border: 0; border-radius: 12px; padding: 12px 22px; background: #0b6b61; color: #fff; cursor: pointer; }
-    .sheet { width: 210mm; height: 297mm; margin: 0 auto 24px; background: #fff; padding: 22mm 20mm 18mm; display: flex; flex-direction: column; align-items: center; text-align: center; }
-    .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 22pt; }
-    .brand svg { width: 16mm; height: 16mm; }
-    h1 { font-size: 40pt; line-height: 1.08; margin: 16mm 0 6mm; letter-spacing: -.01em; }
-    .lead { font-size: 18pt; margin: 0 0 10mm; color: #2c4a45; }
-    .qr { width: 105mm; height: 105mm; padding: 5mm; border: 2.5mm solid #0b6b61; border-radius: 8mm; }
+    .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; padding: 16px; text-align: center; }
+    .bar button { font: inherit; font-weight: 800; font-size: 17px; border: 0; border-radius: 12px; padding: 13px 24px; background: #0b6b61; color: #fff; cursor: pointer; }
+    .bar span { font-size: 14px; color: #2c4a45; }
+    .sheet { width: 190mm; height: 277mm; margin: 0 auto 24px; background: #fff; padding: 10mm 12mm; display: flex; flex-direction: column; align-items: center; text-align: center; overflow: hidden; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20pt; line-height: 1; }
+    .brand svg { width: 12mm; height: 12mm; flex: none; }
+    h1 { font-size: 36pt; line-height: 1.05; margin: 9mm 0 4mm; letter-spacing: -.01em; }
+    .lead { font-size: 17pt; line-height: 1.25; margin: 0 0 7mm; color: #2c4a45; }
+    .qr { width: 128mm; height: 128mm; flex: none; padding: 5mm; border: 2.5mm solid #0b6b61; border-radius: 8mm; background: #fff; }
     .qr svg { width: 100%; height: 100%; display: block; }
-    .steps { display: flex; gap: 8mm; margin: 12mm 0 0; padding: 0; list-style: none; font-size: 15pt; }
-    .steps li { display: flex; flex-direction: column; align-items: center; gap: 2mm; max-width: 50mm; }
-    .steps b { display: inline-flex; width: 11mm; height: 11mm; border-radius: 50%; background: #0b6b61; color: #fff; align-items: center; justify-content: center; font-size: 15pt; }
-    .foot { margin-top: auto; font-size: 13pt; color: #2c4a45; }
+    .steps { display: flex; gap: 7mm; margin: 8mm 0 0; padding: 0; list-style: none; font-size: 14pt; line-height: 1.25; }
+    .steps li { display: flex; flex-direction: column; align-items: center; gap: 2mm; width: 48mm; }
+    .steps b { display: inline-flex; width: 10mm; height: 10mm; flex: none; border-radius: 50%; background: #0b6b61; color: #fff; align-items: center; justify-content: center; font-size: 14pt; }
+    .foot { margin-top: auto; font-size: 13pt; line-height: 1.35; color: #2c4a45; }
     .foot strong { color: #12302c; }
-    .url { font-size: 11pt; color: #5a706c; margin-top: 3mm; word-break: break-all; }
-    @media print { html, body { background: #fff; } .bar { display: none; } .sheet { margin: 0; } }
+    .url { font-size: 10.5pt; color: #5a706c; margin-top: 2mm; word-break: break-all; }
+    @media print {
+      html, body { width: 190mm; height: 277mm; background: #fff; }
+      .bar { display: none !important; }
+      .sheet { width: 190mm; height: 277mm; margin: 0; zoom: 1 !important; page-break-inside: avoid; break-inside: avoid; }
+    }
     @media screen and (max-width: 840px) { .sheet { zoom: .45; } }
   </style>
 </head>
 <body>
-  <div class="bar"><button type="button" onclick="print()">Imprimer l'affiche</button></div>
+  <div class="bar"><button type="button" onclick="print()">Imprimer en A4</button><span>Page A4 portrait, QR code centré, marges de 10 mm.</span></div>
   <section class="sheet">
     <div class="brand">
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#12302c"/><path d="M10 16.5l4 4 8-9" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
       Papiers &amp; Démarches
     </div>
-    <h1>Envoyez-nous<br>vos documents</h1>
-    <p class="lead">Scannez ce code avec l'appareil photo de votre téléphone</p>
+    <h1>Envoyez vos photos<br>et vos dossiers</h1>
+    <p class="lead">Scannez ce QR code avec votre téléphone</p>
     <div class="qr" id="qr" role="img" aria-label="QR code vers la page d'envoi de documents"></div>
     <ol class="steps">
       <li><b>1</b>Scannez le code</li>
       <li><b>2</b>Écrivez votre prénom</li>
-      <li><b>3</b>Photographiez vos papiers et envoyez</li>
+      <li><b>3</b>Envoyez vos photos ou vos dossiers</li>
     </ol>
     <p class="foot"><strong>Pas de compte à créer.</strong> Vos documents vont uniquement à notre équipe.<br>Photos et PDF.</p>
     <p class="url" id="url"></p>
   </section>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="../js/config.js"></script>
+  <script src="../js/config.js?v=20261217181500"></script>
   <script>
     const url = SITE_URL + "depot/";
     const q = qrcode(0, "M"); q.addData(url); q.make();

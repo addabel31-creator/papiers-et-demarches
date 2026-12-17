@@ -59,7 +59,7 @@ const Boutique = (() => {
       };
       pane.innerHTML = `<div class="card">
         <div class="dep-head"><h2 style="margin:0">${ico("store")} Dépôts en boutique</h2>
-          <a class="btn btn-ghost btn-sm" href="../depot/affiche.html" target="_blank" rel="noopener">${ico("printer")} Imprimer l'affiche A4</a></div>
+          <a class="btn btn-ghost btn-sm" href="../depot/affiche.html?v=20261217181500" target="_blank" rel="noopener">${ico("printer")} Imprimer le QR code A4</a></div>
         <div class="inbox-tabs" role="tablist" style="margin-bottom:14px">
           <button type="button" class="inbox-tab ${filter === "nouveau" ? "on" : ""}" data-f="nouveau">À traiter <span>${nNew}</span></button>
           <button type="button" class="inbox-tab ${filter === "traité" ? "on" : ""}" data-f="traité">Traités</button></div>
