@@ -653,12 +653,7 @@ const Chat = (() => {
       el.innerHTML = shell(`<div class="card chat-gate">
         <span class="tile-ico">${ico("message-circle")}</span>
         <h2>${choisi ? esc(choisi) : "Écrire à un conseiller"}</h2>
-        <ol style="margin:0 0 14px;padding-left:20px;line-height:1.7;text-align:left">
-          <li>Vous écrivez votre demande à un conseiller.</li>
-          <li>Il vous dit les pièces à envoyer et constitue le dossier avec vous.</li>
-          <li>Une fois le dossier complet, il vous annonce le prix. Le travail commence après votre paiement.</li>
-        </ol>
-        <p>Pour échanger avec votre conseiller en toute confidentialité, créez votre compte. Ça prend une minute, et vos messages restent privés : seuls vous et nos conseillers les voyez.</p>
+        <p>Pour continuer, créez votre compte. Le conseiller vous écrit ici, et dépose votre dossier fini dans votre espace.</p>
         <div class="btn-row"><a class="btn btn-primary" href="#/compte/inscription?next=chat">${ico("user-plus")} Créer mon compte</a>
           <a class="btn btn-ghost" href="#/compte?next=chat">J'ai déjà un compte</a></div></div>`);
       return;
