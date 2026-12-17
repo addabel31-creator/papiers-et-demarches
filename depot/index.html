@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr">
 <head>
-  <meta name="version" content="20261215152100">
+  <meta name="version" content="20261217174146">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>Envoyer des documents – Papiers & Démarches</title>
@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#12302c">
   <link rel="icon" href="../assets/icons/icon-192.png" type="image/png">
   <link rel="preload" href="../assets/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="../css/styles.css?v=20261215152100">
+  <link rel="stylesheet" href="../css/styles.css?v=20261217174146">
 </head>
 <body class="page-depot">
   <header class="depot-top">
@@ -32,7 +32,7 @@
       <div class="depot-pick">
         <label class="btn btn-primary" for="dCam"><i data-lucide="camera"></i> Prendre en photo</label>
         <label class="btn btn-ghost" for="dFiles"><i data-lucide="folder-open"></i> Mes fichiers</label>
-        <input type="file" id="dCam" accept="image/*" capture="environment" hidden>
+        <input type="file" id="dCam" accept="image/*" capture="environment" multiple hidden>
         <input type="file" id="dFiles" accept="image/*,application/pdf" multiple hidden>
       </div>
       <ul class="depot-list" id="dList" aria-live="polite"></ul>
@@ -45,14 +45,13 @@
         <button type="button" class="btn btn-ghost depot-fini" id="dFini"><i data-lucide="check"></i> Non, c'est tout</button>
       </div>
       <p class="depot-err" id="errFiles" hidden></p>
-      <p class="small muted depot-note"><i data-lucide="lock"></i> Vos documents vont directement et uniquement à notre équipe. Photos et PDF, 20 au maximum.</p>
+      <p class="small muted depot-note"><i data-lucide="lock"></i> Vos documents vont directement et uniquement à notre équipe. Photos originales et PDF, 30 au maximum. Envoyez-les telles quelles, votre conseiller les recadrera.</p>
       <button class="btn btn-primary depot-send" id="dSend" type="submit"><i data-lucide="send"></i> <span>Envoyer</span></button>
     </form>
   </main>
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-  <script src="../js/config.js?v=20261215152100"></script>
-  <script src="../js/scan.js?v=20261215152100"></script>
-  <script src="../js/depot.js?v=20261215152100"></script>
+  <script src="../js/config.js?v=20261217174146"></script>
+  <script src="../js/depot.js?v=20261217174146"></script>
 </body>
 </html>

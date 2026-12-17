@@ -2,7 +2,7 @@
    Les documents envoyés par les clients en face de vous via l'affiche A4 (QR code),
    à part des demandes et des conversations. */
 const Boutique = (() => {
-  let filter = "nouveau", timer = null;
+  let filter = "nouveau", timer = null, cropping = false;
 
   async function badge() {
     const { count } = await sb.from("depots").select("id", { count: "exact", head: true }).eq("status", "nouveau");
@@ -35,21 +35,24 @@ const Boutique = (() => {
       }
       const team = filter === "traité" ? ((await sb.rpc("staff_directory")).data || []) : [];
       const first = (id) => id === Store.s.user ? "vous" : (team.find(t => t.id === id)?.first_name || "un conseiller");
-      const fileCard = (f) => {
-        const u = urls[f.path] || "#", pdf = f.mime === "application/pdf";
+      const isCropped = (f) => !!f.cropped_from || /recadr/i.test(f.name || "");
+      const fileCard = (d, f) => {
+        const u = urls[f.path] || "#", pdf = f.mime === "application/pdf", crop = isCropped(f);
         return `<li class="dep-file">
           <a href="${esc(u)}" target="_blank" rel="noopener" aria-label="Ouvrir ${esc(f.name)}">${pdf ? `<span class="dep-pdf">${ico("file-text")} PDF</span>` : `<img src="${esc(u)}" alt="" loading="lazy">`}</a>
+          <span class="dep-badge ${crop ? "crop" : "orig"}">${crop ? "PDF recadré" : pdf ? "PDF original" : "Photo originale"}</span>
           <span class="small">${esc(f.name)}</span>
           <div class="dep-file-acts"><a class="btn btn-ghost btn-sm" href="${esc(u)}" target="_blank" rel="noopener">${ico("printer")} Ouvrir</a>
-            <button type="button" class="btn btn-ghost btn-sm" data-dl="${esc(f.path)}" data-name="${esc(f.name)}">${ico("download")} Enregistrer</button></div></li>`;
+            <button type="button" class="btn btn-ghost btn-sm" data-dl="${esc(f.path)}" data-name="${esc(f.name)}">${ico("download")} Enregistrer</button>
+            ${!pdf && !crop ? `<button type="button" class="btn btn-primary btn-sm dep-crop-btn" data-crop="${esc(f.path)}" data-dep="${d.id}" data-name="${esc(f.name)}" data-mime="${esc(f.mime || "image/jpeg")}">${ico("crop")} Recadrer</button>` : ""}</div></li>`;
       };
       const item = (d) => {
         const n = (d.files || []).length, who = [d.first_name, d.last_name].filter(Boolean).join(" ");
         return `<li class="dep-item ${d.status === "nouveau" ? "new" : ""}">
           <div class="dep-top"><strong>${ico("user-round")} ${esc(who)}</strong><span class="small muted">${when(d.created_at)} · ${n} document${n > 1 ? "s" : ""}</span></div>
           ${d.status === "traité" && d.handled_at ? `<p class="small muted" style="margin:4px 0 0">Traité par ${esc(first(d.handled_by))}, ${when(d.handled_at)}</p>` : ""}
-          <ul class="dep-files">${(d.files || []).map(fileCard).join("")}</ul>
-          <div class="dep-acts">${d.status === "nouveau"
+          <ul class="dep-files">${(d.files || []).map(f => fileCard(d, f)).join("")}</ul>
+          <div class="dep-acts">${(d.files || []).some(f => f.mime !== "application/pdf" && !isCropped(f)) ? `<button type="button" class="btn btn-primary btn-sm" data-crop-all="${d.id}">${ico("crop")} Recadrer les photos</button>` : ""}${d.status === "nouveau"
             ? `<button type="button" class="btn btn-primary btn-sm" data-st="traité" data-id="${d.id}">${ico("check")} Marquer comme traité</button>`
             : `<button type="button" class="btn btn-ghost btn-sm" data-st="nouveau" data-id="${d.id}">${ico("rotate-ccw")} Remettre à traiter</button>`}
             ${gerant ? `<button type="button" class="btn btn-ghost btn-sm danger" data-dep-del="${d.id}" data-who="${esc(who)}">${ico("trash-2")} Supprimer</button>` : ""}</div></li>`;
@@ -69,6 +72,48 @@ const Boutique = (() => {
         const { error: e } = await sb.from("depots").update({ status: b.dataset.st }).eq("id", b.dataset.id);
         toast(e ? "Impossible, réessayez" : b.dataset.st === "traité" ? "Dépôt marqué comme traité" : "Dépôt remis à traiter");
         draw(true);
+      });
+      const savePdf = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+      // Recadrage séparé : automatique si la feuille est détectée, coins ajustables à la main sinon.
+      // Le PDF recadré s'ajoute au dépôt, la photo originale n'est jamais touchée.
+      const cropOne = async (d, f) => {
+        const { data: blob, error: e } = await sb.storage.from("depots").download(f.path);
+        if (e || !blob) throw new Error("Photo originale introuvable, réessayez");
+        if (typeof Scan === "undefined") throw new Error("Recadrage indisponible sur ce navigateur");
+        const file = new File([blob], f.name || "photo.jpg", { type: f.mime || blob.type || "image/jpeg" });
+        let r;
+        try { r = await Scan.open(file, { label: "Créer le PDF", icon: "file-down" }); }
+        catch { throw new Error("Cette photo ne s'ouvre pas ici (format HEIC ?). L'original reste accessible avec Ouvrir."); }
+        if (!r) return false;
+        const base = (f.name || "document").replace(/\.[^.]*$/, "");
+        const pdfName = base + " - recadré.pdf";
+        const path = f.path.replace(/\.[^./]*$/, "") + "-recadre-" + Date.now() + ".pdf";
+        const entry = { path, name: pdfName, mime: "application/pdf", cropped_from: f.path };
+        const { error: eUp } = await sb.storage.from("depots").upload(path, r.pdf, { contentType: "application/pdf" });
+        if (!eUp) {
+          const { data: fresh } = await sb.from("depots").select("files").eq("id", d.id).single();
+          const list = [...(fresh?.files || d.files || []), entry];
+          const { error: eDb } = await sb.from("depots").update({ files: list }).eq("id", d.id);
+          if (!eDb) { d.files = list; toast("PDF recadré ajouté, photo originale conservée"); return true; }
+          await sb.storage.from("depots").remove([path]);
+        }
+        savePdf(r.pdf, pdfName);
+        toast("PDF recadré enregistré dans vos téléchargements, photo originale conservée");
+        return true;
+      };
+      const runCrop = async (btn, jobs) => {
+        if (cropping) return; cropping = true; if (btn) btn.disabled = true;
+        try { for (const [d, f] of jobs) { if (!(await cropOne(d, f))) break; } }
+        catch (err) { toast(err.message || "Recadrage impossible, réessayez"); }
+        cropping = false; draw(true);
+      };
+      pane.querySelectorAll("[data-crop]").forEach(b => b.onclick = () => {
+        const d = data.find(x => x.id === b.dataset.dep), f = (d?.files || []).find(x => x.path === b.dataset.crop);
+        if (d && f) runCrop(b, [[d, f]]);
+      });
+      pane.querySelectorAll("[data-crop-all]").forEach(b => b.onclick = () => {
+        const d = data.find(x => x.id === b.dataset.cropAll);
+        if (d) runCrop(b, (d.files || []).filter(f => f.mime !== "application/pdf" && !isCropped(f)).map(f => [d, f]));
       });
       pane.querySelectorAll("[data-dl]").forEach(b => b.onclick = async () => {
         b.disabled = true;
@@ -94,7 +139,7 @@ const Boutique = (() => {
       icons?.();
     };
     await draw();
-    timer = setInterval(() => { if (!document.hidden) draw(true); }, 20000);
+    timer = setInterval(() => { if (!document.hidden && !cropping) draw(true); }, 20000);
   }
   const icons = () => window.lucide && lucide.createIcons();
   return { mount, badge };

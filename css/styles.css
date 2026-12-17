@@ -1259,6 +1259,9 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .dep-file .small { overflow-wrap: anywhere; word-break: break-all; }
 .dep-file-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .dep-file-acts .btn { padding: 5px 9px; min-height: 36px; font-size: .82rem; }
+.dep-badge { align-self: flex-start; font-size: .72rem; font-weight: 800; border-radius: 999px; padding: 2px 8px; background: var(--soft); color: var(--accent-ink); }
+.dep-badge.crop { background: var(--accent-soft); }
+.dep-crop-btn { margin-inline-start: auto; }
 .dep-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 @media (max-width: 760px) { .dep-files { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .dep-file img, .dep-file .dep-pdf { height: 100px; } }
 

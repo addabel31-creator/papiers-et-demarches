@@ -1,44 +1,17 @@
 /* Dépôt en boutique : le client scanne l'affiche A4, donne son prénom et envoie
    photos ou PDF au conseiller, sans compte. Tout passe par la fonction « depot ». */
 (() => {
-  const MAX = 20, MAX_SIZE = 10 * 1024 * 1024;
+  const MAX = 30, MAX_SIZE = 10 * 1024 * 1024;
   const OK = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"];
   const $ = (s) => document.querySelector(s);
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
   const icons = () => window.lucide && lucide.createIcons();
-  // Le scanner (scan.js) dessine ses boutons avec ico() : on le fournit ici, et on affiche ses icônes
   if (typeof window.ico === "undefined") window.ico = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;
   new MutationObserver(() => { if (document.querySelector(".scan-overlay i[data-lucide]")) icons(); }).observe(document.body, { childList: true, subtree: true });
-  let files = []; // { file, url }
-  let nScan = 0;
-
-  // Photo → scanner (cadrage automatique, scan couleur) → PDF. Annulé : null.
-  // Si le téléphone ne sait pas ouvrir la photo (ex. HEIC), on l'envoie telle quelle.
-  async function scanne(f) {
-    if (typeof Scan === "undefined" || !/^image\/(jpeg|png|webp|heic|heif)$/.test(f.type)) return { file: await shrink(f) };
-    try {
-      const r = await Scan.open(f, { label: "Ajouter", icon: "check" });
-      if (!r) return null;
-      nScan++;
-      return { file: new File([r.pdf], `Document ${nScan}.pdf`, { type: "application/pdf" }), url: URL.createObjectURL(r.thumb) };
-    } catch { return { file: await shrink(f) }; }
-  }
+  let files = []; // { file, url } — fichiers originaux
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const showErr = (id, msg) => { const e = $(id); e.textContent = msg || ""; e.hidden = !msg; };
-
-  // Une photo trop lourde est réduite (2400 px, JPEG) : l'envoi est plus rapide et reste lisible
-  async function shrink(f) {
-    if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 1.5 * 1024 * 1024) return f;
-    try {
-      const img = await createImageBitmap(f);
-      const k = Math.min(1, 2400 / Math.max(img.width, img.height));
-      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
-      return blob && blob.size < f.size ? new File([blob], f.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" }) : f;
-    } catch { return f; }
-  }
 
   function draw() {
     $("#dList").innerHTML = files.map((x, i) => `<li>
@@ -72,11 +45,11 @@
       if (files.length >= MAX) { showErr("#errFiles", `${MAX} documents au maximum : envoyez ceux-ci, puis recommencez.`); break; }
       const type = raw.type || (/\.pdf$/i.test(raw.name) ? "application/pdf" : /\.hei[cf]$/i.test(raw.name) ? "image/heic" : "");
       if (!OK.includes(type)) { showErr("#errFiles", `« ${raw.name} » n'est ni une photo ni un PDF.`); continue; }
-      const r = await scanne(type === raw.type ? raw : new File([raw], raw.name, { type }));
-      if (!r) continue; // scanner annulé
-      const f = r.file;
+      // Photo originale, telle quelle : aucun recadrage, aucune compression ici.
+      // Le conseiller recadrera ensuite depuis son espace, l'original reste conservé.
+      const f = type === raw.type ? raw : new File([raw], raw.name, { type });
       if (f.size > MAX_SIZE) { showErr("#errFiles", `« ${raw.name} » dépasse 10 Mo.`); continue; }
-      files.push({ file: f, url: r.url || (f.type.startsWith("image/") ? URL.createObjectURL(f) : "") });
+      files.push({ file: f, url: f.type.startsWith("image/") ? URL.createObjectURL(f) : "" });
       draw();
     }
     draw();
@@ -106,13 +79,17 @@
       label.textContent = "Envoi en cours…";
       const s = await call({ action: "start", first_name: first, last_name: last, files: files.map((x) => ({ name: x.file.name, mime: x.file.type, size: x.file.size })) });
       const names = {};
-      for (let i = 0; i < s.uploads.length; i++) {
-        label.textContent = `Envoi ${i + 1} sur ${s.uploads.length}…`;
-        const u = s.uploads[i], f = files[i].file;
-        const { error } = await sb.storage.from("depots").uploadToSignedUrl(u.path, u.token, f, { contentType: f.type });
-        if (error) throw new Error("Un document n'a pas pu partir. Vérifiez votre connexion et réessayez.");
-        names[u.path] = f.name;
-      }
+      let doneN = 0, next = 0;
+      const worker = async () => {
+        while (next < s.uploads.length) {
+          const i = next++, u = s.uploads[i], f = files[i].file;
+          const { error } = await sb.storage.from("depots").uploadToSignedUrl(u.path, u.token, f, { contentType: f.type });
+          if (error) throw new Error("Un document n'a pas pu partir. Vérifiez votre connexion et réessayez.");
+          names[u.path] = f.name;
+          label.textContent = `Envoi ${++doneN} sur ${s.uploads.length}…`;
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, s.uploads.length) }, worker));
       const d = await call({ action: "done", id: s.id, key: s.key, names });
       done(first, d.count);
     } catch (err) {
