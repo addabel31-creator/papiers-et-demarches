@@ -179,7 +179,7 @@ Views.compte = (el, [tab], query) => {
           <p class="small muted" data-upmsg="${d.id}" style="margin:6px 0 0" aria-live="polite"></p></div>
         ${d.files.length ? `<p class="small" style="margin:10px 0 4px"><strong>Documents envoyés (${d.files.length})</strong></p><ul class="small" style="margin-top:0">${d.files.map(f => `<li>${ico("paperclip")} ${esc(f.name)} <span class="muted">(${accFileSize(f.size)}, ${fdate(f.date)})</span></li>`).join("")}</ul>` : ""}
       </div>`;
-    }).join("") : `<div class="card empty">Aucun dossier pour l'instant.<br><br><a class="btn btn-primary" href="#/demarches">Commencer une démarche</a></div>`;
+    }).join("") : `<div class="card empty">Aucun dossier pour l'instant.<br><br><a class="btn btn-primary" href="#/">Commencer une démarche</a></div>`;
     pane.querySelectorAll("[data-up]").forEach(i => i.onchange = async () => {
       if (!i.files.length) return;
       const info = pane.querySelector(`[data-upmsg="${i.dataset.up}"]`);
