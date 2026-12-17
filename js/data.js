@@ -11,11 +11,12 @@ const isPlaceholder = (v) => /exemple|00 00 00|à compléter|votre-domaine|000 0
 const BRAND = {
   name: "Papiers & Démarches",
   short: "P&D",
+  editor: "Addora",
   tagline: "Votre conseiller pour toutes vos démarches administratives",
   phone: "05 00 00 00 00",
-  email: "contact@votre-domaine.fr",
+  email: "addora.official@gmail.com",
   address: "12 rue Exemple, 31000 Toulouse",
-  siret: "000 000 000 00000",
+  siret: "493 594 691 00021",
   hours: "Horaires : à compléter",
 };
 
