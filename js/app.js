@@ -25,7 +25,7 @@
   if (!PAID_OFFERS && !STAFF) {
     document.querySelectorAll("[data-paid]").forEach(n => n.hidden = true);
     const to = (h) => () => { location.replace(h); };
-    Object.assign(routes, { rdv: to("#/chat"), tarifs: to("#/"), panier: to("#/"), entreprises: to("#/") });
+    Object.assign(routes, { rdv: to("#/chat"), panier: to("#/"), entreprises: to("#/") });
   }
   // Outils et courriers à l'administration : réservés à l'espace conseiller
   if (!STAFF) {
