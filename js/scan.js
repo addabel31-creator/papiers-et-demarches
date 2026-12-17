@@ -572,7 +572,7 @@ const Scan = (() => {
         ov.querySelector("[data-x]").onclick = () => close(null);
         ov.querySelector("[data-send]").onclick = (e) => {
           e.currentTarget.disabled = true; wait("Création du PDF…");
-          later(async () => ({ pdf: await toPdf(out, .86), thumb: await thumbOf(out) })).then(close);
+          later(async () => ({ pdf: await toPdf(out, .86), thumb: await thumbOf(out), jpg: await jpegOf(out, .86), width: out.width, height: out.height })).then(close);
         };
       }
       let cache = {};
@@ -582,5 +582,26 @@ const Scan = (() => {
     });
   }
 
-  return { open, detect, warp, enhance, toPdf, DBG };
+  /* Cadrage automatique sans écran : seulement si la feuille est repérée avec
+     certitude. Sinon { ok: false } et l'appelant propose de rectifier à la main
+     avec open(). La photo d'origine n'est jamais modifiée. */
+  async function autoCrop(file) {
+    let img;
+    try { img = await loadImage(file); } catch { return { ok: false }; }
+    const k = Math.min(1, WORK / Math.max(img.naturalWidth, img.naturalHeight));
+    const src = canvasOf(Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k));
+    const found = await later(() => { src.getContext("2d").drawImage(img, 0, 0, src.width, src.height); return detect(src); });
+    if (!found.ok) return { ok: false };
+    const q = found.q;
+    const out = await later(() => {
+      const docLong = Math.max(dist(q[0], q[1]), dist(q[3], q[2]), dist(q[0], q[3]), dist(q[1], q[2])) / k;
+      const kh = Math.min(1, OUT * 1.1 / docLong);
+      const hi = canvasOf(Math.round(img.naturalWidth * kh), Math.round(img.naturalHeight * kh)), hx = hi.getContext("2d");
+      hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = "high"; hx.drawImage(img, 0, 0, hi.width, hi.height);
+      return enhance(warp(hi, q.map(([a, b]) => [a / k * kh, b / k * kh])), "couleur");
+    });
+    return { ok: true, jpg: await jpegOf(out, .86), thumb: await thumbOf(out), width: out.width, height: out.height };
+  }
+
+  return { open, autoCrop, detect, warp, enhance, toPdf, DBG };
 })();

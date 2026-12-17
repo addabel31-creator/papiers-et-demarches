@@ -52,7 +52,7 @@ const Boutique = (() => {
           <div class="dep-top"><strong>${ico("user-round")} ${esc(who)}</strong><span class="small muted">${when(d.created_at)} · ${n} document${n > 1 ? "s" : ""}</span></div>
           ${d.status === "traité" && d.handled_at ? `<p class="small muted" style="margin:4px 0 0">Traité par ${esc(first(d.handled_by))}, ${when(d.handled_at)}</p>` : ""}
           <ul class="dep-files">${(d.files || []).map(f => fileCard(d, f)).join("")}</ul>
-          <div class="dep-acts">${(d.files || []).some(f => f.mime !== "application/pdf" && !isCropped(f)) ? `<button type="button" class="btn btn-primary btn-sm" data-crop-all="${d.id}">${ico("crop")} Recadrer les photos</button>` : ""}${d.status === "nouveau"
+          <div class="dep-acts">${n ? `<button type="button" class="btn btn-primary btn-sm" data-dl-all="${d.id}">${ico("download")} Tout télécharger</button>` : ""}${(d.files || []).some(f => f.mime !== "application/pdf" && !isCropped(f)) ? `<button type="button" class="btn btn-primary btn-sm" data-crop-all="${d.id}">${ico("crop")} Recadrer les photos</button>` : ""}${d.status === "nouveau"
             ? `<button type="button" class="btn btn-primary btn-sm" data-st="traité" data-id="${d.id}">${ico("check")} Marquer comme traité</button>`
             : `<button type="button" class="btn btn-ghost btn-sm" data-st="nouveau" data-id="${d.id}">${ico("rotate-ccw")} Remettre à traiter</button>`}
             ${gerant ? `<button type="button" class="btn btn-ghost btn-sm danger" data-dep-del="${d.id}" data-who="${esc(who)}">${ico("trash-2")} Supprimer</button>` : ""}</div></li>`;
@@ -114,6 +114,62 @@ const Boutique = (() => {
       pane.querySelectorAll("[data-crop-all]").forEach(b => b.onclick = () => {
         const d = data.find(x => x.id === b.dataset.cropAll);
         if (d) runCrop(b, (d.files || []).filter(f => f.mime !== "application/pdf" && !isCropped(f)).map(f => [d, f]));
+      });
+      // Tout télécharger d'un coup : un seul ZIP (originaux + PDF recadrés),
+      // construit dans le navigateur, sans bibliothèque (stockage sans compression).
+      const crcTable = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c; } return t; })();
+      const crc32 = (bytes) => { let c = -1; for (let i = 0; i < bytes.length; i++) c = (c >>> 8) ^ crcTable[(c ^ bytes[i]) & 255]; return (c ^ -1) >>> 0; };
+      const zipOf = async (entries) => {
+        const enc = new TextEncoder(), parts = [], central = [];
+        let offset = 0;
+        const now = new Date();
+        const dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
+        const dosDate = (((Math.max(1980, now.getFullYear()) - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+        for (const e of entries) {
+          const name = enc.encode(e.name), data = new Uint8Array(await e.blob.arrayBuffer()), crc = crc32(data);
+          const head = new DataView(new ArrayBuffer(30));
+          head.setUint32(0, 0x04034b50, true); head.setUint16(4, 20, true); head.setUint16(6, 0x0800, true);
+          head.setUint16(8, 0, true); head.setUint16(10, dosTime, true); head.setUint16(12, dosDate, true);
+          head.setUint32(14, crc, true); head.setUint32(18, data.length, true); head.setUint32(22, data.length, true);
+          head.setUint16(26, name.length, true); head.setUint16(28, 0, true);
+          parts.push(new Uint8Array(head.buffer), name, data);
+          const cen = new DataView(new ArrayBuffer(46));
+          cen.setUint32(0, 0x02014b50, true); cen.setUint16(4, 20, true); cen.setUint16(6, 20, true);
+          cen.setUint16(8, 0x0800, true); cen.setUint16(10, 0, true); cen.setUint16(12, dosTime, true); cen.setUint16(14, dosDate, true);
+          cen.setUint32(16, crc, true); cen.setUint32(20, data.length, true); cen.setUint32(24, data.length, true);
+          cen.setUint16(28, name.length, true); cen.setUint32(42, offset, true);
+          central.push(new Uint8Array(cen.buffer), name);
+          offset += 30 + name.length + data.length;
+        }
+        const cenSize = central.reduce((s, b) => s + b.length, 0);
+        const end = new DataView(new ArrayBuffer(22));
+        end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
+        end.setUint32(12, cenSize, true); end.setUint32(16, offset, true);
+        return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: "application/zip" });
+      };
+      pane.querySelectorAll("[data-dl-all]").forEach(b => b.onclick = async () => {
+        const d = data.find(x => x.id === b.dataset.dlAll);
+        if (!d || !(d.files || []).length) return;
+        const label = b.innerHTML; b.disabled = true;
+        try {
+          const used = new Map(), entries = [];
+          for (let i = 0; i < d.files.length; i++) {
+            const f = d.files[i];
+            b.textContent = `Téléchargement ${i + 1} sur ${d.files.length}…`;
+            const { data: blob, error: e } = await sb.storage.from("depots").download(f.path);
+            if (e || !blob) throw new Error("Un document n'a pas pu être récupéré, réessayez");
+            const ext = (f.path.split(".").pop() || "bin").toLowerCase();
+            let name = (f.name || "document").replace(/[\\/:*?"<>|]/g, "-");
+            if (!new RegExp("\\." + ext + "$", "i").test(name)) name = name.replace(/\.[^.]*$/, "") + "." + ext;
+            const seen = used.get(name.toLowerCase()) || 0; used.set(name.toLowerCase(), seen + 1);
+            if (seen) name = name.replace(/(\.[^.]*)$/, ` (${seen + 1})$1`);
+            entries.push({ name, blob });
+          }
+          const who = [d.first_name, d.last_name].filter(Boolean).join(" ").replace(/[\\/:*?"<>|]/g, "-") || "client";
+          savePdf(await zipOf(entries), `Dépôt - ${who}.zip`);
+          toast(`${entries.length} document${entries.length > 1 ? "s" : ""} téléchargé${entries.length > 1 ? "s" : ""} en un seul ZIP`);
+        } catch (err) { toast(err.message || "Téléchargement impossible, réessayez"); }
+        b.disabled = false; b.innerHTML = label; icons?.();
       });
       pane.querySelectorAll("[data-dl]").forEach(b => b.onclick = async () => {
         b.disabled = true;
