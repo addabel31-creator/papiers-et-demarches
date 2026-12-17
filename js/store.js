@@ -26,7 +26,7 @@ try {
   localStorage.removeItem(old);
 } catch {}
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: ESPACE === "client", flowType: "implicit", storageKey: AUTH_KEY },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: "implicit", storageKey: AUTH_KEY },
 });
 
 const Store = (() => {

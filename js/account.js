@@ -133,7 +133,7 @@ function magicFormHTML() {
     <div class="grid-2" data-magic-names ${known ? "hidden" : ""}><div class="field"><label for="mFirst">Votre prénom</label><input id="mFirst" autocomplete="given-name"></div>
     <div class="field"><label for="mLast">Votre nom</label><input id="mLast" autocomplete="family-name"></div></div>
     <div class="field"><label for="mEmail">Votre e-mail</label><input id="mEmail" type="email" autocomplete="email" value="${known ? esc(known.email) : ""}" required></div>
-    <label class="check small"><input type="checkbox" id="mCgv"> <span>J'accepte les <a href="#/mentions">conditions générales et la politique de confidentialité</a>.</span></label>
+    <label class="check small"><input type="checkbox" id="mCgv" ${known ? "checked" : ""}> <span>J'accepte les <a href="#/mentions">conditions générales et la politique de confidentialité</a>.</span></label>
     <button type="submit" class="btn btn-primary magic-submit" style="width:100%;margin-top:16px">${known ? "Connexion" : ico("mail") + " Recevoir mon lien de connexion"}</button>
     <p class="small muted" style="margin:12px 0 0">Pas de mot de passe. Nous vous envoyons un e-mail, vous cliquez sur le bouton, et vous êtes dans votre espace.</p>
     <div id="magicDone"></div>`;
@@ -143,14 +143,18 @@ function wireMagicForm(el, next) {
   let sending = false;
   /* Dernier envoi gardé sur l'appareil : recharger la page ne renvoie pas un lien,
      et le bouton reste bloqué le temps que Supabase accepte un nouvel envoi. */
-  let cooldownUntil = 0;
+  let cooldownUntil = 0, cooldownEmail = "";
   try {
     const last = JSON.parse(localStorage.getItem("pd_magic_last") || "null");
-    if (last?.at) cooldownUntil = Math.max(0, last.at + 60000);
+    if (last?.at) { cooldownUntil = Math.max(0, last.at + 60000); cooldownEmail = String(last.email || "").toLowerCase(); }
   } catch {}
   const names = el.querySelector("[data-magic-names]"), hint = el.querySelector("[data-magic-hint]");
   const submitBtn = () => el.querySelector(".magic-submit");
-  const waitLeft = () => Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
+  const waitLeft = () => {
+    const cur = (el.querySelector("#mEmail")?.value || "").trim().toLowerCase();
+    if (cooldownEmail && cur && cur !== cooldownEmail) return 0; // autre e-mail : pas d'attente
+    return Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
+  };
   function refreshBtn() {
     const btn = submitBtn(); if (!btn) return;
     const left = waitLeft();
@@ -173,6 +177,7 @@ function wireMagicForm(el, next) {
     refreshBtn();
   };
   el.querySelectorAll("[data-magic-mode]").forEach(b => b.onclick = () => setMode(b.dataset.magicMode));
+  el.querySelector("#mEmail")?.addEventListener("input", refreshBtn);
   refreshBtn();
   const form = el.querySelector("form");
   form.onsubmit = async (e) => {
@@ -193,12 +198,12 @@ function wireMagicForm(el, next) {
     sending = false;
     if (!r.ok) {
       const info = authError(r.error);
-      if (info.wait > 0) cooldownUntil = Date.now() + info.wait * 1000;
+      if (info.wait > 0) { cooldownUntil = Date.now() + info.wait * 1000; cooldownEmail = email; }
       refreshBtn();
       el.querySelector("#magicDone").innerHTML = `<div class="notice" style="margin-top:14px">${ico("mail")}<p>${esc(info.msg)}</p></div>`;
       return toast(info.msg);
     }
-    cooldownUntil = Date.now() + 60000;
+    cooldownUntil = Date.now() + 60000; cooldownEmail = email;
     try { localStorage.setItem("pd_magic_last", JSON.stringify({ email, at: Date.now() })); } catch {}
     refreshBtn();
     el.querySelector("#magicDone").innerHTML = `<div class="notice" style="margin-top:14px">${ico("mail-check")}<p><strong>Regardez votre e-mail.</strong> Nous avons envoyé un lien à ${esc(email)}. Cliquez sur le bouton dans l'e-mail pour entrer dans votre espace. Pensez aux courriers indésirables. Inutile de redemander un lien tout de suite : celui-ci reste valable.</p></div>`;
@@ -212,7 +217,7 @@ function authView(el, _tab, query) {
   el.innerHTML = pageHead({ title: "Mon espace", sub: known ? "Vous avez déjà un compte : indiquez votre e-mail pour recevoir votre lien de connexion." : "Entrez dans votre espace pour échanger avec votre conseiller et recevoir votre dossier." }) + `<div class="page-body"><div class="auth">
       <form class="card" id="fMagic" novalidate>${magicFormHTML()}</form>
     </div></div>`;
-  wireMagicForm(el, next || "compte");
+  wireMagicForm(el, next || "chat");
 }
 
 /* ---------------- Espace client ---------------- */
@@ -278,11 +283,6 @@ Views.compte = (el, [tab], query) => {
   if (!PAID_OFFERS && !mine(Store.s.letters).length) delete tabs.courriers; // les courriers se font maintenant avec un conseiller
   if (!PAID_OFFERS && (tab === "dossiers" || !tabs[tab])) tab = "chat";
   el.innerHTML = pageHead({ title: "Bonjour " + esc(me.first || me.name), sub: "Vos conversations, vos documents et votre profil sont ici." }) + `<div class="page-body">${Store.isStaff() ? `<div class="notice info" style="margin-bottom:20px">${ico("shield-check")}<p>Ceci est un compte de l'équipe. Les demandes des clients se traitent dans <a href="conseiller/"><strong>l'espace conseiller</strong></a>.</p></div>` : ""}
-    <div class="acc-resume" id="accResume" aria-live="polite">
-      <a class="card acc-card" href="#/compte/chat"><span class="acc-ico">${ico("message-circle")}</span><strong>Mes conversations</strong><span class="small muted" data-acc-info="chat">Écrire à mon conseiller</span><span class="acc-new" data-acc-new="chat" hidden>Nouveau message</span></a>
-      <a class="card acc-card" href="#/compte/documents"><span class="acc-ico">${ico("folder-open")}</span><strong>Mes documents</strong><span class="small muted" data-acc-info="documents">Documents de mon conseiller</span><span class="acc-new" data-acc-new="documents" hidden>Nouveau document</span></a>
-      <a class="card acc-card" href="#/compte/profil"><span class="acc-ico">${ico("user-round")}</span><strong>Mon profil</strong><span class="small muted">${esc(me.email)}</span></a>
-    </div>
     <div class="with-side">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}<span class="nav-dot" data-acc-dot="${k}" hidden></span></button>`).join("")}<button data-logout>${ico("log-out")} Déconnexion</button></nav>
     <section id="pane"></section></div></div>`;

@@ -61,7 +61,7 @@
     try { next = localStorage.getItem("pd_magic_next") || ""; } catch {}
     if (!next) { try { if (localStorage.getItem("pd_chat_sujet")) next = "chat"; } catch {} }
     next = String(next).replace(/^#\/?/, "");
-    if (!/^(compte|chat(\/[0-9a-f-]{36})?|panier|courrier|demarches|tarifs|avis|mentions)$/i.test(next)) next = "compte";
+    if (!/^(compte|chat(\/[0-9a-f-]{36})?|panier|courrier|demarches|tarifs|avis|mentions)$/i.test(next)) next = "chat";
     try { localStorage.removeItem("pd_magic_next"); localStorage.removeItem("pd_magic_pending"); } catch {}
     return "#/" + next;
   }
