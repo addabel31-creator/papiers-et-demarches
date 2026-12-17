@@ -94,6 +94,7 @@ const faireBox = (d, lead = true) => `<div class="faire-box">
     ${lead ? `<p class="faire-lead">${esc(d.summary)}</p>` : ""}
     <a class="btn btn-primary btn-lg faire-btn" href="#/chat?sujet=${d.id}">${ico("hand-heart")} <span>${esc(demAction(d))}</span></a>
     <p class="faire-how">${ico("message-circle")} <span>Un conseiller s'en occupe avec vous. Il vous écrit, vous dit ce qu'il faut envoyer, et fait la démarche.</span></p>
+    <p class="faire-how">${ico("tag")} <span><a href="#/tarifs?demarche=${d.id}">Voir le tarif de cette démarche</a></span></p>
   </div>`;
 
 Views.home = (el) => {
@@ -556,7 +557,7 @@ function toolCV(box, query) {
 
 function toolDelais(box) {
   box.innerHTML = `<div class="sheet" style="max-width:640px">
-    <div class="field"><label for="dExp">Date d'expiration de votre titre de séjour</label><input type="date" id="dExp"></div>
+    <div class="field"><label for="dExp">Date d'expiration du titre de séjour</label><input type="date" id="dExp" lang="fr"></div>
     <div id="dOut" aria-live="polite"></div></div>`;
   box.querySelector("#dExp").onchange = (e) => {
     const exp = new Date(e.target.value); if (isNaN(exp)) return;
@@ -565,44 +566,45 @@ function toolDelais(box) {
     const days = Math.ceil((exp - new Date()) / 864e5);
     const late = new Date() > end;
     box.querySelector("#dOut").innerHTML = `<div class="notice ${late ? "" : "ok"}">${ico(late ? "triangle-alert" : "calendar-check")}<p>
-      Déposez votre demande de renouvellement entre le <strong>${fdate(start)}</strong> et le <strong>${fdate(end)}</strong>.<br>
-      ${days > 0 ? `Votre titre expire dans <strong>${days} jours</strong>.` : "<strong>Votre titre est expiré.</strong>"}
-      ${late ? `<br><br>Le délai conseillé est dépassé : agissez vite. <a href="#/demarche/renouvellement">Voir la démarche</a> · <a href="#/chat?sujet=renouvellement">Écrire à un conseiller</a>` : ""}</p>
+      La demande de renouvellement est à déposer entre le <strong>${fdate(start)}</strong> et le <strong>${fdate(end)}</strong>.<br>
+      ${days > 0 ? `Le titre expire dans <strong>${days} jours</strong>.` : "<strong>Le titre est expiré.</strong>"}
+      ${late ? `<br><br>Le délai conseillé est dépassé : il faut agir vite. <a href="#/demarche/renouvellement">Voir la démarche</a> · <a href="#/chat?sujet=renouvellement">Écrire à un conseiller</a>` : `<br><br>Si l'échéance est encore loin, pensez à programmer un rappel au client avant le <strong>${fdate(start)}</strong>.`}</p>
     </div>`;
   };
 }
 
 /* ---------------- Tarifs ---------------- */
-Views.tarifs = (el) => {
-  el.innerHTML = pageHead({ title: "Tarifs", sub: "Prix TTC. Les taxes et timbres fiscaux sont dus à l'État et ne sont pas inclus.", c: "sejour", tab: ico("tag") + " Tarifs" }) + `
+Views.tarifs = (el, params, query) => {
+  el.innerHTML = pageHead({ title: "Tarifs", sub: "Le prix vous est annoncé dans la conversation, avant de commencer.", c: "sejour", tab: ico("tag") + " Tarifs" }) + `
   <div class="page-body">
   <section class="section" style="margin-top:0">
-    <h2>Quelle aide choisir ?</h2>
-    <div class="card table-wrap compare" style="padding:0"><table class="stack-table">
-      <thead><tr><th>Qui fait quoi</th><th>Gratuit</th><th>${FORMULAS.verif.label}</th><th>${FORMULAS.complet.label}</th></tr></thead>
-      <tbody>
-        <tr><td>Liste des pièces, formulaires et lien officiel</td><td data-l="Gratuit">${ico("check")}<span class="sr-only">Oui</span></td><td data-l="${FORMULAS.verif.label}">${ico("check")}<span class="sr-only">Oui</span></td><td data-l="${FORMULAS.complet.label}">${ico("check")}<span class="sr-only">Oui</span></td></tr>
-        <tr><td>Préparer le dossier (pièces et formulaires)</td><td data-l="Gratuit">Vous</td><td data-l="${FORMULAS.verif.label}">Vous</td><td data-l="${FORMULAS.complet.label}"><strong>Le conseiller</strong> remplit les formulaires</td></tr>
-        <tr><td>Vérifier que le dossier correspond à votre situation</td><td data-l="Gratuit"><span class="muted" aria-label="Non">—</span></td><td data-l="${FORMULAS.verif.label}">${ico("check")}<span class="sr-only">Oui</span> puis appel pour vous dire quoi corriger</td><td data-l="${FORMULAS.complet.label}">${ico("check")}<span class="sr-only">Oui</span></td></tr>
-        <tr><td>Déposer la demande</td><td data-l="Gratuit">Vous</td><td data-l="${FORMULAS.verif.label}">Vous</td><td data-l="${FORMULAS.complet.label}"><strong>Le conseiller</strong></td></tr>
-        <tr><td>Suivre le dossier jusqu'à la décision</td><td data-l="Gratuit"><span class="muted" aria-label="Non">—</span></td><td data-l="${FORMULAS.verif.label}"><span class="muted" aria-label="Non">—</span></td><td data-l="${FORMULAS.complet.label}">${ico("check")}<span class="sr-only">Oui</span></td></tr>
-      </tbody></table></div>
-    <p class="small muted" style="margin-top:10px">${FORMULAS.verif.note}</p>
+    <h2>Comment ça marche ?</h2>
+    <div class="card"><ol style="margin:0;padding-left:20px;line-height:1.7">
+      <li><strong>Vous déposez votre demande.</strong> Choisissez votre démarche et décrivez votre situation à un conseiller.</li>
+      <li><strong>Nous constituons votre dossier.</strong> Votre conseiller vous indique les pièces à fournir et vérifie l'ensemble avec vous.</li>
+      <li><strong>Le prix vous est annoncé en toute transparence.</strong> Une fois le dossier complet, le tarif vous est communiqué dans la conversation, avant tout engagement.</li>
+      <li><strong>Nous commençons après votre paiement.</strong> Dès le règlement effectué, votre conseiller prend en charge la démarche et vous tient informé de son avancement.</li>
+    </ol>
+    <p class="small muted" style="margin:10px 0 0">Toute demande spécifique ou personnalisée fera l'objet d'un devis, qui vous sera annoncé avant de commencer. Le travail débutera après votre paiement.</p></div>
   </section>
   <h2 class="section">Prix par démarche</h2>
-  <p class="small muted">La liste des pièces à fournir est toujours gratuite.</p>
   <div class="sheet table-wrap" style="padding:0"><table class="stack-table">
-    <thead><tr><th>Démarche</th><th>Liste des pièces</th><th>${FORMULAS.verif.label}</th><th>${FORMULAS.complet.label}</th></tr></thead>
+    <thead><tr><th>Démarche</th><th>Tarif</th></tr></thead>
     <tbody>${CATEGORIES.map(c => {
       const ds = DEMARCHES.filter(d => d.cat === c.id); if (!ds.length) return "";
-      return `<tr class="cat-row" data-c="${c.id}"><td colspan="4">${ico(c.icon)} ${esc(c.label)}</td></tr>` +
-        ds.map(d => `<tr><td><a href="#/demarche/${d.id}">${esc(d.title)}</a></td><td data-l="Liste des pièces">Gratuit</td><td data-l="${FORMULAS.verif.label}">${Store.demPrice(d, "verif") ? euro(Store.demPrice(d, "verif")) : "—"}</td><td data-l="${FORMULAS.complet.label}"><strong>${euro(Store.demPrice(d, "complet"))}</strong></td></tr>`).join("");
+      return `<tr class="cat-row" data-c="${c.id}"><td colspan="2">${ico(c.icon)} ${esc(c.label)}</td></tr>` +
+        ds.map(d => `<tr id="tarif-${d.id}"><td><a href="#/demarche/${d.id}">${esc(d.title)}</a></td><td data-l="Tarif"><strong>${euro(Store.demPrice(d, "complet"))}</strong></td></tr>`).join("");
     }).join("")}</tbody></table></div>
   <div class="grid-2 section">
-    <div class="sheet"><h2>Courriers</h2><table><tbody><tr><td>Rédiger moi-même avec nos modèles<br><span class="small muted">Vous imprimez et envoyez la lettre vous-même.</span></td><td><strong>Gratuit</strong></td></tr><tr><td>${LETTER_SERVICE.label}<br><span class="small muted">Questionnaire en ligne, lettre écrite par un conseiller, envoi par e-mail compris.</span></td><td><strong>${priceOr(Store.letterServicePrice())}</strong></td></tr>${Object.entries(LETTER_TARIFS).filter(([, t]) => t.postal).map(([k, t]) => `<tr><td>Envoi : ${t.label.toLowerCase()}</td><td><strong>${priceOr(Store.letterPrice(k))}</strong> + tarif La Poste</td></tr>`).join("")}</tbody></table>
+    <div class="sheet"><h2>Courriers</h2><table><tbody><tr><td>${LETTER_SERVICE.label}<br><span class="small muted">Questionnaire en ligne, lettre écrite par un conseiller, envoi par e-mail compris.</span></td><td><strong>${priceOr(Store.letterServicePrice())}</strong></td></tr>${Object.entries(LETTER_TARIFS).filter(([, t]) => t.postal).map(([k, t]) => `<tr><td>Envoi : ${t.label.toLowerCase()}</td><td><strong>${priceOr(Store.letterPrice(k))}</strong> + tarif La Poste</td></tr>`).join("")}</tbody></table>
       <p class="small muted" style="margin-top:10px">Les envois par courrier ne concernent que les lettres rédigées par un conseiller. Tarif La Poste en vigueur le jour de l'envoi.</p></div>
     <div class="sheet"><h2>Rendez-vous conseiller</h2><table><tbody>${RDV_DURATIONS.map(r => `<tr><td>${r.label}</td><td><strong>${euro(Store.rdvPrice(r.id))}</strong></td></tr>`).join("")}</tbody></table></div>
   </div></div>`;
+  const cible = query?.get("demarche");
+  if (cible) requestAnimationFrame(() => {
+    const ligne = el.querySelector("#tarif-" + CSS.escape(cible));
+    if (ligne) { ligne.style.background = "var(--accent-soft)"; ligne.scrollIntoView({ block: "center" }); }
+  });
 };
 
 /* ---------------- Entreprises ---------------- */
@@ -676,7 +678,8 @@ Views.panier = (el) => {
 Views.mentions = (el) => {
   el.innerHTML = pageHead({ title: "Mentions légales, CGV et confidentialité", c: "entreprise", tab: ico("scroll-text") + " Informations" }) + `<div class="page-body"><div class="sheet" style="max-width:860px">
   <div class="notice" style="margin-bottom:18px">${ico("triangle-alert")}<p>Modèle à compléter et à faire valider par un professionnel du droit avant la mise en ligne.</p></div>
-  <h3>Éditeur</h3><p>${esc(BRAND.name)} – ${esc(BRAND.address)} – SIRET ${esc(BRAND.siret)} – ${esc(BRAND.email)}</p>
+  <h3>Éditeur</h3><p>${esc(BRAND.editor || BRAND.name)}${isPlaceholder(BRAND.address) ? "" : " – " + esc(BRAND.address)} – SIRET ${esc(BRAND.siret)} – ${esc(BRAND.email)}</p>
+  <p>Le site ${esc(BRAND.name)} est édité par ${esc(BRAND.editor || BRAND.name)}.</p>
   <h3>Nature du service</h3><p>${esc(BRAND.name)} est une entreprise privée d'assistance administrative. Elle n'est ni un service public, ni mandatée par l'administration. Les démarches peuvent être accomplies gratuitement par l'usager sur les sites officiels. Le service ne constitue pas une consultation juridique au sens de la loi n° 71-1130 du 31 décembre 1971 ; pour toute question juridique, nous vous orientons vers un avocat.</p>
   <h3>Prix et paiement</h3><p>Prix TTC indiqués avant commande. Les taxes, timbres fiscaux et frais d'affranchissement non mentionnés restent à la charge du client.</p>
   <h3>Droit de rétractation</h3><p>Le client dispose de 14 jours pour se rétracter, sauf demande expresse d'exécution immédiate du service et renonciation pour la partie exécutée.</p>
