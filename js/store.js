@@ -164,9 +164,9 @@ const Store = (() => {
     },
     async verifyCode(email, token) { const { error } = await sb.auth.verifyOtp({ email, token: token.trim(), type: "signup" }); if (error) return false; await load(); return true; },
     async resendConfirmation(email) { const { error } = await sb.auth.resend({ type: "signup", email, options: { emailRedirectTo: location.origin + location.pathname } }); return !error; },
-    async magicLink({ first, email }) {
+    async magicLink({ first, last, email }) {
       const { error } = await sb.auth.signInWithOtp({ email, options: {
-        data: { first_name: first },
+        data: { first_name: first, last_name: last },
         emailRedirectTo: location.origin + location.pathname + "#/chat" } });
       return { ok: !error, error };
     },
