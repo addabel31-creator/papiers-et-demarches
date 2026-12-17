@@ -21,6 +21,27 @@
     // Site client : plus d'écran de l'équipe ; une ancienne adresse #/admin mène à l'espace conseiller
     routes.admin = () => location.replace("conseiller/");
   }
+  /* Passage conseiller → site client (« Voir le site client ») : on pose un repère
+     sur l'appareil pour pouvoir revenir. Côté client, le bouton « Retour conseiller »
+     n'apparaît que si ce repère ou une session conseiller existe sur l'appareil :
+     un vrai client ne le voit jamais. La session conseiller est conservée telle quelle. */
+  if (STAFF) {
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest && e.target.closest('a[href="../"], a.side-link');
+      if (a) { try { localStorage.setItem("pd_retour_conseiller", "1"); } catch {} }
+    }, true);
+  } else {
+    let retour = false;
+    try { retour = !!localStorage.getItem("pd_retour_conseiller") || !!localStorage.getItem("pd-auth-conseiller"); } catch {}
+    if (retour) {
+      const b = document.createElement("a");
+      b.className = "retour-conseiller";
+      b.href = "conseiller/";
+      b.innerHTML = '<i data-lucide="arrow-left"></i> Retour conseiller';
+      b.setAttribute("aria-label", "Retour à l'espace conseiller");
+      document.body.appendChild(b);
+    }
+  }
   // Site gratuit pour l'instant : les pages payantes renvoient ailleurs
   if (!PAID_OFFERS && !STAFF) {
     document.querySelectorAll("[data-paid]").forEach(n => n.hidden = true);

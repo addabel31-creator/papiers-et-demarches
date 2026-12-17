@@ -1543,3 +1543,9 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .acc-doc-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .acc-doc-acts { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 760px) { .acc-resume { grid-template-columns: 1fr; } .acc-docs li { flex-wrap: wrap; } .acc-doc-acts { width: 100%; } .acc-doc-acts .btn { flex: 1; } }
+
+/* Bouton retour vers l'espace conseiller (visible seulement sur l'appareil de l'équipe) */
+.retour-conseiller { position: fixed; right: 14px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 45; display: inline-flex; align-items: center; gap: 8px; background: #12302c; color: #fff; font-weight: 700; font-size: .95rem; text-decoration: none; padding: 12px 18px; border-radius: 999px; box-shadow: 0 10px 28px -8px rgba(10, 20, 18, .45); }
+.retour-conseiller:hover, .retour-conseiller:focus-visible { background: #0b6b61; color: #fff; }
+.retour-conseiller .lucide { width: 19px; height: 19px; }
+@media (max-width: 760px) { .retour-conseiller { bottom: calc(84px + env(safe-area-inset-bottom)); } }
