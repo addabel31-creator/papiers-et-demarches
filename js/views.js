@@ -278,7 +278,7 @@ Views.home = (el) => {
     </ul>
   </section>
 
-  <section class="section guide-section" aria-labelledby="guideTitle">
+  <section class="section guide-section" id="demarches-accueil" aria-labelledby="guideTitle">
     <h2 id="guideTitle" class="home-h2">Trouvons votre démarche</h2>
     <p class="home-sub">Rien à écrire : touchez les cases, un conseiller s'occupe du reste.</p>
     <div class="guide card" id="guide" aria-live="polite"></div>
@@ -642,7 +642,7 @@ Views.entreprises = (el) => {
 Views.panier = (el) => {
   const cart = Store.s.cart, me = Store.me();
   const head = pageHead({ title: "Panier", c: "famille", tab: ico("shopping-bag") + " Panier" });
-  if (!cart.length) { el.innerHTML = head + `<div class="page-body"><div class="sheet empty">Votre panier est vide.<br><br><a class="btn btn-primary" href="#/demarches">Voir les démarches</a></div></div>`; return; }
+  if (!cart.length) { el.innerHTML = head + `<div class="page-body"><div class="sheet empty">Votre panier est vide.<br><br><a class="btn btn-primary" href="#/?demarches=1">Voir les démarches</a></div></div>`; return; }
   el.innerHTML = head + `<div class="page-body"><div class="detail">
     <div class="sheet table-wrap" style="padding:0"><table><thead><tr><th>Prestation</th><th>Prix</th><th></th></tr></thead><tbody>
       ${cart.map(i => `<tr><td>${esc(i.title)}${i.detail ? `<br><span class="muted small">${esc(i.detail)}</span>` : ""}</td><td>${euro(i.price)}</td><td><button class="btn btn-danger btn-sm" data-rm="${i.id}">${ico("x")} Retirer</button></td></tr>`).join("")}

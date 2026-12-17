@@ -82,6 +82,23 @@
     if (access && refresh) { try { await sb.auth.setSession({ access_token: access, refresh_token: refresh }); } catch (e) { console.error(e); } }
   }
 
+  function scrollDemarchesHome() {
+    const target = document.getElementById("demarches-accueil") || document.getElementById("guide");
+    if (!target) return;
+    const head = document.querySelector(".site-header")?.offsetHeight || 0;
+    const y = target.getBoundingClientRect().top + window.scrollY - head - 12;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: Math.max(0, y), behavior: calm ? "auto" : "smooth" });
+  }
+  if (!STAFF) document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("[data-demarches-home]");
+    if (!a) return;
+    e.preventDefault();
+    document.getElementById("mainNav")?.classList.remove("open");
+    if (location.hash === "#/?demarches=1") { route(); }
+    else location.hash = "#/?demarches=1";
+  });
+
   function route() {
     const h = location.hash;
     if (isAuthHash()) { app.innerHTML = '<p class="muted" style="padding:40px 0">Connexion en cours…</p>'; return; }
@@ -94,11 +111,14 @@
     const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
     const [name, ...params] = path.split("/").filter(Boolean);
     const view = routes[name || ""] || Views.notFound;
-    view(app, params.map(decodeURIComponent), new URLSearchParams(qs || ""));
-    // Nouvelle page : on arrive tout en haut, d'un coup (pas d'animation qui s'arrête en route)
+    const query = new URLSearchParams(qs || "");
+    view(app, params.map(decodeURIComponent), query);
+    const demarchesHome = !STAFF && !name && query.get("demarches") === "1";
+    // Nouvelle page : on arrive tout en haut, sauf Démarches qui descend à la section démarches de l'accueil
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-    document.querySelectorAll(".main-nav a").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#/" + (name || "")));
-    document.querySelectorAll(".tabbar a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === (name === "admin" || (STAFF && !name) ? "admin/" + (params[0] || (PAID_OFFERS ? "dashboard" : "chat")) : (name || ""))));
+    if (demarchesHome) requestAnimationFrame(() => setTimeout(scrollDemarchesHome, 30));
+    document.querySelectorAll(".main-nav a").forEach(a => a.classList.toggle("active", demarchesHome ? a.hasAttribute("data-demarches-home") : a.getAttribute("href") === "#/" + (name || "")));
+    document.querySelectorAll(".tabbar a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === (name === "admin" || (STAFF && !name) ? "admin/" + (params[0] || (PAID_OFFERS ? "dashboard" : "chat")) : demarchesHome ? "demarches" : (name || ""))));
     if (STAFF) document.querySelectorAll(".main-nav a[href^='#/admin']").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#/admin/" + (params[0] || (PAID_OFFERS ? "dashboard" : "chat"))));
     document.getElementById("mainNav").classList.remove("open");
     document.getElementById("burger")?.setAttribute("aria-expanded", "false");
