@@ -929,7 +929,7 @@ const Chat = (() => {
         return (l.from_staff ? "Vous : " : "") + (l.attachment ? "📎 Document" : esc(l.body_fr && l.lang !== "FR" ? l.body_fr : l.body));
       };
       const item = (c) => `<li><a class="inbox-item ${c.id === openId ? "on" : ""} ${waiting(c) ? "unread" : ""}" href="#/admin/chat/${c.id}">
-        <span class="avatar" aria-hidden="true">${esc(initials(c.client))}</span>
+        <span class="avatar avatar-fiche" data-fiche="${esc(c.client)}" title="Ouvrir la fiche client">${esc(initials(c.client))}</span>
         <span class="inbox-text"><span class="inbox-top"><strong>${esc(name(c.client))}</strong><span class="small muted">${stamp((last[c.id] || c).created_at || c.updated_at)}</span></span>
           <span class="small inbox-topic">${stBadge(c.status)} ${esc(c.topic)}</span>
           ${fidele(c)}
@@ -946,7 +946,7 @@ const Chat = (() => {
       const groupItem = (g) => { const c = g[0], cur = g.find(x => x.id === openId) ? true : (opened?.c?.client === c.client && !!openId);
         const recent = g.reduce((a, b) => ((last[b.id] || b).created_at || b.updated_at) > ((last[a.id] || a).created_at || a.updated_at) ? b : a, c);
         return `<li><a class="inbox-item ${cur ? "on" : ""} ${g.some(waiting) ? "unread" : ""}" href="#/admin/chat/${c.id}">
-        <span class="avatar" aria-hidden="true">${esc(initials(c.client))}</span>
+        <span class="avatar avatar-fiche" data-fiche="${esc(c.client)}" title="Ouvrir la fiche client">${esc(initials(c.client))}</span>
         <span class="inbox-text"><span class="inbox-top"><strong>${esc(name(c.client))}</strong><span class="small muted">${stamp((last[recent.id] || recent).created_at || recent.updated_at)}</span></span>
           <span class="small inbox-count">${ico("folder-open")} ${esc(resumeClient(c.client))}</span>
           <span class="small inbox-topic">${stBadge(c.status)} ${esc(c.topic)}${g.length > 1 ? ` <span class="muted">+ ${g.length - 1} autre${g.length > 2 ? "s" : ""}</span>` : ""}</span>
@@ -1064,10 +1064,11 @@ const Chat = (() => {
           }
           right = `<div class="card chat-box fiche">
             <div class="fiche-head">
-              <span class="avatar lg" aria-hidden="true">${esc(initials(c.client))}</span>
+              <button type="button" class="avatar lg avatar-fiche" data-fiche="${esc(c.client)}" title="Ouvrir la fiche client" aria-label="Ouvrir la fiche client de ${esc(name(c.client))}">${esc(initials(c.client))}</button>
               <div class="fiche-id"><strong>Dossier de ${esc(name(c.client))}</strong>${fidele(c, true)}
                 <span class="small">${who.email ? `<a href="mailto:${esc(who.email)}">${esc(who.email)}</a>` : ""}${who.phone ? ` · <a href="tel:${esc(who.phone)}">${esc(who.phone)}</a>` : ""}</span>
-                <span class="small muted">${esc(resumeClient(c.client))}</span></div></div>
+                <span class="small muted">${esc(resumeClient(c.client))}</span>
+                <button type="button" class="btn btn-ghost btn-sm fiche-ouvrir" data-fiche="${esc(c.client)}">${ico("id-card")} Fiche client</button></div></div>
             <h4 class="dem-titre">Ses demandes</h4>
             <ul class="dem-grid">${demandes.map(x => `<li><a class="dem-card ${x.id === c.id ? "on" : ""}" href="#/admin/chat/${x.id}" ${x.id === c.id ? 'aria-current="true"' : ""}>
               <strong>${esc(x.topic)}</strong>
