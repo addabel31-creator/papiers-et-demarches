@@ -129,6 +129,9 @@ Views.admin = (el, [tab, sub], query) => {
   if (typeof Outils !== "undefined") tabs.outils = ico("wrench") + " Outils";
   if (typeof Equipe !== "undefined") tabs.messages = ico("messages-square") + ` Messages de l'équipe <span class="badge accent" data-team-badge hidden></span>`;
   if (Store.isGerant()) tabs.equipe = ico("users-round") + " Équipe";
+  // Tarifs : modifiables par les gérants et l'administrateur seulement
+  if (!PAID_OFFERS && Store.isGerant()) tabs.tarifs = ico("tag") + " Tarifs";
+  if (tab === "tarifs" && !Store.isGerant()) { location.replace("#/admin/chat"); return; }
   el.innerHTML = pageHead({ title: "Espace conseiller" }) + `<div class="page-body"><div class="with-side adm-layout">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<a class="side-link" href="${ROOT}" target="_blank" rel="noopener">${ico("external-link")} Voir le site client</a></nav>
     <section id="pane"></section></div></div>`;
@@ -233,7 +236,7 @@ Views.admin = (el, [tab, sub], query) => {
       ${vue === "a-traiter" && groupes.length ? `<div class="notif-bar"><span class="small muted">${groupes.length} client${groupes.length > 1 ? "s" : ""} · ${liste.length} alerte${liste.length > 1 ? "s" : ""}</span>
         <span><button class="btn btn-ghost btn-sm" id="readall">${ico("check-check")} Tout marquer comme traité</button>
         ${Store.isGerant() ? `<button class="btn btn-ghost btn-sm btn-danger-ghost" id="alertes-tout-effacer">${ico("trash-2")} Tout effacer les alertes</button>` : ""}</span></div>` : ""}
-      ${vue === "historique" ? `<div class="notif-bar"><span class="small muted">Les alertes traitées s'effacent toutes seules au bout de 30 jours.</span>
+      ${vue === "historique" ? `<div class="notif-bar"><span class="small muted">Une alerte disparaît dès que la conversation est ouverte. Si personne ne s'en occupe, elle revient toutes les 24 heures.</span>
         ${Store.isGerant() && groupes.length ? `<button class="btn btn-ghost btn-sm btn-danger-ghost" id="vider">${ico("trash-2")} Vider l'historique</button>` : ""}</div>` : ""}
       ${Store.isGerant() && groupes.length ? `<div class="sel-bar"><label class="sel-check"><input type="checkbox" id="notif-sel-all"> Tout cocher (alertes affichées)</label>
         <span class="small" id="notif-sel-count">Rien de coché</span>
@@ -538,6 +541,7 @@ async function teamPane(pane) {
   if (error) { pane.innerHTML = `<div class="card empty">La liste de l'équipe n'a pas pu être chargée.</div>`; return; }
   const me = Store.me(), people = data || [];
   const reload = () => teamPane(pane);
+  const admin = Store.isAdmin();
   const ROLE = (p) => p.role === "gerant" ? "Gérant" : p.gender === "f" ? "Conseillère" : "Conseiller";
   pane.innerHTML = `<div class="card team-card save-card">
       <h3 style="margin-top:0">${ico("hard-drive-download")} Sauvegarde</h3>
@@ -553,7 +557,8 @@ async function teamPane(pane) {
         <span class="team-who"><strong>${esc(p.first_name || "")} ${esc(p.last_name || "")}</strong>
           <span class="small muted">${ROLE(p)}${p.login ? " · identifiant <code>" + esc(p.login) + "</code>" : ""}</span>
           ${p.active ? "" : `<span class="badge warn">Désactivé</span>`}</span>
-        ${p.id === me.id || p.role === "gerant" ? "" : `<span class="team-acts">
+        ${p.id === me.id || (p.role === "gerant" && !admin) ? "" : `<span class="team-acts">
+          ${admin && p.active ? `<button class="btn btn-ghost btn-sm" data-role="${p.id}" data-v="${p.role === "gerant" ? "conseiller" : "gerant"}">${p.role === "gerant" ? ico("shield-minus") + " Retirer gérant" : ico("shield-plus") + " Nommer gérant"}</button>` : ""}
           <button class="btn btn-ghost btn-sm" data-pw="${p.id}">${ico("key-round")} Changer le mot de passe</button>
           <button class="btn btn-ghost btn-sm" data-on="${p.id}" data-v="${p.active ? "disable" : "enable"}">${p.active ? ico("user-x") + " Désactiver" : ico("user-check") + " Réactiver"}</button>
           <button class="btn btn-ghost btn-sm team-del" data-del="${p.id}">${ico("trash-2")} Supprimer</button></span>`}
@@ -648,6 +653,13 @@ async function teamPane(pane) {
     if (!confirm(off ? `Désactiver le compte de ${p.first_name} ? Il ne pourra plus se connecter. Ses dossiers restent visibles par l'équipe.` : `Réactiver le compte de ${p.first_name} ?`)) return;
     btn.disabled = true;
     try { await teamCall({ action: btn.dataset.v, id: p.id }); toast(off ? "Compte désactivé" : "Compte réactivé"); reload(); }
+    catch (err) { toast(err.message); btn.disabled = false; }
+  });  // Administrateur seulement : nommer un gérant (prix, suppressions, tous les dossiers) ou le remettre conseiller
+  pane.querySelectorAll("[data-role]").forEach(btn => btn.onclick = async () => {
+    const p = people.find(x => x.id === btn.dataset.role), up = btn.dataset.v === "gerant";
+    if (!confirm(up ? `Nommer ${p.first_name} gérant ?\n\nIl pourra changer les prix, supprimer des dossiers et voir tous les dossiers de l'équipe.` : `Retirer le rôle de gérant à ${p.first_name} ? Il redevient conseiller.`)) return;
+    btn.disabled = true;
+    try { await teamCall({ action: "role", id: p.id, role: btn.dataset.v }); toast(up ? p.first_name + " est maintenant gérant" : p.first_name + " redevient conseiller"); reload(); }
     catch (err) { toast(err.message); btn.disabled = false; }
   });
 }

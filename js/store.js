@@ -78,7 +78,7 @@ const Store = (() => {
       const uidAuth = session.user.id;
       const { data: prof } = await sb.from("profiles").select("*").eq("id", uidAuth).maybeSingle();
       // Conseiller désactivé par le gérant : on le déconnecte tout de suite, même si l'appli était déjà ouverte
-      if (prof && ["conseiller", "gerant"].includes(prof.role) && prof.active === false) {
+      if (prof && ["conseiller", "gerant", "admin"].includes(prof.role) && prof.active === false) {
         try { await sb.auth.signOut({ scope: "local" }); } catch { /* déjà déconnecté */ }
         if (typeof toast === "function") toast("Ce compte a été désactivé : contactez l'administrateur");
         if (channel) { sb.removeChannel(channel); channel = null; } // plus aucune alerte en direct
@@ -93,8 +93,9 @@ const Store = (() => {
         try { localStorage.setItem("pd_known_client", JSON.stringify({ email: state.me.email, first: state.me.first || "" })); } catch {}
       }
       if (typeof I18n !== "undefined") I18n.syncCompte(state.me, prof?.lang ?? null); // même langue sur le téléphone et dans le compte
-      const staff = ["conseiller", "gerant"].includes(state.me.role);
-      const gerant = state.me.role === "gerant" || String(state.me.email || "").trim().toLowerCase() === "tachba@hotmail.fr";
+      const staff = ["conseiller", "gerant", "admin"].includes(state.me.role);
+      // Gérant ou administrateur : voit tout. L'administrateur n'est pas conseiller : jamais de sonnerie.
+      const gerant = ["gerant", "admin"].includes(state.me.role), admin = state.me.role === "admin";
       const [ds, fs, os, rs, ls, us, ns, chs] = await Promise.all([
         sb.from("dossiers").select("*").order("created_at"),
         sb.from("dossier_files").select("*"),
@@ -114,7 +115,7 @@ const Store = (() => {
       const visible = (n) => gerant || ((!n.recipient || n.recipient === uidAuth)
         && (!n.taken_by || n.taken_by === uidAuth)
         && (!owners[chatOf(n)] || owners[chatOf(n)] === uidAuth));
-      const audible = (n) => visible(n) && (n.recipient === uidAuth || n.taken_by === uidAuth
+      const audible = (n) => !admin && visible(n) && (n.recipient === uidAuth || n.taken_by === uidAuth
         || (!n.recipient && (!owners[chatOf(n)] || owners[chatOf(n)] === uidAuth)));
       const files = (fs.data || []).map(mapFile);
       state.dossiers = (ds.data || []).map(d => mapDossier(d, files));
@@ -149,12 +150,11 @@ const Store = (() => {
     uid, load,
     save: saveCart,
     me() { return state.me; },
-    isStaff() { return ["conseiller", "gerant"].includes(state.me?.role); },
-    /* Gérant : rôle « gerant » en base, ou le compte du gérant Adda
-       (tachba@hotmail.fr, conseiller principal) tant que son rôle en base
-       n'est pas passé à « gerant ». Seul lui voit les boutons d'effacement ;
-       la base Supabase garde le dernier mot sur les droits réels. */
-    isGerant() { return state.me?.role === "gerant" || String(state.me?.email || "").trim().toLowerCase() === "tachba@hotmail.fr"; },
+    isStaff() { return ["conseiller", "gerant", "admin"].includes(state.me?.role); },
+    /* Trois niveaux, décidés par la base (le site ne fait qu'afficher) :
+       administrateur (le créateur du site, seul), gérants (nommés par lui), conseillers. */
+    isGerant() { return ["gerant", "admin"].includes(state.me?.role); },
+    isAdmin() { return state.me?.role === "admin"; },
 
     /* ---- Tarifs ---- */
     demPrice(d, formula) { const o = state.prices[d.id]; return o && o[formula] != null ? o[formula] : d.price[formula]; },

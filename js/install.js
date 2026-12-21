@@ -16,7 +16,7 @@
   if ("serviceWorker" in navigator) {
     let reloading = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloading && sessionStorage.getItem("pd_sw_reloaded") !== "20261217192500") { reloading = true; try { sessionStorage.setItem("pd_sw_reloaded", "20261217192500"); } catch {} location.reload(); } });
-    navigator.serviceWorker.register(ROOT + "sw.js?v=20261217192500", { scope: ROOT || "./", updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.register(ROOT + "sw.js", { scope: ROOT || "./", updateViaCache: "none" }).then(r => r.update()).catch(() => {});
   }
 
   const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
@@ -113,8 +113,9 @@
     // sauf si la personne vient de fermer le bandeau dans cette visite.
     let dismissed = false;
     try { dismissed = sessionStorage.getItem(KEY + "_session") === "1"; } catch {}
-    if (desktopStaff && dismissed) return;
-    if (!desktopStaff && !fromQR && later()) return;
+    // « Plus tard » est respecté partout (14 jours), sur ordinateur comme sur téléphone :
+    // le bandeau ne revient plus à chaque visite cacher la zone d'écriture.
+    if (dismissed || (!fromQR && later())) return;
     if (!deferred && !isIOS && !fromQR && !isDesktop) return; // rien à proposer sur ce navigateur
     bar = document.createElement("div");
     bar.className = "install-bar";

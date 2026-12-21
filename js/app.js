@@ -139,7 +139,7 @@
       if (who) {
         const on = Store.isStaff() && !!me; who.hidden = !on;
         if (on) {
-          const role = Store.isGerant() ? "Gérant" : me.gender === "f" ? "Conseillère" : "Conseiller";
+          const role = Store.isAdmin() ? "Administrateur" : Store.isGerant() ? "Gérant" : me.gender === "f" ? "Conseillère" : "Conseiller";
           const ini = ((me.first || "?")[0] + ((me.last || "")[0] || "")).toUpperCase();
           who.innerHTML = `<span class="staff-who-ava" aria-hidden="true">${esc(ini)}</span><span class="staff-who-txt"><strong>${esc(me.first || me.name || "")}</strong><span>${role}</span></span>`;
           who.title = "Connecté : " + (me.name || "") + " (" + role + ")";

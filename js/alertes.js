@@ -140,7 +140,7 @@ const Alertes = (() => {
   // Message du service : appli ouverte → son + bandeau ; clic sur une alerte → ouvrir la page
   if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", async (e) => {
     const d = e.data || {};
-    if (d.type === "alerte") {
+    if (d.type === "alerte" && !(typeof Store !== "undefined" && Store.isAdmin?.())) {
       // Dossier pris en charge par un collègue : ni sonnerie ni bandeau chez moi
       // (le gérant supervise dans l'appli, sans sonnerie pour les autres).
       const cid = ESPACE === "conseiller" && String(d.tag || "").match(/[0-9a-f]{8}-[0-9a-f-]{27,}/i)?.[0];

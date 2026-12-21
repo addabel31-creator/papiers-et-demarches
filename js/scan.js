@@ -405,65 +405,82 @@ const Scan = (() => {
     return out;
   }
 
-  /* ---- 4. Effet scan : fond blanc, ombres effacées ---- */
+  /* ---- 4. Effet scan : fond blanc, ombres effacées, couleurs gardées ----
+     a) Éclairage : sur une copie réduite, on « bouche » le texte (fermeture : max puis min
+        des voisins) ; il reste la lumière qui tombe sur le papier, ombres nettes comprises
+        (main, téléphone), sans les plaques des anciens gros carrés.
+     b) La couleur de la lumière (jaune, bleue) est corrigée une fois pour toute la feuille,
+        d'après le papier : les tampons et logos gardent leur vraie couleur.
+     c) Courbe douce : papier blanc, encre noire, mais les gris et traits fins restent. */
+  function runFilter(a, w, h, r, isMax) {
+    const tmp = new Float32Array(a.length), out = new Float32Array(a.length);
+    const pass = (src, dst, n, m, stride, step) => {
+      const q = new Int32Array(n), val = new Float32Array(n);
+      for (let j = 0; j < m; j++) {
+        const base = j * stride; let hd = 0, tl = 0;
+        for (let i = 0; i < n + r; i++) {
+          if (i < n) { const v = src[base + i * step];
+            while (tl > hd && (isMax ? val[tl - 1] <= v : val[tl - 1] >= v)) tl--;
+            q[tl] = i; val[tl] = v; tl++; }
+          const c = i - r; if (c < 0) continue;
+          while (q[hd] < c - r) hd++;
+          dst[base + c * step] = val[hd];
+        }
+      }
+    };
+    pass(a, tmp, w, h, w, 1);   // lignes
+    pass(tmp, out, h, w, 1, w); // colonnes
+    return out;
+  }
   function enhance(flat, mode) {
     const W = flat.width, H = flat.height, out = canvasOf(W, H), x = out.getContext("2d");
     x.drawImage(flat, 0, 0);
     if (mode === "original") return out;
-    const im = x.getImageData(0, 0, W, H), d = im.data;
-    // 1. Éclairage du papier, par blocs : le plus clair de chaque bloc (90e centile), puis on
-    //    garde le max des voisins (un bloc tout coloré ou plein de texte ne compte pas comme du
-    //    papier), puis on lisse. Par canal : corrige aussi la couleur de la lumière (jaune, bleue).
-    const B = Math.max(16, Math.round(Math.max(W, H) / 40)), bw = Math.ceil(W / B), bh = Math.ceil(H / B);
-    const bg = [0, 1, 2].map(() => new Float32Array(bw * bh)), lumB = new Float32Array(bw * bh);
-    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
-      const v = [];
-      for (let y = by * B; y < Math.min(H, by * B + B); y += 2) for (let xx = bx * B; xx < Math.min(W, bx * B + B); xx += 2) {
-        const i = (y * W + xx) * 4; v.push([d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114, i]);
-      }
-      v.sort((a, b) => a[0] - b[0]);
-      const top = v.slice(Math.floor(v.length * .85), Math.floor(v.length * .95) + 1), k = by * bw + bx;
-      for (let c = 0; c < 3; c++) bg[c][k] = top.reduce((s, t) => s + d[t[1] + c], 0) / (top.length || 1) || 255;
-      lumB[k] = bg[0][k] * .299 + bg[1][k] * .587 + bg[2][k] * .114;
+    const im = x.getImageData(0, 0, W, H), d = im.data, N = W * H;
+    const L = new Float32Array(N);
+    for (let i = 0; i < N; i++) L[i] = d[i * 4] * .299 + d[i * 4 + 1] * .587 + d[i * 4 + 2] * .114;
+    // a) éclairage, sur une copie ~4 fois plus petite
+    const s = Math.max(1, Math.round(Math.max(W, H) / 600)), sw = Math.ceil(W / s), sh = Math.ceil(H / s);
+    const small = new Float32Array(sw * sh);
+    for (let y = 0; y < sh; y++) for (let xx = 0; xx < sw; xx++) {
+      let m = 0; // le plus clair du petit carré : ignore déjà les traits fins
+      for (let dy = 0; dy < s; dy++) { const yy = y * s + dy; if (yy >= H) break;
+        for (let dx = 0; dx < s; dx++) { const xq = xx * s + dx; if (xq >= W) break; const v = L[yy * W + xq]; if (v > m) m = v; } }
+      small[y * sw + xx] = m;
     }
-    // max des voisins (en luminosité) : remplace un bloc « pas papier » par le meilleur voisin
-    const pick = new Int32Array(bw * bh);
-    for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
-      let best = by * bw + bx;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = by + dy, xq = bx + dx;
-        if (yy < 0 || yy >= bh || xq < 0 || xq >= bw) continue; const j = yy * bw + xq; if (lumB[j] > lumB[best]) best = j; }
-      pick[by * bw + bx] = best;
-    }
-    const sm = [0, 1, 2].map(c => { const t = new Float32Array(bw * bh);
-      for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) { let s = 0, m = 0;
-        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const yy = by + dy, xq = bx + dx;
-          if (yy < 0 || yy >= bh || xq < 0 || xq >= bw) continue; s += bg[c][pick[yy * bw + xq]]; m++; }
-        t[by * bw + bx] = Math.max(50, s / m); }
-      return t; });
-    const at = (t, xx, y) => {
-      const fx = Math.min(bw - 1, Math.max(0, xx / B - .5)), fy = Math.min(bh - 1, Math.max(0, y / B - .5));
-      const x0 = fx | 0, y0 = fy | 0, x1 = Math.min(bw - 1, x0 + 1), y1 = Math.min(bh - 1, y0 + 1), ax = fx - x0, ay = fy - y0;
-      return (t[y0 * bw + x0] * (1 - ax) + t[y0 * bw + x1] * ax) * (1 - ay) + (t[y1 * bw + x0] * (1 - ax) + t[y1 * bw + x1] * ax) * ay;
+    // Rayon large (≈ 1/12 de la feuille) : efface texte, bandeaux et photos d'identité, mais
+    // une vraie ombre, plus grande, garde son bord net (la fermeture ne déplace pas les bords).
+    const r = Math.max(4, Math.round(Math.max(sw, sh) / 12));
+    let bg = runFilter(runFilter(small, sw, sh, r, true), sw, sh, r, false);
+    bg = boxBlur(bg, sw, sh, 1);
+    // niveau du papier bien éclairé (sert de référence et de garde-fou)
+    const sorted = Float32Array.from(bg).sort(), paper = Math.max(60, sorted[Math.floor(sorted.length * .9)]);
+    for (let i = 0; i < bg.length; i++) bg[i] = Math.max(bg[i], paper * .4); // une grande photo sombre n'est pas une ombre
+    const bgAt = (xx, y) => {
+      const fx = Math.min(sw - 1, Math.max(0, (xx + .5) / s - .5)), fy = Math.min(sh - 1, Math.max(0, (y + .5) / s - .5));
+      const x0 = fx | 0, y0 = fy | 0, x1 = Math.min(sw - 1, x0 + 1), y1 = Math.min(sh - 1, y0 + 1), ax = fx - x0, ay = fy - y0;
+      return (bg[y0 * sw + x0] * (1 - ax) + bg[y0 * sw + x1] * ax) * (1 - ay) + (bg[y1 * sw + x0] * (1 - ax) + bg[y1 * sw + x1] * ax) * ay;
     };
-    // 2. Netteté légère (texte plus franc), sur une copie floutée de la luminosité
-    const L = new Float32Array(W * H);
-    for (let i = 0; i < W * H; i++) L[i] = d[i * 4] * .299 + d[i * 4 + 1] * .587 + d[i * 4 + 2] * .114;
-    const Lb = boxBlur(L, W, H, Math.max(1, Math.round(Math.max(W, H) / 1200)));
-    // 3. Courbes : le papier devient blanc franc, l'encre noire, les traits fins (crayon) restent visibles
-    const ink = (n) => { const t = Math.min(1, Math.max(0, (n - .18) / .7)); return Math.pow(t, 1.5); };
+    // b) couleur de la lumière : moyenne des pixels de papier (clairs et peu colorés)
+    let cr = 0, cg = 0, cb = 0, cn = 0;
+    for (let i = 0; i < N; i += 7) { const p = i * 4, v = L[i];
+      if (v > paper * .85 && Math.max(d[p], d[p + 1], d[p + 2]) - Math.min(d[p], d[p + 1], d[p + 2]) < 60) { cr += d[p]; cg += d[p + 1]; cb += d[p + 2]; cn++; } }
+    const kr = cn ? (cr / cn) / ((cr * .299 + cg * .587 + cb * .114) / cn) : 1, kg = cn ? (cg / cn) / ((cr * .299 + cg * .587 + cb * .114) / cn) : 1, kb = cn ? (cb / cn) / ((cr * .299 + cg * .587 + cb * .114) / cn) : 1;
+    // netteté : léger « masque flou » sur la luminosité
+    const Lb = boxBlur(L, W, H, Math.max(1, Math.round(Math.max(W, H) / 1400)));
+    // c) courbe douce : au-dessus de 0,90 du papier → blanc ; noir à 0,08 ; un peu de densité à l'encre
+    const curve = (n) => { const t = Math.min(1, Math.max(0, (n - .08) / .82)); return Math.pow(t, 1.25); };
     for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
-      const p = y * W + xx, i = p * 4, sharp = (L[p] - Lb[p]) * 1.1;
-      const r0 = at(sm[0], xx, y), g0 = at(sm[1], xx, y), b0 = at(sm[2], xx, y);
-      if (mode === "nb") {
-        const n = (L[p] + sharp) / (r0 * .299 + g0 * .587 + b0 * .114);
-        d[i] = d[i + 1] = d[i + 2] = 255 * ink(n);
-      } else {
-        const R = (d[i] + sharp) / r0, G = (d[i + 1] + sharp) / g0, Bc = (d[i + 2] + sharp) / b0;
-        // garde les couleurs (tampons, logos) mais blanchit le papier et fonce un peu l'encre
-        const n = R * .299 + G * .587 + Bc * .114, f = n > 0 ? ink(n) / n : 0;
-        const mix = (v) => 255 * Math.min(1, Math.max(0, v * f * .55 + ink(v) * .45));
-        d[i] = mix(R); d[i + 1] = mix(G); d[i + 2] = mix(Bc);
-      }
+      const p = y * W + xx, i = p * 4, light = bgAt(xx, y);
+      const Ls = L[p] + (L[p] - Lb[p]) * .7, n = Math.max(0, Ls) / light, n2 = curve(n);
+      if (mode === "nb") { d[i] = d[i + 1] = d[i + 2] = 255 * n2; continue; }
+      // couleur corrigée de la lumière, puis même éclaircissement que la luminosité
+      const R = d[i] / kr, G = d[i + 1] / kg, B = d[i + 2] / kb, l0 = R * .299 + G * .587 + B * .114 || 1;
+      const f = 255 * n2 / l0, sat = 1.12; // couleurs un peu plus franches (tampons, logos)
+      const mR = R * f, mG = G * f, mB = B * f, mL = 255 * n2;
+      d[i] = Math.min(255, Math.max(0, mL + (mR - mL) * sat));
+      d[i + 1] = Math.min(255, Math.max(0, mL + (mG - mL) * sat));
+      d[i + 2] = Math.min(255, Math.max(0, mL + (mB - mL) * sat));
     }
     x.putImageData(im, 0, 0);
     return out;
@@ -555,7 +572,7 @@ const Scan = (() => {
       }
 
       function stepResult() {
-        const modes = [["couleur", "Scan couleur"], ["original", "Photo"]];
+        const modes = [["couleur", "Couleur"], ["nb", "Noir et blanc"], ["original", "Photo"]];
         ov.innerHTML = `<div class="scan-bar"><button type="button" class="btn btn-ghost btn-sm" data-x>${ico("x")} Annuler</button><strong>Votre document</strong><span></span></div>
           <div class="scan-stage"><div class="scan-result"></div></div>
           <div class="scan-modes" role="radiogroup" aria-label="Rendu">${modes.map(([k, l]) => `<button type="button" role="radio" aria-checked="${k === mode}" data-mode="${k}">${l}</button>`).join("")}</div>
@@ -572,7 +589,7 @@ const Scan = (() => {
         ov.querySelector("[data-x]").onclick = () => close(null);
         ov.querySelector("[data-send]").onclick = (e) => {
           e.currentTarget.disabled = true; wait("Création du PDF…");
-          later(async () => ({ pdf: await toPdf(out, .86), thumb: await thumbOf(out), jpg: await jpegOf(out, .86), width: out.width, height: out.height })).then(close);
+          later(async () => ({ pdf: await toPdf(out, .9), thumb: await thumbOf(out), jpg: await jpegOf(out, .9), width: out.width, height: out.height })).then(close);
         };
       }
       let cache = {};
@@ -600,7 +617,7 @@ const Scan = (() => {
       hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = "high"; hx.drawImage(img, 0, 0, hi.width, hi.height);
       return enhance(warp(hi, q.map(([a, b]) => [a / k * kh, b / k * kh])), "couleur");
     });
-    return { ok: true, jpg: await jpegOf(out, .86), thumb: await thumbOf(out), width: out.width, height: out.height };
+    return { ok: true, jpg: await jpegOf(out, .9), thumb: await thumbOf(out), width: out.width, height: out.height };
   }
 
   return { open, autoCrop, detect, warp, enhance, toPdf, DBG };

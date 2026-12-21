@@ -757,24 +757,52 @@ const Chat = (() => {
       <span><strong>${esc(c.topic)}</strong><span class="small muted">${when(c.updated_at)}</span></span>${badge(c.status)}</a></li>`).join("")}</ul></details>`;
   }
 
+  /* Nouvelle demande : le client suit son chemin, domaine puis démarche
+     (ex. « CAF et aides sociales › Demander le RSA »), pour que le conseiller
+     comprenne d'emblée pourquoi il vient. Venu d'une démarche : sujet déjà rempli. */
   function newRequest(el, shell, chats, preset, opts) {
-    const topic = preset || "Demande";
-    el.innerHTML = shell(`${pastList(chats, null, "#/chat/", true)}<div class="card chat-new">
-        <h2 class="guide-q">Écrire à un conseiller</h2>
-        <form class="stack" data-ask>
-          <div class="field"><label for="chatQ">Votre message</label>
-            <textarea id="chatQ" maxlength="2000" required placeholder="Expliquez simplement ce dont vous avez besoin."></textarea></div>
-          <p class="small muted" style="margin:0">${ico("lock")} Ne mettez pas de mot de passe ni de numéro de carte bancaire.</p>
-          <button class="btn btn-primary">${ico("send")} Envoyer ma demande</button></form>
-      </div>`);
-    const f = el.querySelector("[data-ask]");
-    f.onsubmit = async (e) => {
-      e.preventDefault();
-      const q = el.querySelector("#chatQ").value.trim(); if (!q) return;
-      const btn = f.querySelector("button"); btn.disabled = true;
-      try { const c = await request(topic, q); toast("Demande envoyée"); location.hash = "#/chat/" + c.id; }
-      catch (err) { toast(err.message); btn.disabled = false; }
+    let topic = preset || null, domaine = null;
+    const tile = (attr, val, icon, label) => `<button type="button" class="tile" ${attr}="${esc(val)}"><span class="tile-ico">${ico(icon)}</span><span class="tile-text"><strong>${esc(label)}</strong></span>${ico("chevron-right")}</button>`;
+    const draw = () => {
+      let corps;
+      if (topic) {
+        corps = `<p class="chat-topic">${ico("tag")} <strong>${esc(topic)}</strong> <button type="button" class="linklike" data-change>Changer</button></p>
+          <form class="stack" data-ask>
+            <div class="field"><label for="chatQ">Votre message</label>
+              <textarea id="chatQ" maxlength="2000" required placeholder="Expliquez simplement ce dont vous avez besoin. Par exemple : j'ai reçu une lettre de la CAF qui me demande de rembourser 400 €, je ne comprends pas pourquoi."></textarea></div>
+            <p class="small muted" style="margin:0">${ico("lock")} Ne mettez pas de mot de passe ni de numéro de carte bancaire.</p>
+            <button class="btn btn-primary">${ico("send")} Envoyer ma demande</button></form>`;
+      } else if (domaine) {
+        const dems = (typeof DEMARCHES !== "undefined" ? DEMARCHES : []).filter(d => d.cat === domaine.id);
+        corps = `<button type="button" class="linklike" data-back>${ico("chevron-left")} Tous les sujets</button>
+          <h2 class="guide-q">${esc(domaine.label)} : que souhaitez-vous faire ?</h2>
+          <div class="tiles">${dems.map(d => tile("data-dem", d.id, d.icon || domaine.icon, sujetDe(d).split(" › ").pop())).join("")}
+            ${tile("data-autre", domaine.label, "circle-help", "Autre chose dans ce domaine")}</div>`;
+      } else {
+        corps = `<h2 class="guide-q">C'est à quel sujet ?</h2>
+          <div class="tiles">${TOPICS().map(t => tile("data-topic", t.id, t.icon, t.label)).join("")}</div>`;
+      }
+      el.innerHTML = shell(`${pastList(chats, null, "#/chat/", true)}<div class="card chat-new">${corps}</div>`);
+      el.querySelectorAll("[data-topic]").forEach(b => b.onclick = () => {
+        const t = TOPICS().find(x => x.id === b.dataset.topic);
+        const aDesDemarches = typeof DEMARCHES !== "undefined" && DEMARCHES.some(d => d.cat === t.id);
+        if (aDesDemarches) domaine = t; else topic = t.label;
+        draw(); el.querySelector("#chatQ")?.focus();
+      });
+      el.querySelectorAll("[data-dem]").forEach(b => b.onclick = () => { topic = topicFromQuery(b.dataset.dem); draw(); el.querySelector("#chatQ")?.focus(); });
+      el.querySelector("[data-autre]")?.addEventListener("click", (e) => { topic = e.currentTarget.dataset.autre; draw(); el.querySelector("#chatQ")?.focus(); });
+      el.querySelector("[data-back]")?.addEventListener("click", () => { domaine = null; draw(); });
+      el.querySelector("[data-change]")?.addEventListener("click", () => { topic = null; draw(); });
+      const f = el.querySelector("[data-ask]");
+      if (f) f.onsubmit = async (e) => {
+        e.preventDefault();
+        const q = el.querySelector("#chatQ").value.trim(); if (!q) return;
+        const btn = f.querySelector("button"); btn.disabled = true;
+        try { const c = await request(topic, q); toast("Demande envoyée"); location.hash = "#/chat/" + c.id; }
+        catch (err) { toast(err.message); btn.disabled = false; }
+      };
     };
+    draw();
   }
   /* Le client choisit la langue dans laquelle il lit les réponses (gardée dans son compte) */
   const choixLangue = () => {
@@ -956,6 +984,13 @@ const Chat = (() => {
                 sb.from("chat_events").select("*").eq("chat_id", openId).order("created_at").then(r => r.data || [])]);
               opened = { id: openId, c: cc, docs: dd, events: ev };
               if (cc?.client) sb.rpc("client_mark_seen", { p_client: cc.client }).then(() => typeof Pastilles !== "undefined" && Pastilles.refresh({ silent: true }));
+              // Conversation ouverte : ses alertes disparaissent (la base vérifie qu'on en est responsable)
+              sb.rpc("alertes_vu", { p_chat: openId }).then(({ data }) => {
+                if (!data) return;
+                const lien = "#/admin/chat/" + openId;
+                Store.s.notifications = Store.s.notifications.filter(n => n.link !== lien);
+                if (typeof Pastilles !== "undefined") Pastilles.refresh({ silent: true });
+              });
             }
           } catch (e) { toast(e.message); }
           if (location.hash !== here) return;
