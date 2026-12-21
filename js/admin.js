@@ -131,6 +131,8 @@ Views.admin = (el, [tab, sub], query) => {
   if (Store.isGerant()) tabs.equipe = ico("users-round") + " Équipe";
   // Tarifs : modifiables par les gérants et l'administrateur seulement
   if (!PAID_OFFERS && Store.isGerant()) tabs.tarifs = ico("tag") + " Tarifs";
+  // Horaires, congés (gérants et administrateur) et maintenance (administrateur)
+  if (Store.isGerant() && typeof Ouverture !== "undefined") tabs.ouverture = ico("calendar-clock") + " Ouverture";
   if (tab === "tarifs" && !Store.isGerant()) { location.replace("#/admin/chat"); return; }
   el.innerHTML = pageHead({ title: "Espace conseiller" }) + `<div class="page-body"><div class="with-side adm-layout">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<a class="side-link" href="${ROOT}" target="_blank" rel="noopener">${ico("external-link")} Voir le site client</a></nav>
@@ -161,6 +163,7 @@ Views.admin = (el, [tab, sub], query) => {
   if (tab === "outils" && typeof Outils !== "undefined") { Outils.mount(pane, sub || null, query); return; }
   if (tab === "chat") { Chat.admin(pane, sub || null); return; }
   if (tab === "equipe" && Store.isGerant()) { teamPane(pane); return; }
+  if (tab === "ouverture" && Store.isGerant() && typeof Ouverture !== "undefined") { Ouverture.pane(pane); return; }
 
   if (tab === "dashboard") {
     const now = new Date(), month = S.orders.filter(o => new Date(o.date).getMonth() === now.getMonth() && new Date(o.date).getFullYear() === now.getFullYear());

@@ -108,6 +108,8 @@
       try { localStorage.removeItem("pd_magic_pending"); sessionStorage.removeItem("pd_staff_recovery"); } catch {}
       location.hash = STAFF ? "#/admin" : "#/compte"; return;
     }
+    // Site en maintenance (décidé par l'administrateur) : une seule page pour les clients
+    if (!STAFF && window.PD_MAINT) { if (typeof Ouverture !== "undefined") Ouverture.client(); return; }
     const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
     const [name, ...params] = path.split("/").filter(Boolean);
     const view = routes[name || ""] || Views.notFound;
@@ -242,5 +244,7 @@
       if (authReturn && !Store.me()) { toast("Ce lien a expiré ou a déjà servi. Demandez-en un nouveau avec « Mot de passe oublié ? »."); try { localStorage.removeItem("pd_magic_pending"); sessionStorage.removeItem("pd_staff_recovery"); } catch {} location.hash = STAFF ? "#/admin" : "#/compte"; }
       else if (!isAuthHash() && !authRedirectDone) route();
       if (!STAFF && typeof PointClient !== "undefined") PointClient.start();
+      // Horaires, congés, maintenance : avis aux clients (revu toutes les 5 minutes)
+      if (!STAFF && typeof Ouverture !== "undefined") { Ouverture.client(); setInterval(() => Ouverture.client(), 5 * 60e3); }
     });
 })();
