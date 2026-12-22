@@ -47,6 +47,10 @@
 }
 
 * { box-sizing: border-box; }
+/* Bords réservés par le téléphone (barre d'accueil et boutons de Safari en bas, encoche en haut et sur les côtés).
+   Sur iPhone, on garde toujours au moins 16 px en bas : Safari annonce souvent 0 alors que ses boutons sont tout près. */
+:root { --bas: env(safe-area-inset-bottom, 0px); --haut: env(safe-area-inset-top, 0px); --gauche: env(safe-area-inset-left, 0px); --droite: env(safe-area-inset-right, 0px); }
+@supports (-webkit-touch-callout: none) { :root { --bas: max(16px, env(safe-area-inset-bottom, 0px)); } }
 html { -webkit-text-size-adjust: 100%; scrollbar-color: #b3bbc4 var(--soft); }
 body { margin: 0; font-family: var(--font); color: var(--ink); background: var(--paper); line-height: 1.55; font-size: 17px; caret-color: var(--accent); }
 ::selection { background: var(--accent-soft); color: var(--accent-ink); }
@@ -734,16 +738,16 @@ textarea::-webkit-resizer { background: transparent; }
 /* ---------- Menu du téléphone, en bas de l'écran ---------- */
 .tabbar { display: none; }
 @media (max-width: 760px) {
-  .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: rgba(255, 255, 255, .97); border-top: 1px solid var(--rule); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); backdrop-filter: saturate(1.4) blur(8px); }
+  .tabbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: rgba(255, 255, 255, .97); border-top: 1px solid var(--rule); padding: 6px 4px calc(6px + var(--bas)); backdrop-filter: saturate(1.4) blur(8px); }
   .tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 6px 2px; min-height: 56px; border-radius: 12px; color: var(--muted); text-decoration: none; font-size: .72rem; font-weight: 700; line-height: 1.1; text-align: center; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; position: relative; z-index: 1; }
   .tabbar a > * { pointer-events: none; }
   .tabbar a:active { background: var(--accent-soft); color: var(--accent-ink); }
   .tabbar a .lucide { width: 23px; height: 23px; }
   .tabbar a[aria-current] { color: var(--accent-ink); background: var(--accent-soft); }
   .tabbar a[aria-current] .lucide { color: var(--accent); }
-  body { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  body { padding-bottom: calc(72px + var(--bas)); }
   .header-call { display: none !important; }
-  .toast { bottom: calc(86px + env(safe-area-inset-bottom)); }
+  .toast { bottom: calc(86px + var(--bas)); }
   .disclaimer-more { display: none; }
 }
 
@@ -882,7 +886,7 @@ a.tile, a.tile:hover { text-decoration: none; color: var(--ink); }
   .chat-box > .notice, .chat-box > .btn, .chat-box > .chat-hint, .chat-actions { margin: 0 12px; }
   .msg { max-width: 88%; }
 }
-@media (max-width: 760px) { .chat-compose { bottom: calc(66px + env(safe-area-inset-bottom)); } }
+@media (max-width: 760px) { .chat-compose { bottom: calc(66px + var(--bas)); } }
 [hidden] { display: none !important; }
 
 /* Documents dans le chat */
@@ -894,7 +898,7 @@ a.tile, a.tile:hover { text-decoration: none; color: var(--ink); }
 
 /* Scanner plein écran */
 body.no-scroll { overflow: hidden; }
-.scan-overlay { position: fixed; inset: 0; z-index: 100; background: #101614; color: #fff; display: flex; flex-direction: column; padding-bottom: env(safe-area-inset-bottom); }
+.scan-overlay { position: fixed; inset: 0; z-index: 100; background: #101614; color: #fff; display: flex; flex-direction: column; padding-bottom: var(--bas); }
 .scan-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; padding: 10px 12px; }
 .scan-bar .btn { justify-self: start; color: #fff; border-color: rgba(255, 255, 255, .3); background: transparent; }
 .scan-stage { flex: 1; min-height: 0; display: grid; place-items: center; padding: 8px 16px; }
@@ -919,9 +923,9 @@ body.no-scroll { overflow: hidden; }
 .install-bar > span { display: grid; flex: 1; min-width: 0; line-height: 1.25; }
 .install-bar > span span { font-size: .88rem; color: var(--muted); }
 .install-later { border: 0; background: transparent; color: var(--muted); padding: 8px; cursor: pointer; border-radius: 10px; }
-@media (max-width: 760px) { .install-bar { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+@media (max-width: 760px) { .install-bar { bottom: calc(76px + var(--bas)); } }
 .install-sheet { position: fixed; inset: 0; z-index: 110; background: rgba(10, 20, 18, .55); display: grid; align-items: end; justify-items: center; padding: 12px; }
-.install-card { position: relative; background: #fff; border-radius: 22px; padding: 24px 22px 20px; width: min(100%, 460px); display: grid; gap: 10px; justify-items: start; margin-bottom: env(safe-area-inset-bottom); }
+.install-card { position: relative; background: #fff; border-radius: 22px; padding: 24px 22px 20px; width: min(100%, 460px); display: grid; gap: 10px; justify-items: start; margin-bottom: var(--bas); }
 .install-card img { border-radius: 14px; }
 .install-card h2 { font-size: 1.3rem; margin: 4px 0 0; }
 .install-card ol { margin: 0; padding-inline-start: 22px; display: grid; gap: 10px; font-size: 1.02rem; }
@@ -1151,7 +1155,7 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .autosave { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rule); }
 .autosave h4 { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; }
 .autosave p { margin: 0 0 8px; }
-.autosave-bar { position: fixed; width: max-content; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 8px 28px rgba(10, 20, 18, .16); padding: 10px 12px; max-width: calc(100% - 24px); }
+.autosave-bar { position: fixed; width: max-content; left: 50%; transform: translateX(-50%); bottom: calc(16px + var(--bas)); z-index: 60; display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--rule); border-radius: 14px; box-shadow: 0 8px 28px rgba(10, 20, 18, .16); padding: 10px 12px; max-width: calc(100% - 24px); }
 .autosave-bar > .lucide { color: var(--accent); flex: none; }
 .autosave-bar span { font-size: .92rem; font-weight: 600; }
 
@@ -1372,7 +1376,7 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .fiche-motif { display: inline-flex; align-items: flex-start; gap: 6px; margin: 4px 0 2px; padding: 4px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-ink); font-size: .92rem; overflow-wrap: anywhere; }
 .fiche-motif svg { flex: none; width: 15px; height: 15px; margin-top: 3px; }
 /* Aperçu avant envoi au client */
-.apercu-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
+.apercu-dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow: auto; }
 .apercu-box { margin: 10px 0 14px; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--paper, #fff); max-height: 55dvh; overflow: auto; }
 .apercu-box .pay-card { max-width: 100%; }
 .cvf-apercu { margin-top: 12px; font-size: .92rem; }
@@ -1556,10 +1560,10 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 @media (max-width: 760px) { .acc-resume { grid-template-columns: 1fr; } .acc-docs li { flex-wrap: wrap; } .acc-doc-acts { width: 100%; } .acc-doc-acts .btn { flex: 1; } }
 
 /* Bouton retour vers l'espace conseiller (visible seulement sur l'appareil de l'équipe) */
-.retour-conseiller { position: fixed; right: 14px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 45; display: inline-flex; align-items: center; gap: 8px; background: #12302c; color: #fff; font-weight: 700; font-size: .95rem; text-decoration: none; padding: 12px 18px; border-radius: 999px; box-shadow: 0 10px 28px -8px rgba(10, 20, 18, .45); }
+.retour-conseiller { position: fixed; right: 14px; bottom: calc(16px + var(--bas)); z-index: 45; display: inline-flex; align-items: center; gap: 8px; background: #12302c; color: #fff; font-weight: 700; font-size: .95rem; text-decoration: none; padding: 12px 18px; border-radius: 999px; box-shadow: 0 10px 28px -8px rgba(10, 20, 18, .45); }
 .retour-conseiller:hover, .retour-conseiller:focus-visible { background: #0b6b61; color: #fff; }
 .retour-conseiller .lucide { width: 19px; height: 19px; }
-@media (max-width: 760px) { .retour-conseiller { bottom: calc(84px + env(safe-area-inset-bottom)); } }
+@media (max-width: 760px) { .retour-conseiller { bottom: calc(84px + var(--bas)); } }
 
 /* Suppressions gérant : cocher, tout cocher, effacer la sélection ou tout en une fois */
 .sel-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0 12px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--soft); }
@@ -1776,3 +1780,12 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
   .gd-segs .seg .lucide { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .gd-item summary .lucide:last-child { transition: none; } }
+
+/* iPhone : rien ne passe sous l'encoche ni contre les boutons du téléphone */
+body { padding-left: var(--gauche); padding-right: var(--droite); }
+.site-header { padding-top: var(--haut); }
+.bande-test { top: var(--haut); }
+.scan-overlay { padding-top: var(--haut); padding-left: var(--gauche); padding-right: var(--droite); }
+.fiche-pan { padding-top: var(--haut); padding-right: var(--droite); }
+.fiche-pan > :last-child { padding-bottom: calc(12px + var(--bas)); }
+@media (max-width: 760px) { .tabbar { padding-left: calc(4px + var(--gauche)); padding-right: calc(4px + var(--droite)); } }
