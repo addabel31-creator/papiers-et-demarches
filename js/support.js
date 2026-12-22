@@ -111,6 +111,18 @@ const Support = (() => {
           ${admin ? `<p class="small muted" style="margin:8px 0 0">Vous pouvez y écrire ou le corriger sans en devenir responsable : le client reste suivi par la même personne.</p>` : ""}`
         : `<p class="montre-dos">${error ? "Le dossier n'a pas pu être vérifié : réessayez." : admin ? "<strong>Ce dossier n'existe pas ou plus.</strong> Il a sans doute été supprimé : c'est probablement pour cela qu'il ne s'ouvre pas." : "Ce dossier n'est plus accessible."}</p>`;
     }
+    // Ses droits réels, vérifiés par la base, et l'application ouverte à sa place
+    if (admin) {
+      const p = nom[s.auteur] || "ce gérant";
+      let droits = "";
+      if (id) {
+        const { data: d } = await sb.rpc("place_verifier", { p_membre: s.auteur, p_chat: id });
+        if (d) droits = !d.existe ? "" : !d.actif ? `Le compte de ${p} est désactivé.` : d.lire && d.ecrire ? `${p} a bien le droit d'ouvrir ce dossier et d'y écrire : le blocage ne vient pas de ses droits.`
+          : d.lire ? `${p} peut lire ce dossier, mais pas y écrire.` : `${p} n'a pas le droit d'ouvrir ce dossier : le blocage vient de là.`;
+      }
+      dossier += `${droits ? `<p class="small" style="margin:10px 0 0">${ico("shield-check")} ${esc(droits)}</p>` : ""}
+        <p style="margin:10px 0 0"><button type="button" class="btn btn-ghost btn-sm" data-a-sa-place>${ico("eye")} Ouvrir à la place de ${esc(p)}</button></p>`;
+    }
     if (s.capture) {
       const { data } = await sb.storage.from("support").createSignedUrl(s.capture, 3600);
       img = data?.signedUrl ? `<a href="${esc(data.signedUrl)}" target="_blank" rel="noopener"><img class="montrer-apercu" src="${esc(data.signedUrl)}" alt="Capture d'écran envoyée, toucher pour agrandir"></a>` : `<p class="small muted">La capture n'a pas pu être chargée.</p>`;
@@ -127,7 +139,7 @@ const Support = (() => {
     const admin = estAdmin();
     const [{ data, error }, nom] = await Promise.all([sb.from("admin_sujets").select("*").order("updated_at", { ascending: false }), noms()]);
     if (error) { pane.innerHTML = `<div class="notice">${ico("triangle-alert")}<p>La liste n'a pas pu être chargée.</p></div>`; return; }
-    const xs = data || [];
+    const xs = (data || []).filter(s => admin || s.auteur === Store.s.user);
     const ouverts = xs.filter(s => s.statut === "reçu" || s.statut === "en cours");
     const fermes = xs.filter(s => !(s.statut === "reçu" || s.statut === "en cours"));
     const ligne = (s) => `<li><a class="inbox-item sup-item" href="#/admin/support/${esc(s.id)}">
@@ -185,6 +197,8 @@ const Support = (() => {
           <textarea id="supRepT" rows="3" maxlength="4000"></textarea>
           <button class="btn btn-primary btn-sm" style="justify-self:start">${ico("send")} Envoyer</button></form></div>`;
     icones();
+    const pl = pane.querySelector("[data-a-sa-place]");
+    if (pl) pl.onclick = () => Place.entrer(s.auteur, nom[s.auteur] || "ce gérant", s.contexte?.page || (s.chat_id ? "#/admin/chat/" + s.chat_id : ""));
     const etat = pane.querySelector("#supEtat");
     if (etat) etat.onchange = async () => {
       const { error } = await sb.rpc("sujet_statut", { p_id: id, p_statut: etat.value });

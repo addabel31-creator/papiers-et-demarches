@@ -1673,7 +1673,7 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .sup-fil li { padding: 10px 12px; border-radius: 12px; background: var(--bg, #f6f6f4); border: 1px solid var(--rule); max-width: 90%; }
 .sup-fil li.moi { justify-self: end; background: var(--accent-soft); }
 .sup-fil li p { margin: 4px 0 0; }
-.team-ecrire { display: flex; margin-top: 6px; }
+.team-ecrire { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .nom-oblig { width: min(460px, calc(100vw - 32px)); }
 
 /* ---------- Administrateur : sa couleur et sa page ---------- */
@@ -1682,6 +1682,10 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .role-admin .tabbar-staff a[aria-current] { color: #4a1d6b; background: #f3eafa; }
 .role-admin .tabbar-staff a[aria-current] .lucide { color: #6b2c98; }
 .role-admin #tabAdm, .role-admin #navAdm { order: -1; } /* sa page d'abord */
+/* « À la place de… » */
+.place-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 14px; padding: 8px 14px; background: #4a1d6b; color: #fff; font-size: .92rem; }
+.place-bar .lucide { width: 18px; height: 18px; vertical-align: -4px; }
+.place-bar .btn { background: #fff; color: #4a1d6b; border-color: #fff; }
 /* « Montrer à l'administrateur » */
 .montrer-choix { justify-self: start; cursor: pointer; }
 .montrer-choix:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }

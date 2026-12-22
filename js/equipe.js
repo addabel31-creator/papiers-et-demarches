@@ -25,6 +25,7 @@ const Equipe = (() => {
     return Object.fromEntries((data || []).map(x => [x.thread_id, x.n]));
   }
   async function unreadTotal() {
+    if (aLaPlace()) return 0; // ses messages privés ne sont ni lus ni comptés
     try { return Object.values(await unreadMap()).reduce((a, n) => a + n, 0); } catch { return 0; }
   }
   function live(fn) {

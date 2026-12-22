@@ -71,7 +71,7 @@ const Pastilles = (() => {
         el.textContent = n > 99 ? "99+" : n ? String(n) : "";
         el.hidden = !n;
       });
-      if (prevAudible && !opts.silent) {
+      if (prevAudible && !opts.silent && !aLaPlace()) {
         const plus = Object.keys(NOMS).filter(k => (+audible[k] || 0) > (+prevAudible[k] || 0)).map(k => NOMS[k](audible[k] - prevAudible[k]));
         const alerte = (+audible.alertes || 0) > (+prevAudible.alertes || 0);
         if (plus.length || alerte) {

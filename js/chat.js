@@ -28,7 +28,9 @@ const Chat = (() => {
   const fail = (error, msg) => { if (error) { console.error(error); throw new Error(msg); } };
   async function list() {
     const { data, error } = await sb.from("chats").select("*").order("updated_at", { ascending: false });
-    fail(error, "Impossible de charger les conversations"); return data || [];
+    fail(error, "Impossible de charger les conversations");
+    // À la place d'un membre : le client de test, visible du seul administrateur, n'est pas montré
+    return aLaPlace() ? (data || []).filter(c => Store.s.users.some(u => u.id === c.client)) : data || [];
   }
   async function get(id) {
     const [{ data: c, error: e1 }, { data: m, error: e2 }, { data: pay }, { data: cvs }, { data: calls }] = await Promise.all([

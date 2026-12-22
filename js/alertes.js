@@ -112,6 +112,7 @@ const Alertes = (() => {
   }
   let last = 0;
   function ding(type) {
+    if (aLaPlace()) return;
     if (Date.now() - last < 3000) return; // un seul son si l'alerte arrive par deux chemins
     last = Date.now();
     play(sonDe(type));
@@ -156,7 +157,7 @@ const Alertes = (() => {
 
   /* ---- Bandeau « Activer les alertes » ---- */
   function card() {
-    if (ESPACE === "conseiller" && Store.isAdmin()) return ""; // l'administrateur ne reçoit pas les alertes des clients
+    if (ESPACE === "conseiller" && (Store.isAdmin() || aLaPlace())) return ""; // l'administrateur ne reçoit pas les alertes des clients
     const s = state();
     if (s === "granted" || s === "absent") return "";
     if (s === "denied") return `<div class="alert-card muted-card">${ico("bell-off")}<p class="small"><strong>Alertes bloquées sur cet appareil.</strong> Pour les recevoir, autorisez les notifications pour cette appli dans les réglages du téléphone.</p></div>`;

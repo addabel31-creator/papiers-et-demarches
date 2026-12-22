@@ -166,6 +166,10 @@ Views.admin = (el, [tab, sub], query) => {
       </div></li>`;
 
   if (typeof Equipe !== "undefined") { Equipe.refreshBadge(); if (tab !== "messages") Equipe.live(() => Equipe.refreshBadge()); }
+  if (tab === "messages" && aLaPlace()) {
+    pane.innerHTML = `<div class="notice">${ico("lock")}<p><strong>Ses conversations avec l'équipe restent privées.</strong><br>Elles ne sont pas affichées quand vous êtes à sa place.</p></div>`;
+    return;
+  }
   if (tab === "messages" && typeof Equipe !== "undefined") { Equipe.mount(pane, sub || null); return; }
   if (typeof Pastilles !== "undefined") { Pastilles.start(); Pastilles.refresh({ silent: true }); }
   if (tab === "depots" && typeof Boutique !== "undefined") { Boutique.mount(pane); return; }
@@ -613,7 +617,7 @@ async function teamPane(pane) {
           ${p.active ? "" : `<span class="badge warn">Désactivé</span>`}
           <label class="team-coul small">${pastille(p.couleur)}<span>Couleur</span>
             <select data-coul="${p.id}" aria-label="Couleur de ${esc(p.first_name || "")}">${COULEURS.map(x => `<option value="${x.c}" ${x.c === p.couleur ? "selected" : ""}>${x.nom}${people.some(o => o.id !== p.id && o.active && o.couleur === x.c) ? " (déjà prise)" : ""}</option>`).join("")}</select></label></span>
-        ${p.id !== me.id && p.active && typeof Equipe !== "undefined" ? `<span class="team-ecrire"><button class="btn btn-primary btn-sm" data-ecrire="${p.id}">${ico("message-circle")} Écrire à ${esc(p.first_name || "ce collègue")}</button></span>` : ""}
+        ${p.id !== me.id && p.active && typeof Equipe !== "undefined" ? `<span class="team-ecrire"><button class="btn btn-primary btn-sm" data-ecrire="${p.id}">${ico("message-circle")} Écrire à ${esc(p.first_name || "ce collègue")}</button>${admin && p.role !== "admin" ? `<button class="btn btn-ghost btn-sm" data-place="${p.id}" data-prenom="${esc(p.first_name || "ce membre")}">${ico("eye")} Voir à sa place</button>` : ""}</span>` : ""}
         ${p.id === me.id || (p.role === "gerant" && !admin) ? "" : `<span class="team-acts">
           ${admin && p.active ? `<button class="btn btn-ghost btn-sm" data-role="${p.id}" data-v="${p.role === "gerant" ? "conseiller" : "gerant"}">${p.role === "gerant" ? ico("shield-minus") + " Retirer gérant" : ico("shield-plus") + " Nommer gérant"}</button>` : ""}
           <button class="btn btn-ghost btn-sm" data-pw="${p.id}">${ico("key-round")} Changer le mot de passe</button>
@@ -635,6 +639,7 @@ async function teamPane(pane) {
     </form>${qrCard()}`;
   const $ = (s) => pane.querySelector(s);
   // « Écrire » : ouvre la conversation à deux déjà prévue dans Messages de l'équipe
+  pane.querySelectorAll("[data-place]").forEach(b => b.onclick = () => Place.entrer(b.dataset.place, b.dataset.prenom));
   pane.querySelectorAll("[data-ecrire]").forEach(b => b.onclick = async () => {
     b.disabled = true;
     const { data: tid, error } = await sb.rpc("team_duo", { p_other: b.dataset.ecrire });

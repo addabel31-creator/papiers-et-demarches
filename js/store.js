@@ -14,6 +14,8 @@ const LANGUES_CLIENT = [
   { id: "EN", nom: "English", fr: "anglais" },
   { id: "ES", nom: "Español", fr: "espagnol" },
 ];
+/* L'administrateur regarde-t-il à la place d'un membre de l'équipe ? (js/alaplace.js, espace conseiller seulement) */
+const aLaPlace = () => typeof Place !== "undefined" && Place.actif();
 const AUTH_KEY = "pd-auth-" + ESPACE;
 try {
   // Une seule fois : sinon, après « Me déconnecter », une ancienne copie (vieil onglet
@@ -75,8 +77,8 @@ const Store = (() => {
     const { data: { session } } = await sb.auth.getSession();
     Object.assign(state, blank());
     if (session) {
-      const uidAuth = session.user.id;
-      const { data: prof } = await sb.from("profiles").select("*").eq("id", uidAuth).maybeSingle();
+      let uidAuth = session.user.id;
+      let { data: prof } = await sb.from("profiles").select("*").eq("id", uidAuth).maybeSingle();
       // Conseiller désactivé par le gérant : on le déconnecte tout de suite, même si l'appli était déjà ouverte
       if (prof && ["conseiller", "gerant", "admin"].includes(prof.role) && prof.active === false) {
         try { await sb.auth.signOut({ scope: "local" }); } catch { /* déjà déconnecté */ }
@@ -84,6 +86,12 @@ const Store = (() => {
         if (channel) { sb.removeChannel(channel); channel = null; } // plus aucune alerte en direct
         emit();
         return;
+      }
+      // À la place d'un membre : seulement si le compte connecté est bien l'administrateur
+      if (aLaPlace()) {
+        const { data: autre } = prof?.role === "admin" ? await sb.from("profiles").select("*").eq("id", Place.cible()).maybeSingle() : {};
+        if (autre && ["conseiller", "gerant"].includes(autre.role)) { prof = autre; uidAuth = autre.id; }
+        else { Place.oublier(); if (typeof toast === "function") toast("Ce compte n'est plus disponible : retour à votre compte"); }
       }
       state.user = uidAuth;
       state.me = prof ? mapProfile(prof) : { id: uidAuth, email: session.user.email, name: session.user.email, role: "client", address: {}, verified: true };
@@ -119,7 +127,7 @@ const Store = (() => {
       const visible = (n) => admin ? n.recipient === uidAuth && n.kind === "support" : gerant || ((!n.recipient || n.recipient === uidAuth)
         && (!n.taken_by || n.taken_by === uidAuth)
         && (!owners[chatOf(n)] || owners[chatOf(n)] === uidAuth));
-      const audible = (n) => !admin && visible(n) && (n.recipient === uidAuth || n.taken_by === uidAuth
+      const audible = (n) => !admin && !aLaPlace() && visible(n) && (n.recipient === uidAuth || n.taken_by === uidAuth
         || (!n.recipient && (!owners[chatOf(n)] || owners[chatOf(n)] === uidAuth)));
       const files = (fs.data || []).map(mapFile);
       state.dossiers = (ds.data || []).map(d => mapDossier(d, files));
