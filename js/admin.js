@@ -8,7 +8,7 @@ Views.admin = (el, [tab, sub], query) => {
   const me = Store.me();
   // Retour du lien « Mot de passe oublié » : choisir le nouveau mot de passe
   let recovery = false; try { recovery = !!sessionStorage.getItem("pd_staff_recovery"); } catch {}
-  if (recovery && me) {
+  if (recovery && me && !aLaPlace()) {
     el.innerHTML = `<div class="page-body"><div class="card stack staff-login">
       <span class="staff-badge">${ico("shield-check")} Espace conseiller</span>
       <h1 style="font-size:1.6rem;margin:4px 0 0">Nouveau mot de passe</h1>

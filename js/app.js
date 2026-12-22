@@ -70,6 +70,7 @@
   async function consumeAuthReturn() {
     if (!isAuthHash()) return;
     authReturn = true;
+    if (typeof Place !== "undefined") Place.oublier(); // un lien de connexion concerne toujours son propre compte
     const h = location.hash;
     const at = h.indexOf("access_token=");
     const params = new URLSearchParams(at >= 0 ? h.slice(at) : h.replace(/^#/, ""));

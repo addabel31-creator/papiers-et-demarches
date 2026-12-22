@@ -17,7 +17,9 @@ const Place = (() => {
   const LIRE = /^\/rest\/v1\/rpc\/(staff_directory|staff_counts|site_etat|taken_slots|chat_owner_name|team_unread|staff_login_status)$|^\/storage\/v1\/object\/(sign|list)\//;
   // Appels automatiques : refusés aussi, mais sans message
   const SILENCE = /\/rpc\/(client_mark_seen|alertes_vu|chat_seen|save_push|remove_push|team_mark_read|payment_refund_watch)$|\/functions\/v1\/(traduire|paiement|appareil)$/;
-  const refuse = (u, methode) => /^\/(rest|storage|functions)\/v1\//.test(u.pathname) && !["GET", "HEAD", "OPTIONS"].includes(methode) && !LIRE.test(u.pathname);
+  // Compte : seuls le maintien de la connexion et la déconnexion passent (jamais un changement de mot de passe ou d'e-mail)
+  const COMPTE = /^\/auth\/v1\/(token|logout)$/;
+  const refuse = (u, methode) => !COMPTE.test(u.pathname) && !["GET", "HEAD", "OPTIONS"].includes(methode) && !LIRE.test(u.pathname);
   const vrai = window.fetch.bind(window), hote = new URL(SUPABASE_URL).host;
   window.fetch = (...a) => {
     if (v) {
@@ -30,16 +32,19 @@ const Place = (() => {
     return vrai(...a);
   };
 
+  // L'écran transmis vient du gérant : seule une adresse simple de l'espace est acceptée
+  // (sinon un faux lien de connexion pourrait s'y cacher)
+  const ecranSur = (p, sinon) => /^#\/admin(\/[\w-]{1,40}){0,2}$/.test(p || "") ? p : sinon;
   const oublier = () => { v = null; try { sessionStorage.removeItem(CLE); } catch {} };
   function entrer(id, prenom, page) {
     if (!Store.isAdmin()) return;
     try { sessionStorage.setItem(CLE, JSON.stringify({ id, prenom, retour: location.hash })); } catch { return toast("Impossible sur cet appareil"); }
-    location.hash = /^#\/admin/.test(page || "") ? page : "#/admin/chat";
+    location.hash = ecranSur(page, "#/admin/chat");
     location.reload();
   }
   function sortir() {
     const r = v?.retour; oublier();
-    location.hash = /^#\/admin/.test(r || "") ? r : "#/admin/administration";
+    location.hash = ecranSur(r, "#/admin/administration");
     location.reload();
   }
   // Bandeau toujours visible, avec le retour
