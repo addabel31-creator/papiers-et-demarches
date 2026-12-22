@@ -542,6 +542,10 @@ const Scan = (() => {
   async function toPdf(cv, quality) {
     const jpg = new Uint8Array(await (await jpegOf(cv, quality)).arrayBuffer());
     const W = cv.width, H = cv.height;
+    return pdfDe(jpg, W, H);
+  }
+  // Assemble le PDF d'une page autour de la photo (toujours les mêmes octets pour la même photo)
+  function pdfDe(jpg, W, H) {
     // largeur A4 (595 pt) ; hauteur selon la feuille (A4 si proche)
     const pw = 595.28, ratio = H / W, ph = Math.abs(ratio - 1.4142) < .08 ? 841.89 : +(pw * ratio).toFixed(2);
     const NL = "\n", enc = new TextEncoder(), parts = [], offs = [];
@@ -568,6 +572,14 @@ const Scan = (() => {
     const a = m.index + m[0].length, z = a + Number(m[1]);
     return z <= octets.length && octets[a] === 0xff && octets[a + 1] === 0xd8 ? new Blob([octets.subarray(a, z)], { type: "image/jpeg" }) : null;
   }
+  /* Est-ce exactement un de nos scans ? On le refait à partir de sa photo et on compare tout, octet par octet :
+     un PDF piégé ne peut donc pas montrer un aperçu différent de son vrai contenu. */
+  async function estNotreScan(blob, photo, W, H) {
+    const refait = pdfDe(new Uint8Array(await photo.arrayBuffer()), W, H);
+    if (refait.size !== blob.size) return false;
+    const [a, b] = (await Promise.all([refait.arrayBuffer(), blob.arrayBuffer()])).map(x => new Uint8Array(x));
+    return a.every((v, k) => v === b[k]);
+  }
   function thumbOf(cv) { const k = 360 / cv.width, t = canvasOf(360, Math.round(cv.height * k)); t.getContext("2d").drawImage(cv, 0, 0, t.width, t.height); return jpegOf(t, .7); }
 
   /* Aperçu d'un PDF en image (première page) : beaucoup de téléphones n'affichent pas un PDF dans une page.
@@ -584,8 +596,9 @@ const Scan = (() => {
   }
   async function dessinerPdf(blob) {
     const photo = await photoDuScan(blob);
-    if (photo) {
-      const img = await loadImage(photo), cv = canvasOf(img.naturalWidth, img.naturalHeight);
+    const img = photo && await loadImage(photo).catch(() => null);
+    if (img && await estNotreScan(blob, photo, img.naturalWidth, img.naturalHeight)) {
+      const cv = canvasOf(img.naturalWidth, img.naturalHeight);
       cv.getContext("2d").drawImage(img, 0, 0);
       return { image: photo, thumb: await thumbOf(cv), pages: 1, scan: true };
     }
