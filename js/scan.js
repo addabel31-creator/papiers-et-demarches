@@ -410,8 +410,10 @@ const Scan = (() => {
         des voisins) ; il reste la lumière qui tombe sur le papier, ombres nettes comprises
         (main, téléphone), sans les plaques des anciens gros carrés.
      b) La couleur de la lumière (jaune, bleue) est corrigée une fois pour toute la feuille,
-        d'après le papier : les tampons et logos gardent leur vraie couleur.
-     c) Courbe douce : papier blanc, encre noire, mais les gris et traits fins restent. */
+        d'après le papier blanc s'il y en a : les tampons et logos gardent leur vraie couleur.
+     c) Courbe douce : papier blanc, encre noire, mais les gris et traits fins restent.
+     d) Fond coloré (carte d'identité, passeport, feuille de couleur) : ce n'est pas une ombre,
+        on le laisse tel quel, à peine éclairci. */
   function runFilter(a, w, h, r, isMax) {
     const tmp = new Float32Array(a.length), out = new Float32Array(a.length);
     const pass = (src, dst, n, m, stride, step) => {
@@ -456,31 +458,59 @@ const Scan = (() => {
     // niveau du papier bien éclairé (sert de référence et de garde-fou)
     const sorted = Float32Array.from(bg).sort(), paper = Math.max(60, sorted[Math.floor(sorted.length * .9)]);
     for (let i = 0; i < bg.length; i++) bg[i] = Math.max(bg[i], paper * .4); // une grande photo sombre n'est pas une ombre
-    const bgAt = (xx, y) => {
+    const bgAt = (bg, xx, y) => {
       const fx = Math.min(sw - 1, Math.max(0, (xx + .5) / s - .5)), fy = Math.min(sh - 1, Math.max(0, (y + .5) / s - .5));
       const x0 = fx | 0, y0 = fy | 0, x1 = Math.min(sw - 1, x0 + 1), y1 = Math.min(sh - 1, y0 + 1), ax = fx - x0, ay = fy - y0;
       return (bg[y0 * sw + x0] * (1 - ax) + bg[y0 * sw + x1] * ax) * (1 - ay) + (bg[y1 * sw + x0] * (1 - ax) + bg[y1 * sw + x1] * ax) * ay;
     };
-    // b) couleur de la lumière : moyenne des pixels de papier (clairs et peu colorés)
-    let cr = 0, cg = 0, cb = 0, cn = 0;
-    for (let i = 0; i < N; i += 7) { const p = i * 4, v = L[i];
-      if (v > paper * .85 && Math.max(d[p], d[p + 1], d[p + 2]) - Math.min(d[p], d[p + 1], d[p + 2]) < 60) { cr += d[p]; cg += d[p + 1]; cb += d[p + 2]; cn++; } }
-    const kr = cn ? (cr / cn) / ((cr * .299 + cg * .587 + cb * .114) / cn) : 1, kg = cn ? (cg / cn) / ((cr * .299 + cg * .587 + cb * .114) / cn) : 1, kb = cn ? (cb / cn) / ((cr * .299 + cg * .587 + cb * .114) / cn) : 1;
     // netteté : léger « masque flou » sur la luminosité
     const Lb = boxBlur(L, W, H, Math.max(1, Math.round(Math.max(W, H) / 1400)));
-    // c) courbe douce : au-dessus de 0,90 du papier → blanc ; noir à 0,08 ; un peu de densité à l'encre
-    const curve = (n) => { const t = Math.min(1, Math.max(0, (n - .08) / .82)); return Math.pow(t, 1.25); };
+    if (mode === "nb") {
+      // courbe douce : au-dessus de 0,90 du papier → blanc ; noir à 0,08 ; un peu de densité à l'encre
+      for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
+        const p = y * W + xx, i = p * 4, n = Math.max(0, L[p] + (L[p] - Lb[p]) * .7) / bgAt(bg, xx, y);
+        d[i] = d[i + 1] = d[i + 2] = 255 * Math.pow(Math.min(1, Math.max(0, (n - .08) / .82)), 1.25);
+      }
+      x.putImageData(im, 0, 0);
+      return out;
+    }
+    // b) couleur de la lumière, d'après le papier blanc : clair, et teinté seulement comme une lampe
+    //    (du jaune, le vert entre le rouge et le bleu) ou comme l'ombre du jour (bleu très léger)
+    const blanc = (R, G, B) => { const M = Math.max(R, G, B), c = (M - Math.min(R, G, B)) / (M || 1);
+      return c < .06 || (R >= G && G >= B && G - B >= .4 * (R - B) && c < .36) || (B >= G && G >= R && c < .11); };
+    let cr = 0, cg = 0, cb = 0, cn = 0, vus = 0;
+    for (let i = 0; i < N; i += 7) { const p = i * 4; if (L[i] < paper * .8) continue; vus++;
+      if (blanc(d[p], d[p + 1], d[p + 2])) { cr += d[p]; cg += d[p + 1]; cb += d[p + 2]; cn++; } }
+    const cl = (cr * .299 + cg * .587 + cb * .114) || 1, sur = cn > vus * .35; // assez de papier blanc pour en être sûr
+    const kr = sur ? cr / cl : 1, kg = sur ? cg / cl : 1, kb = sur ? cb / cl : 1;
+    // d) où le fond est-il du papier blanc (1) ou une vraie couleur (0) ?
+    const nS = sw * sh, wt = new Float32Array(nS), fr = new Float32Array(nS), fg = new Float32Array(nS), fb = new Float32Array(nS);
+    for (let y = 0; y < sh; y++) for (let xx = 0; xx < sw; xx++) { // couleur moyenne des pixels de fond de chaque petit carré
+      const c = y * sw + xx; let a0 = 0, a1 = 0, a2 = 0, m = 0;
+      for (let dy = 0; dy < s; dy++) { const yy = y * s + dy; if (yy >= H) break;
+        for (let dx = 0; dx < s; dx++) { const xq = xx * s + dx; if (xq >= W) break; const p = yy * W + xq;
+          if (L[p] > bg[c] * .85) { a0 += d[p * 4]; a1 += d[p * 4 + 1]; a2 += d[p * 4 + 2]; m++; } } }
+      wt[c] = m; fr[c] = a0; fg[c] = a1; fb[c] = a2;
+    }
+    const rc = Math.max(2, r >> 1), bw = boxBlur(wt, sw, sh, rc), b0 = boxBlur(fr, sw, sh, rc), b1 = boxBlur(fg, sw, sh, rc), b2 = boxBlur(fb, sw, sh, rc);
+    let pap = new Float32Array(nS), teints = 0;
+    for (let c = 0; c < nS; c++) { const q = bw[c] || 1, R = b0[c] / q / kr, G = b1[c] / q / kg, B = b2[c] / q / kb, M = Math.max(R, G, B) || 1;
+      const te = (M - Math.min(R, G, B)) / M, t = Math.min(1, Math.max(0, (te - .06) / .07)); if (te > .09) teints++; pap[c] = 1 - t * t * (3 - 2 * t); }
+    // document surtout coloré : une seule règle pour toute la page, sinon le fond ferait des plaques
+    pap = teints > nS * .35 ? new Float32Array(nS) : boxBlur(pap, sw, sh, 2);
+    // fond coloré : le même éclaircissement partout, limité, et réglé sur la couleur la plus vive (pas de fond « brûlé »)
+    const vif = []; for (let i = 0; i < N; i += 97) vif.push(Math.max(d[i * 4] / kr, d[i * 4 + 1] / kg, d[i * 4 + 2] / kb));
+    vif.sort((m, n) => m - n);
+    const doux = Math.min(.97 / Math.max(60, vif[Math.floor(vif.length * .95)]), 1.3 / 255);
     for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
-      const p = y * W + xx, i = p * 4, light = bgAt(xx, y);
-      const Ls = L[p] + (L[p] - Lb[p]) * .7, n = Math.max(0, Ls) / light, n2 = curve(n);
-      if (mode === "nb") { d[i] = d[i + 1] = d[i + 2] = 255 * n2; continue; }
-      // couleur corrigée de la lumière, puis même éclaircissement que la luminosité
-      const R = d[i] / kr, G = d[i + 1] / kg, B = d[i + 2] / kb, l0 = R * .299 + G * .587 + B * .114 || 1;
-      const f = 255 * n2 / l0, sat = 1.12; // couleurs un peu plus franches (tampons, logos)
-      const mR = R * f, mG = G * f, mB = B * f, mL = 255 * n2;
-      d[i] = Math.min(255, Math.max(0, mL + (mR - mL) * sat));
-      d[i + 1] = Math.min(255, Math.max(0, mL + (mG - mL) * sat));
-      d[i + 2] = Math.min(255, Math.max(0, mL + (mB - mL) * sat));
+      const p = y * W + xx, i = p * 4, w = bgAt(pap, xx, y);
+      const n = Math.max(0, L[p] + (L[p] - Lb[p]) * .4) * (w / bgAt(bg, xx, y) + (1 - w) * doux);
+      const encre = Math.pow(Math.min(1, Math.max(0, (n - .04) / .89)), 1.12), mL = 255 * (w * encre + (1 - w) * Math.min(1, n));
+      // même éclaircissement pour les trois couleurs : la teinte ne change pas
+      const R = d[i] / kr, G = d[i + 1] / kg, B = d[i + 2] / kb, f = mL / (R * .299 + G * .587 + B * .114 || 1);
+      let e0 = (R * f - mL) * 1.05, e1 = (G * f - mL) * 1.05, e2 = (B * f - mL) * 1.05;
+      const haut = Math.max(e0, e1, e2), k = mL + haut > 255 ? (255 - mL) / haut : 1; // jamais de couleur « brûlée »
+      d[i] = mL + e0 * k; d[i + 1] = mL + e1 * k; d[i + 2] = mL + e2 * k;
     }
     x.putImageData(im, 0, 0);
     return out;
@@ -532,7 +562,7 @@ const Scan = (() => {
     const k = Math.min(1, WORK / Math.max(img.naturalWidth, img.naturalHeight));
     const src = canvasOf(Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k));
     const found = await later(() => { src.getContext("2d").drawImage(img, 0, 0, src.width, src.height); return detect(src); });
-    let q = found.q, mode = "couleur", flat = null, auto = found.ok;
+    let q = found.q, mode = opts.mode || "couleur", flat = null, auto = found.ok;
     // Redressement à partir de la photo d'origine (pas de la copie réduite) : texte bien net.
     // On réduit d'abord la photo juste à la taille utile, avec un lissage de qualité.
     const warpHi = () => {

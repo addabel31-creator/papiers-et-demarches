@@ -374,7 +374,7 @@ const Chat = (() => {
     const photo = a.mime === "application/pdf" ? await Scan.photoDuScan(blob) : blob;
     if (!photo) throw new Error("Ce PDF n'est pas une photo : il ne peut pas être recadré");
     let r;
-    try { r = await Scan.open(new File([photo], "photo.jpg", { type: photo.type || "image/jpeg" }), { label: "Continuer", icon: "check" }); }
+    try { r = await Scan.open(new File([photo], "photo.jpg", { type: photo.type || "image/jpeg" }), { label: "Continuer", icon: "check", mode: photo === blob ? "couleur" : "original" }); }
     catch { throw new Error("Cette photo ne s'ouvre pas ici. L'original reste accessible en touchant l'aperçu."); }
     if (!r) return false;
     const nom = (a.name || "Document").replace(/\.[^.]*$/, "").replace(/ - recadré$/, "") + " - recadré.pdf";
