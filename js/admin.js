@@ -32,7 +32,8 @@ Views.admin = (el, [tab, sub], query) => {
       try { sessionStorage.removeItem("pd_staff_recovery"); } catch {}
       if (!Store.isStaff()) { await Store.logout(); return toast("Mot de passe changé, mais ce compte n'est pas un compte de l'équipe"); }
       toast("Nouveau mot de passe enregistré, bonjour " + (Store.me()?.first || ""));
-      location.hash = "#/admin/chat"; Views.admin(el, ["chat"]);
+      const la = Store.isAdmin() ? "administration" : "chat";
+      location.hash = "#/admin/" + la; Views.admin(el, [la]);
     };
     return;
   }
@@ -108,11 +109,13 @@ Views.admin = (el, [tab, sub], query) => {
     return;
   }
 
-  tab = tab || (PAID_OFFERS ? "dashboard" : "chat");
+  // L'administrateur arrive sur sa page, l'équipe sur les demandes. Il n'a pas d'onglet Alertes.
+  if (Store.isAdmin() && tab === "notifications") { location.replace("#/admin/administration"); return; }
+  tab = tab || (Store.isAdmin() ? "administration" : PAID_OFFERS ? "dashboard" : "chat");
   const S = Store.s;
   const cli = (id) => S.users.find(u => u.id === id);
   const unread = S.notifications.filter(n => !n.read);
-  const tabs = !PAID_OFFERS ? {
+  let tabs = !PAID_OFFERS ? {
     chat: ico("inbox") + ' Demandes <span class="nav-dot" data-count="demandes" hidden></span>',
     clients: ico("users") + ' Clients <span class="nav-dot" data-count="clients" hidden></span>',
     notifications: ico("bell") + ' Alertes <span class="nav-dot" data-count="alertes" hidden></span>',
@@ -130,19 +133,20 @@ Views.admin = (el, [tab, sub], query) => {
   if (typeof Equipe !== "undefined") tabs.messages = ico("messages-square") + ` Messages de l'équipe <span class="badge accent" data-team-badge hidden></span>`;
   if (Store.isGerant()) tabs.equipe = ico("users-round") + " Équipe";
   // Gérants : écrire à l'administrateur ; administrateur : leurs demandes
-  if (Store.isGerant() && typeof Support !== "undefined") tabs.support = Store.isAdmin() ? ico("inbox") + " Demandes des gérants" : ico("life-buoy") + " Administrateur";
+  if (Store.isGerant() && typeof Support !== "undefined") tabs.support = Store.isAdmin() ? ico("inbox") + ' Demandes des gérants <span class="nav-dot" data-count="support" hidden></span>' : ico("life-buoy") + " Administrateur";
   // Tarifs : modifiables par les gérants et l'administrateur seulement
   if (!PAID_OFFERS && Store.isGerant()) tabs.tarifs = ico("tag") + " Tarifs";
   // Horaires, congés (gérants et administrateur) et maintenance (administrateur)
   if (Store.isGerant() && typeof Ouverture !== "undefined") tabs.ouverture = ico("calendar-clock") + " Ouverture";
   // Page réservée à l'administrateur
-  if (Store.isAdmin()) tabs.administration = ico("shield") + " Administration";
+  if (Store.isAdmin()) { delete tabs.notifications; tabs = { administration: ico("shield") + " Administration", ...tabs }; }
   if (tab === "administration" && !Store.isAdmin()) { location.replace("#/admin/chat"); return; }
   if (tab === "tarifs" && !Store.isGerant()) { location.replace("#/admin/chat"); return; }
   el.innerHTML = pageHead({ title: Store.isAdmin() ? "Espace administrateur" : Store.isGerant() ? "Espace gérant" : "Espace conseiller" }) + `<div class="page-body"><div class="with-side adm-layout">
-    <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<a class="side-link" href="${ROOT}" target="_blank" rel="noopener">${ico("external-link")} Voir le site client</a></nav>
+    <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}${Store.isGerant() && !Store.isAdmin() ? `<button type="button" id="sideMontrer">${ico("hand-helping")} Montrer un problème</button>` : ""}<a class="side-link" href="${ROOT}" target="_blank" rel="noopener">${ico("external-link")} Voir le site client</a></nav>
     <section id="pane"></section></div></div>`;
   el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => location.hash = "#/admin/" + b.dataset.tab);
+  if (el.querySelector("#sideMontrer")) el.querySelector("#sideMontrer").onclick = () => Support.montrer();
   const pane = el.querySelector("#pane");
   const refresh = () => Views.admin(el, [tab]);
   const sel = (opts, cur, attr) => `<select ${attr} style="width:auto;padding:6px 8px">${opts.map(o => `<option ${o === cur ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
@@ -477,7 +481,8 @@ Views.admin = (el, [tab, sub], query) => {
             ${seenLine(u)}
             <span class="small">${lastChat[u.id] ? `${ico("folder-open")} Ouvrir sa fiche` : `<span class="muted">Pas encore de demande</span>${vu[u.id] ? "" : ` <button type="button" class="btn btn-ghost btn-sm" data-mark-seen="${u.id}">${ico("eye")} Marquer comme vu</button>`}`}</span></span>
         ${lastChat[u.id] ? "</a>" : "</div>"}</li>`).join("")}</ul>` : `<div class="card empty">Aucun client n'a encore envoyé de message.</div>`;
-      pane.querySelectorAll("[data-seen]").forEach(a => a.addEventListener("click", () => { sb.rpc("client_mark_seen", { p_client: a.dataset.seen }); }));
+      // L'administrateur regarde sans marquer le client comme « ouvert » pour l'équipe
+      if (!Store.isAdmin()) pane.querySelectorAll("[data-seen]").forEach(a => a.addEventListener("click", () => { sb.rpc("client_mark_seen", { p_client: a.dataset.seen }); }));
       pane.querySelectorAll("[data-mark-seen]").forEach(b => b.onclick = async () => {
         b.disabled = true;
         const { error } = await sb.rpc("client_mark_seen", { p_client: b.dataset.markSeen });
@@ -556,9 +561,10 @@ async function administrationPane(pane) {
   const { count } = await sb.from("admin_sujets").select("id", { count: "exact", head: true }).in("statut", ["reçu", "en cours"]);
   if (!pane.isConnected) return;
   pane.innerHTML = `<div class="card adm-moi"><h2>${ico("shield")} Vous êtes l'administrateur</h2>
-      <p class="small muted" style="margin:0">Cette page n'est visible que par vous. Le bandeau violet en haut vous dit que vous êtes dans votre compte administrateur.</p></div>
+      <p class="small muted" style="margin:0">Vous gérez tout, sans recevoir les demandes ni les alertes des clients : c'est le travail des conseillers. Cette page n'est visible que par vous.</p></div>
     <ul class="adm-tuiles">
       ${tuile("#/admin/support", "inbox", "Demandes des gérants", "Problèmes du site, questions, idées", count)}
+      ${tuile("#/admin/chat", "eye", "Suivi des clients", "Regarder ou intervenir, quand vous le voulez")}
       ${tuile("#/admin/equipe", "users-round", "Équipe", "Comptes, gérants, couleurs, sauvegarde")}
       ${tuile("#/admin/tarifs", "tag", "Tarifs", "Prix des démarches et autres prestations")}
       ${tuile("#/admin/ouverture", "calendar-clock", "Ouverture et maintenance", "Horaires, congés, fermer le site")}

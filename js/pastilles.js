@@ -16,6 +16,18 @@ const Pastilles = (() => {
     if (running || typeof Store === "undefined" || !Store.isStaff || !Store.isStaff()) return;
     running = true;
     try {
+      if (Store.isAdmin()) { // administrateur : aucun point rouge pour les clients, ni sonnerie
+        const [{ count }, messages] = await Promise.all([
+          sb.from("admin_sujets").select("id", { count: "exact", head: true }).in("statut", ["reçu", "en cours"]),
+          typeof Equipe !== "undefined" ? Equipe.unreadTotal().catch(() => 0) : 0]);
+        const c = { support: count || 0, messages };
+        document.querySelectorAll("[data-count]").forEach(el => {
+          const n = +c[el.dataset.count] || 0;
+          el.textContent = n > 99 ? "99+" : n ? String(n) : ""; el.hidden = !n;
+        });
+        prevAudible = null;
+        return;
+      }
       const { data } = await sb.rpc("staff_counts");
       if (!data) return;
       let messages = 0;
@@ -59,7 +71,7 @@ const Pastilles = (() => {
         el.textContent = n > 99 ? "99+" : n ? String(n) : "";
         el.hidden = !n;
       });
-      if (prevAudible && !opts.silent && !Store.isAdmin()) { // l'administrateur n'est jamais sonné
+      if (prevAudible && !opts.silent) {
         const plus = Object.keys(NOMS).filter(k => (+audible[k] || 0) > (+prevAudible[k] || 0)).map(k => NOMS[k](audible[k] - prevAudible[k]));
         const alerte = (+audible.alertes || 0) > (+prevAudible.alertes || 0);
         if (plus.length || alerte) {

@@ -892,7 +892,10 @@ const Chat = (() => {
     const ST = { demande: ["Nouvelle", "new"], ouvert: ["En cours", "ok"], "fermé": ["Clôturé", "muted"] };
     const stBadge = (s) => `<span class="badge chat-badge ${ST[s]?.[1] || ""}">${ST[s]?.[0] || esc(s)}</span>`;
     const me = Store.s.user, gerant = Store.isGerant();
-    let filter = "todo", view = "conv", scope = gerant ? "all" : "mine", cherche = sessionStorage.getItem("pd_isearch") || "";
+    // L'administrateur regarde ou intervient s'il le veut : rien ne lui est « à traiter »,
+    // et son passage n'efface aucune alerte de l'équipe (sauf avec son client de test).
+    const admin = Store.isAdmin(), discret = (uid) => admin && !person(uid)?.test;
+    let filter = admin ? "open" : "todo", view = "conv", scope = gerant ? "all" : "mine", cherche = sessionStorage.getItem("pd_isearch") || "";
     // Recherche d'un client : sans accents ni majuscules, sur le nom, le sujet, l'e-mail et le téléphone
     const sansAccent = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     const stamp = (iso) => { const d = new Date(iso), t = new Date(); return d.toDateString() === t.toDateString() ? hour(iso) : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }); };
@@ -959,7 +962,7 @@ const Chat = (() => {
       const nbClients = (arr) => new Set(arr.map(c => c.client)).size;
       const groupItem = (g) => { const c = g[0], cur = g.find(x => x.id === openId) ? true : (opened?.c?.client === c.client && !!openId);
         const recent = g.reduce((a, b) => ((last[b.id] || b).created_at || b.updated_at) > ((last[a.id] || a).created_at || a.updated_at) ? b : a, c);
-        return `<li><a class="inbox-item ${cur ? "on" : ""} ${g.some(waiting) ? "unread" : ""}" href="#/admin/chat/${c.id}">
+        return `<li><a class="inbox-item ${cur ? "on" : ""} ${!admin && g.some(waiting) ? "unread" : ""}" href="#/admin/chat/${c.id}">
         <span class="avatar avatar-fiche" data-fiche="${esc(c.client)}" title="Ouvrir la fiche client">${esc(initials(c.client))}</span>
         <span class="inbox-text"><span class="inbox-top"><strong>${esc(name(c.client))}</strong><span class="small muted">${stamp((last[recent.id] || recent).created_at || recent.updated_at)}</span></span>
           <span class="small inbox-count">${ico("folder-open")} ${esc(resumeClient(c.client))}</span>
@@ -967,19 +970,19 @@ const Chat = (() => {
           ${g.some(late) ? `<span class="badge late">${ico("alarm-clock")} Prioritaire – sans réponse depuis 24 h</span>` : ""}
           <span class="small inbox-owner ${c.owner ? "" : "none"}">${c.owner ? pastille(coul[c.owner]) || ico("user-round") : ico("user-round-x")} ${esc(ownerName(c))}</span>
           <span class="small muted inbox-prev">${preview(recent)}</span></span></a></li>`; };
-      const tabsHtml = [["todo", "À traiter"], ["open", "En cours"], ["done", "Clôturés"]]
+      const tabsHtml = (admin ? [["open", "En cours"], ["todo", "En attente"], ["done", "Clôturés"]] : [["todo", "À traiter"], ["open", "En cours"], ["done", "Clôturés"]])
         .map(([k, l]) => `<button type="button" class="inbox-tab ${filter === k ? "on" : ""}" data-filter="${k}">${l} <span>${nbClients(sets[k])}</span></button>`).join("");
       const q = sansAccent(cherche.trim());
       const trouve = (c) => { const p = person(c.client) || {}; return sansAccent([name(c.client), c.topic, p.email, p.phone].join(" ")).includes(q); };
       // Recherche : dans mes dossiers et les sans-responsable (le gérant cherche partout)
       const xs = q ? chats.filter(c => inScope(c) && trouve(c)) : sets[filter];
       const chercheHtml = `<div class="search-box inbox-search">${ico("search")}<label for="iq" class="sr-only">Rechercher un client</label><input id="iq" type="search" placeholder="Rechercher un client (nom, e-mail, téléphone)" value="${esc(cherche)}" autocomplete="off"></div>`;
-      const scopeHtml = !gerant ? "" : `<div class="inbox-scope" role="group" aria-label="Quels dossiers afficher">
+      const scopeHtml = !gerant || admin ? "" : `<div class="inbox-scope" role="group" aria-label="Quels dossiers afficher">
         <button type="button" class="seg ${scope === "mine" ? "on" : ""}" data-scope="mine" aria-pressed="${scope === "mine"}" title="Les vôtres, et ceux qui n'ont pas encore de responsable">Mes dossiers</button>
         <button type="button" class="seg ${scope === "all" ? "on" : ""}" data-scope="all" aria-pressed="${scope === "all"}">Tous</button></div>`;
       const listHtml = `${typeof Alertes !== "undefined" ? Alertes.card() : ""}${appelsHtml(ADM.calls)}${chercheHtml}${q ? `<p class="small muted inbox-res">${nbClients(xs)} client${nbClients(xs) > 1 ? "s" : ""} trouvé${nbClients(xs) > 1 ? "s" : ""}, tous onglets confondus</p>` : `${scopeHtml}<div class="inbox-tabs" role="tablist">${tabsHtml}</div>`}
         ${xs.length ? `<ul class="inbox-list">${grouper(xs).map(groupItem).join("")}</ul>`
-          : `<p class="small muted inbox-none">${q ? "Aucun client ne correspond à cette recherche." : filter === "todo" ? "Rien à traiter. Les nouvelles demandes des clients arrivent ici." : "Aucune conversation ici."}</p>`}`;
+          : `<p class="small muted inbox-none">${q ? "Aucun client ne correspond à cette recherche." : filter === "todo" ? admin ? "Aucun client n'attend de réponse." : "Rien à traiter. Les nouvelles demandes des clients arrivent ici." : "Aucune conversation ici."}</p>`}`;
 
       let right = `<div class="card chat-empty"><p class="muted">${ico("inbox")} Touchez un client pour ouvrir son dossier.</p></div>`;
       let c = null;
@@ -997,9 +1000,9 @@ const Chat = (() => {
               const [dd, ev] = await Promise.all([clientDocs(mesChats.map(x => x.id)),
                 sb.from("chat_events").select("*").eq("chat_id", openId).order("created_at").then(r => r.data || [])]);
               opened = { id: openId, c: cc, docs: dd, events: ev };
-              if (cc?.client) sb.rpc("client_mark_seen", { p_client: cc.client }).then(() => typeof Pastilles !== "undefined" && Pastilles.refresh({ silent: true }));
+              if (cc?.client && !discret(cc.client)) sb.rpc("client_mark_seen", { p_client: cc.client }).then(() => typeof Pastilles !== "undefined" && Pastilles.refresh({ silent: true }));
               // Conversation ouverte : ses alertes disparaissent (la base vérifie qu'on en est responsable)
-              sb.rpc("alertes_vu", { p_chat: openId }).then(({ data }) => {
+              if (cc?.client && !discret(cc.client)) sb.rpc("alertes_vu", { p_chat: openId }).then(({ data }) => {
                 if (!data) return;
                 const lien = "#/admin/chat/" + openId;
                 Store.s.notifications = Store.s.notifications.filter(n => n.link !== lien);
@@ -1031,14 +1034,15 @@ const Chat = (() => {
           const others = staffList.filter(t => t.active && t.id !== c.owner);
           const pickTo = (label, icon) => others.length ? `<details class="owner-pick"><summary class="btn btn-ghost btn-sm">${ico(icon)} ${label}</summary>
               <div class="owner-pick-list" role="list">${others.map(t => `<button type="button" class="btn btn-ghost btn-sm" role="listitem" data-to="${esc(t.id)}">${esc(t.first_name || "Conseiller")}${t.id === me ? " (vous)" : ""}</button>`).join("")}</div></details>` : "";
-          const acts = [];
-          if (c.status === "demande" && !c.owner) acts.push(`<button class="btn btn-primary btn-sm" data-own="accept">${ico("check")} Accepter la demande</button>`);
+          const acts = [], moi = discret(c.client); // administrateur : confier d'abord, prendre soi-même seulement s'il le veut
+          if (moi && !c.owner) acts.push(pickTo("Confier à…", "users"));
+          if (c.status === "demande" && !c.owner) acts.push(`<button class="btn ${moi ? "btn-ghost" : "btn-primary"} btn-sm" data-own="accept">${ico("check")} ${moi ? "M'en occuper moi-même" : "Accepter la demande"}</button>`);
           if (c.status === "demande" && canAct) acts.push(`<button class="btn btn-ghost btn-sm" data-st="fermé">${ico("x")} Refuser</button>`);
-          if (c.status !== "demande" && !c.owner) acts.push(`<button class="btn btn-primary btn-sm" data-own="take">${ico("hand")} Prendre ce dossier</button>`);
+          if (c.status !== "demande" && !c.owner) acts.push(`<button class="btn ${moi ? "btn-ghost" : "btn-primary"} btn-sm" data-own="take">${ico("hand")} ${moi ? "M'en occuper moi-même" : "Prendre ce dossier"}</button>`);
           if (c.owner && !mineOwn && gerant) acts.push(`<button class="btn btn-ghost btn-sm" data-own="retake">${ico("hand")} Reprendre le dossier</button>`);
           if (backTo) acts.push(`<button class="btn btn-ghost btn-sm" data-own="back">${ico("undo-2")} Rendre à ${esc(first[backTo] || "Conseiller")}</button>`);
           if (mineOwn) acts.push(pickTo("Transférer à…", "forward"));
-          else if (gerant) acts.push(pickTo("Réattribuer à…", "users"));
+          else if (gerant && !(moi && !c.owner)) acts.push(pickTo("Réattribuer à…", "users"));
           if (c.status === "ouvert" && canAct) acts.push(`<button class="btn btn-ghost btn-sm" data-st="fermé">${ico("lock")} Clôturer le dossier</button>`);
           if (c.status === "fermé" && canAct) acts.push(`<button class="btn btn-ghost btn-sm" data-st="ouvert">${ico("lock-open")} Rouvrir le dossier</button>`);
           if (gerant) acts.push(`<details class="owner-pick del-pick"><summary class="btn btn-ghost btn-sm btn-danger-ghost">${ico("trash-2")} Supprimer…</summary>
@@ -1091,7 +1095,7 @@ const Chat = (() => {
               <span class="small muted">${x.owner ? pastille(coul[x.owner]) || ico("user-round") : ico("user-round-x")} ${esc(ownerName(x))} · ${esc(stamp((last[x.id] || x).created_at || x.updated_at))}</span></a></li>`).join("")}</ul>
             <div class="dem-sel"><div class="dem-sel-titre">${ico("folder-open")} <strong>${esc(c.topic)}</strong> ${stBadge(c.status)}</div>
               <span class="small muted">Demande du ${esc(new Date(c.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))} · ${c.owner ? "Responsable : " + pc(c.owner) : ""}${esc(ownerName(c))}</span></div>
-            <div class="btn-row chat-actions">${actions}${typeof Equipe !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-ask>${ico("message-circle-question")} Demander l'avis d'un collègue</button>` : ""}${typeof Sauvegarde !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-dossier-zip title="Conversation, documents et paiements dans un fichier .zip">${ico("download")} Télécharger le dossier</button>` : ""}</div>
+            <div class="btn-row chat-actions">${actions}${typeof Equipe !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-ask>${ico("message-circle-question")} Demander l'avis d'un collègue</button>` : ""}${gerant && !admin && typeof Support !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-montrer>${ico("hand-helping")} Montrer à l'administrateur</button>` : ""}${typeof Sauvegarde !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-dossier-zip title="Conversation, documents et paiements dans un fichier .zip">${ico("download")} Télécharger le dossier</button>` : ""}</div>
             <div class="segs" role="tablist">${seg}</div>
             ${body}
           </div>`;
@@ -1134,6 +1138,7 @@ const Chat = (() => {
         window.open(URL.createObjectURL(blob), "_blank");
       });
       pane.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => c && Equipe.ask(c.id));
+      pane.querySelectorAll("[data-montrer]").forEach(b => b.onclick = () => Support.montrer());
       const sv = pane.querySelector("[data-dossier-zip]");
       if (sv && c) sv.onclick = async () => {
         sv.disabled = true;

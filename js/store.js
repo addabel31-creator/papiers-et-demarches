@@ -115,7 +115,8 @@ const Store = (() => {
          pour les dossiers des autres. Sans responsable : alerte commune. */
       const owners = Object.fromEntries((chs.data || []).map(c => [c.id, c.owner]));
       const chatOf = (n) => (String(n.link || "").match(/#\/admin\/chat\/([\w-]+)/) || [])[1];
-      const visible = (n) => gerant || ((!n.recipient || n.recipient === uidAuth)
+      // L'administrateur supervise : aucune alerte de client, seulement ce que les gérants lui écrivent.
+      const visible = (n) => admin ? n.recipient === uidAuth && n.kind === "support" : gerant || ((!n.recipient || n.recipient === uidAuth)
         && (!n.taken_by || n.taken_by === uidAuth)
         && (!owners[chatOf(n)] || owners[chatOf(n)] === uidAuth));
       const audible = (n) => !admin && visible(n) && (n.recipient === uidAuth || n.taken_by === uidAuth

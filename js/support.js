@@ -33,6 +33,93 @@ const Support = (() => {
     return Object.fromEntries((data || []).map(p => [p.id, p.first_name || "Gérant"]));
   }
 
+  /* « Montrer à l'administrateur » : le gérant dit ce qui ne va pas ; le dossier, l'écran,
+     l'appareil et les dernières erreurs partent avec, plus une capture d'écran s'il en joint une. */
+  const ECRANS = { chat: "Demandes", clients: "Clients", notifications: "Alertes", depots: "Boutique", outils: "Outils", messages: "Messages de l'équipe",
+    equipe: "Équipe", tarifs: "Tarifs", ouverture: "Ouverture", support: "Écrire à l'administrateur" };
+  const ecranDe = (page) => { const m = String(page || "").match(/^#\/admin\/?([\w-]*)/); return m ? (ECRANS[m[1] || "chat"] || m[1]) : "Accueil"; };
+  const dossierDe = (page) => (String(page || "").match(/^#\/admin\/chat\/([0-9a-f-]{36})/i) || [])[1] || null;
+  const appareil = () => {
+    const u = navigator.userAgent;
+    const quoi = /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Téléphone Android" : /Windows/.test(u) ? "Ordinateur Windows" : /Mac/.test(u) ? "Mac" : "Ordinateur";
+    const nav = /Edg\//.test(u) ? "Edge" : /SamsungBrowser/.test(u) ? "Samsung Internet" : /Firefox\//.test(u) ? "Firefox" : /Chrome\/|CriOS/.test(u) ? "Chrome" : /Safari\//.test(u) ? "Safari" : "autre navigateur";
+    const appli = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    return `${quoi}, ${nav}${appli ? " (appli installée)" : ""}, écran ${innerWidth} × ${innerHeight}${navigator.onLine ? "" : ", hors connexion"}`;
+  };
+
+  function montrer() {
+    if (!Store.isGerant() || estAdmin() || document.querySelector("dialog.montrer")) return;
+    const page = location.hash, chat = dossierDe(page);
+    const infos = { page, appareil: appareil(), version: document.querySelector('meta[name="version"]')?.content || "", erreurs: typeof Journal !== "undefined" ? Journal.texte() : "" };
+    const d = document.createElement("dialog"); d.className = "pay-dialog montrer"; d.setAttribute("aria-labelledby", "moT");
+    d.innerHTML = `<form class="stack" novalidate>
+        <h3 id="moT" style="margin:0">${ico("hand-helping")} Montrer à l'administrateur</h3>
+        <p class="small muted" style="margin:0">${chat ? "Le lien de ce dossier part avec votre message : l'administrateur pourra l'ouvrir et regarder." : "L'écran où vous êtes part avec votre message."} Le client n'est pas prévenu.</p>
+        <div class="field"><label for="moX">Qu'est-ce qui ne va pas ?</label><textarea id="moX" rows="3" maxlength="3500" placeholder="Ex. : je touche le dossier et la page reste blanche"></textarea></div>
+        <div class="field"><span class="small"><strong>Capture d'écran (facultatif)</strong></span>
+          <label class="btn btn-ghost btn-sm montrer-choix">${ico("image-plus")} <span id="moN">Choisir l'image</span><input type="file" accept="image/*" id="moF" class="sr-only"></label>
+          <img id="moV" class="montrer-apercu" alt="Aperçu de la capture" hidden></div>
+        <details class="small"><summary>Ce qui est joint automatiquement</summary><p class="muted" style="margin:6px 0 0">Écran : ${esc(ecranDe(page))}<br>Appareil : ${esc(infos.appareil)}<br>Dernières erreurs : ${infos.erreurs ? infos.erreurs.split("\n").length : "aucune"}</p></details>
+        <div class="btn-row"><button class="btn btn-primary">${ico("send")} Envoyer</button><button type="button" class="btn btn-ghost" data-non>Annuler</button></div></form>`;
+    document.body.appendChild(d); icones();
+    let image = null, url = "", envoye = false;
+    const fermer = () => { if (url) URL.revokeObjectURL(url); d.remove(); };
+    d.addEventListener("close", fermer);
+    d.querySelector("[data-non]").onclick = () => d.close();
+    d.querySelector("#moF").onchange = async (e) => {
+      const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+      const b = f.type.startsWith("image/") ? await Chat.files.prepFile(f) : null;
+      if (!b || !["image/jpeg", "image/png"].includes(b.type)) return toast("Choisissez une image (photo ou capture d'écran)");
+      if (b.size > 10 * 1024 * 1024) return toast("Image trop lourde : 10 Mo maximum");
+      image = b; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b);
+      const v = d.querySelector("#moV"); v.src = url; v.hidden = false; d.querySelector("#moN").textContent = "Changer l'image";
+    };
+    d.querySelector("form").onsubmit = async (e) => {
+      e.preventDefault();
+      const texte = d.querySelector("#moX").value.trim();
+      if (texte.length < 3) { toast("Dites en quelques mots ce qui ne va pas"); return d.querySelector("#moX").focus(); }
+      if (envoye) return; envoye = true;
+      const b = d.querySelector("button.btn-primary"); b.disabled = true;
+      const rate = (m) => { envoye = false; b.disabled = false; toast(m); };
+      let capture = null;
+      try {
+        if (image) {
+          capture = `${Store.s.user}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${image.type === "image/png" ? "png" : "jpg"}`;
+          const { error } = await sb.storage.from("support").upload(capture, image, { contentType: image.type });
+          if (error) return rate("L'image n'a pas pu partir. Réessayez, ou envoyez sans image.");
+        }
+        const titre = texte.split("\n")[0].slice(0, 100);
+        const { error } = await sb.rpc("sujet_creer", { p_type: "problème", p_titre: titre, p_texte: texte, p_chat: chat, p_contexte: infos, p_capture: capture });
+        if (error) { if (capture) sb.storage.from("support").remove([capture]).then(() => {}, () => {}); return rate("Envoi impossible : " + error.message); }
+      } catch { return rate("Envoi impossible : vérifiez votre connexion"); }
+      d.close(); toast("Envoyé : l'administrateur est prévenu. Sa réponse arrivera dans vos alertes.");
+    };
+    d.showModal(); d.querySelector("#moX").focus();
+  }
+
+  /* Ce que le gérant a montré : dossier, écran, appareil, erreurs, capture */
+  async function montre(s, admin, nom) {
+    const c = s.contexte || {};
+    if (!s.contexte && !s.capture && !s.chat_id) return "";
+    let dossier = "", img = "";
+    const id = s.chat_id || dossierDe(c.page);
+    if (id) {
+      const { data: x, error } = await sb.from("chats").select("id,client,topic,status,owner").eq("id", id).maybeSingle();
+      const qui = x && Store.s.users.find(u => u.id === x.client)?.name || "Client";
+      dossier = x ? `<p class="montre-dos"><strong>${esc(qui)}</strong> · ${esc(x.topic)}<br><span class="small muted">${{ demande: "Nouvelle demande", ouvert: "En cours", "fermé": "Clôturé" }[x.status] || esc(x.status)}, ${x.owner ? "suivi par " + esc(nom[x.owner] || "un membre de l'équipe") : "sans responsable"}</span></p>
+          <a class="btn btn-primary btn-sm" href="#/admin/chat/${esc(x.id)}">${ico("folder-open")} Ouvrir ce dossier</a>
+          ${admin ? `<p class="small muted" style="margin:8px 0 0">Vous pouvez y écrire ou le corriger sans en devenir responsable : le client reste suivi par la même personne.</p>` : ""}`
+        : `<p class="montre-dos">${error ? "Le dossier n'a pas pu être vérifié : réessayez." : admin ? "<strong>Ce dossier n'existe pas ou plus.</strong> Il a sans doute été supprimé : c'est probablement pour cela qu'il ne s'ouvre pas." : "Ce dossier n'est plus accessible."}</p>`;
+    }
+    if (s.capture) {
+      const { data } = await sb.storage.from("support").createSignedUrl(s.capture, 3600);
+      img = data?.signedUrl ? `<a href="${esc(data.signedUrl)}" target="_blank" rel="noopener"><img class="montrer-apercu" src="${esc(data.signedUrl)}" alt="Capture d'écran envoyée, toucher pour agrandir"></a>` : `<p class="small muted">La capture n'a pas pu être chargée.</p>`;
+    }
+    return `<section class="montre" aria-label="Ce qui est montré">${dossier}${img}
+        <p class="small muted" style="margin:10px 0 0">${c.page !== undefined ? `Écran : ${esc(ecranDe(c.page))}` : ""}${c.appareil ? `<br>Appareil : ${esc(c.appareil)}` : ""}</p>
+        ${admin ? c.erreurs ? `<details class="small"><summary>Erreurs relevées (${c.erreurs.split("\n").length})</summary><pre>${esc(c.erreurs)}</pre></details>` : `<p class="small muted" style="margin:0">Aucune erreur relevée automatiquement.</p>` : ""}</section>`;
+  }
+
   async function mount(pane, id) {
     if (!peut()) { location.replace("#/admin/chat"); return; }
     pane.innerHTML = `<div class="card"><p class="muted">Chargement…</p></div>`;
@@ -84,6 +171,7 @@ const Support = (() => {
       noms(),
     ]);
     if (!s) { pane.innerHTML = `<div class="notice">${ico("triangle-alert")}<p>Demande introuvable.</p></div><a class="btn btn-ghost btn-sm" href="#/admin/support">${ico("arrow-left")} Retour</a>`; icones(); return; }
+    const bloc = await montre(s, admin, nom);
     const qui = (uid) => uid === me ? "Vous" : uid === s.auteur ? (nom[uid] || "Le gérant") : "L'administrateur";
     pane.innerHTML = `<a class="btn btn-ghost btn-sm chat-back" href="#/admin/support">${ico("arrow-left")} Toutes les demandes</a>
       <div class="card sup-detail">
@@ -91,6 +179,7 @@ const Support = (() => {
         <h3 style="margin:6px 0 8px">${esc(s.titre)}</h3>
         ${admin ? `<label class="sup-etat small"><strong>État</strong> <select id="supEtat">${ETATS.map(e => `<option value="${e.v}" ${e.v === s.statut ? "selected" : ""}>${e.label}</option>`).join("")}</select></label>`
           : `<p class="small" style="margin:0">État : ${badgeEtat(s.statut)}</p>`}
+        ${bloc}
         <ul class="sup-fil">${(ms || []).map(m => `<li class="${m.author === me ? "moi" : ""}"><span class="small muted"><strong>${esc(qui(m.author))}</strong> · ${esc(quand(m.created_at))}</span><p>${esc(m.body).replace(/\n/g, "<br>")}</p></li>`).join("")}</ul>
         <form id="supRep" class="stack" style="gap:8px"><label for="supRepT" class="small"><strong>${admin ? "Votre réponse" : "Ajouter un message"}</strong></label>
           <textarea id="supRepT" rows="3" maxlength="4000"></textarea>
@@ -114,5 +203,5 @@ const Support = (() => {
     };
   }
 
-  return { mount };
+  return { mount, montrer };
 })();

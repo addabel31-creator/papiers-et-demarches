@@ -130,8 +130,8 @@
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     if (demarchesHome) requestAnimationFrame(() => setTimeout(scrollDemarchesHome, 30));
     document.querySelectorAll(".main-nav a").forEach(a => a.classList.toggle("active", demarchesHome ? a.hasAttribute("data-demarches-home") : a.getAttribute("href") === "#/" + (name || "")));
-    document.querySelectorAll(".tabbar a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === (name === "admin" || (STAFF && !name) ? "admin/" + (params[0] || (PAID_OFFERS ? "dashboard" : "chat")) : demarchesHome ? "demarches" : (name || ""))));
-    if (STAFF) document.querySelectorAll(".main-nav a[href^='#/admin']").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#/admin/" + (params[0] || (PAID_OFFERS ? "dashboard" : "chat"))));
+    document.querySelectorAll(".tabbar a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === (name === "admin" || (STAFF && !name) ? "admin/" + (params[0] || (Store.isAdmin() ? "administration" : PAID_OFFERS ? "dashboard" : "chat")) : demarchesHome ? "demarches" : (name || ""))));
+    if (STAFF) document.querySelectorAll(".main-nav a[href^='#/admin']").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#/admin/" + (params[0] || (Store.isAdmin() ? "administration" : PAID_OFFERS ? "dashboard" : "chat"))));
     document.getElementById("mainNav").classList.remove("open");
     document.getElementById("burger")?.setAttribute("aria-expanded", "false");
     app.focus({ preventScroll: true });
@@ -146,11 +146,12 @@
       document.body.classList.toggle("staff-in", Store.isStaff());
       // Mêmes onglets sur téléphone et sur ordinateur, selon le rôle
       const adm = Store.isAdmin(), ger = Store.isGerant();
-      for (const [id, on] of [["navTeam", ger], ["navTarifs", ger], ["navOuv", ger], ["navSupport", ger && !adm], ["navSupportAdm", adm], ["navAdm", adm], ["tabAdm", adm], ["tabBoutique", !adm]]) {
+      for (const [id, on] of [["navTeam", ger], ["navTarifs", ger], ["navOuv", ger], ["navSupport", ger && !adm], ["navMontrer", ger && !adm], ["navSupportAdm", adm], ["navAdm", adm], ["tabAdm", adm], ["tabBoutique", !adm], ["tabAlertes", !adm], ["navAlertes", !adm], ["tabEquipe", adm]]) {
         const n = document.getElementById(id); if (n) n.hidden = !on;
       }
       // Qui suis-je ? L'administrateur a sa propre couleur (violet), le rôle est écrit en haut
       document.body.classList.toggle("role-admin", adm);
+      document.querySelector(".staff-header .logo")?.setAttribute("href", adm ? "#/admin/administration" : "#/admin/chat");
       document.querySelector('meta[name="theme-color"]')?.setAttribute("content", adm ? "#4a1d6b" : "#12302c");
       const msgs = document.getElementById("navMsgs"); if (msgs) msgs.hidden = !Store.isStaff();
       // Qui est connecté : prénom et rôle, toujours visibles en haut
@@ -194,6 +195,9 @@
     const n = document.getElementById("mainNav"); n.classList.toggle("open");
     e.currentTarget.setAttribute("aria-expanded", n.classList.contains("open"));
   };
+  // Gérant : montrer un problème depuis n'importe quel écran (même si un dossier ne s'ouvre pas)
+  const mo = document.getElementById("navMontrer");
+  if (mo) mo.onclick = (e) => { e.preventDefault(); document.getElementById("mainNav").classList.remove("open"); document.getElementById("burger").setAttribute("aria-expanded", "false"); Support.montrer(); };
   document.getElementById("navLogout").onclick = async (e) => {
     e.preventDefault(); document.getElementById("mainNav").classList.remove("open");
     try { await Store.logout(); } catch (err) { console.error(err); }

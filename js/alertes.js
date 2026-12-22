@@ -156,6 +156,7 @@ const Alertes = (() => {
 
   /* ---- Bandeau « Activer les alertes » ---- */
   function card() {
+    if (ESPACE === "conseiller" && Store.isAdmin()) return ""; // l'administrateur ne reçoit pas les alertes des clients
     const s = state();
     if (s === "granted" || s === "absent") return "";
     if (s === "denied") return `<div class="alert-card muted-card">${ico("bell-off")}<p class="small"><strong>Alertes bloquées sur cet appareil.</strong> Pour les recevoir, autorisez les notifications pour cette appli dans les réglages du téléphone.</p></div>`;
