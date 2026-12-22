@@ -38,10 +38,15 @@ const Chat = (() => {
       sb.from("cv_forms").select("*").eq("chat_id", id),
       sb.from("call_offers").select("*").eq("chat_id", id),
     ]);
+    // Devis et demandes de tarif (la base ne renvoie que ce que chacun a le droit de voir)
+    const [{ data: dvs }, { data: dts }] = await Promise.all([
+      sb.from("devis_client").select("*").eq("chat_id", id),
+      Store.isStaff() ? sb.from("demandes_tarif").select("*").eq("chat_id", id).order("created_at") : Promise.resolve({ data: [] }),
+    ]);
     fail(e1 || e2, "Impossible de charger la conversation");
     let clientLang = null; // langue choisie par le client pour lire les réponses (vide = français)
     if (c?.client) { const { data: pr } = await sb.from("profiles").select("lang").eq("id", c.client).maybeSingle(); clientLang = pr?.lang && pr.lang !== "FR" ? pr.lang : null; }
-    return c ? { clientLang, ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])), cvForms: Object.fromEntries((cvs || []).map(x => [x.id, x])), callOffers: Object.fromEntries((calls || []).map(x => [x.id, x])) } : null;
+    return c ? { clientLang, ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])), cvForms: Object.fromEntries((cvs || []).map(x => [x.id, x])), callOffers: Object.fromEntries((calls || []).map(x => [x.id, x])), devis: Object.fromEntries((dvs || []).map(x => [x.id, x])), demandesTarif: dts || [] } : null;
   }
   async function request(topic, question) {
     const { data, error } = await sb.from("chats").insert({ client: Store.s.user, topic, question }).select().single();
@@ -342,6 +347,10 @@ const Chat = (() => {
   function wireDocs(root, c, reload) {
     if (typeof Appel !== "undefined") Appel.wire(root, c, reload);
     wirePay(root, c, reload);
+    if (typeof Devis !== "undefined") {
+      Devis.brancher(root, c, reload);
+      const db = root.querySelector("[data-devis]"); if (db) db.onclick = () => Devis.ouvrir(c, reload, demDuChat(c));
+    }
     const find = (id) => c.messages.find(x => x.id === id);
     root.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
       const m = find(b.dataset.save); if (!m) return;
@@ -469,6 +478,7 @@ const Chat = (() => {
         const n = Appel.note(m, staff);
         if (n) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}"><div class="msg-bubble">${ico("phone")} ${esc(n)}</div><span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
       }
+      if (m.devis_id && typeof Devis !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Devis.carte(m, staff, c)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
       if (m.payment_id) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${payCard(m, staff, c)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
       const rp = m.receipt_payment && c.payments?.[m.receipt_payment];
       const rec = rp?.receipt_url ? `<a class="btn btn-ghost btn-sm msg-receipt" href="${esc(rp.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} Ouvrir le reçu</a>` : "";
@@ -496,7 +506,8 @@ const Chat = (() => {
   function composer(c, staff) {
     const lc = staff ? c.clientLang : null;
     const trBar = lc && c.status === "ouvert" ? `<p class="chat-tr-bar">${ico("languages")}<span>Ce client lit en <strong>${esc(LANGUE(lc))}</strong> : écrivez en français, vos messages sont traduits automatiquement.</span></p>` : "";
-    if (c.status === "ouvert") return `${trBar}<form class="chat-compose" data-compose>
+    const dvBloc = staff && typeof Devis !== "undefined" ? Devis.bloc(c) : "";
+    if (c.status === "ouvert") return `${trBar}${dvBloc}<form class="chat-compose" data-compose>
         <label class="sr-only" for="chatInput">Votre message</label>
         ${staff ? `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un fichier au client (PDF ou photo)" title="Envoyer un fichier au client">${ico("paperclip")}</button>
         <input type="file" accept="image/*,application/pdf" data-file hidden>
@@ -509,6 +520,7 @@ const Chat = (() => {
           ${MODELES.map((g, gi) => `<h4>${ico(g.icone)} ${esc(g.groupe)}</h4><ul>${g.messages.map((m, mi) => `<li><button type="button" class="tpl-item" data-tpl-i="${gi}.${mi}">${esc(m.titre)}</button></li>`).join("")}</ul>`).join("")}
         </div>` : ""}
         ${typeof Appel !== "undefined" ? Appel.panel() : ""}
+        ${DEVIS_ACTIF && typeof Devis !== "undefined" ? `<button type="button" class="btn btn-ghost chat-photo" data-devis aria-label="Faire un devis" title="Faire un devis">${ico("file-text")}</button>` : ""}
         <button type="button" class="btn btn-ghost chat-photo" data-pay aria-label="Demander un paiement" aria-expanded="false" aria-controls="payPanel" title="Demander un paiement">${ico("credit-card")}</button>
         <div class="tpl-panel pay-panel" id="payPanel" role="dialog" aria-label="Demander un paiement" hidden>
           <div class="tpl-head"><strong>Demander un paiement</strong><button type="button" class="btn btn-ghost btn-sm" data-pay-x aria-label="Fermer">${ico("x")}</button></div>
@@ -908,6 +920,8 @@ const Chat = (() => {
         if (location.hash !== here) return;
       }
       const staffList = await team(), first = Object.fromEntries(staffList.map(t => [t.id, t.first_name || "Conseiller"]));
+      const coul = Object.fromEntries(staffList.map(t => [t.id, t.couleur]));
+      const pc = (id) => id ? pastille(coul[id]) : "";
       const ownerName = (c) => c.owner ? (c.owner === me ? "Vous" : first[c.owner] || "Conseiller") : "Sans responsable";
       // En retard : le client attend depuis plus de 24 h (marqué par le serveur, effacé dès que l'équipe répond)
       const late = (c) => !!c.alert24_at && c.status !== "fermé";
@@ -934,7 +948,7 @@ const Chat = (() => {
           <span class="small inbox-topic">${stBadge(c.status)} ${esc(c.topic)}</span>
           ${fidele(c)}
           ${late(c) ? `<span class="badge late">${ico("alarm-clock")} Prioritaire – sans réponse depuis 24 h</span>` : ""}
-          <span class="small inbox-owner ${c.owner ? "" : "none"}">${ico(c.owner ? "user-round" : "user-round-x")} ${esc(ownerName(c))}</span>
+          <span class="small inbox-owner ${c.owner ? "" : "none"}">${c.owner ? pastille(coul[c.owner]) || ico("user-round") : ico("user-round-x")} ${esc(ownerName(c))}</span>
           <span class="small muted inbox-prev">${preview(c)}</span></span></a></li>`;
       // Une ligne par client : toutes ses demandes sont regroupées dans son dossier
       const ST_PL = { demande: ["nouvelle", "nouvelles"], ouvert: ["en cours", "en cours"], "fermé": ["clôturée", "clôturées"] };
@@ -951,7 +965,7 @@ const Chat = (() => {
           <span class="small inbox-count">${ico("folder-open")} ${esc(resumeClient(c.client))}</span>
           <span class="small inbox-topic">${stBadge(c.status)} ${esc(c.topic)}${g.length > 1 ? ` <span class="muted">+ ${g.length - 1} autre${g.length > 2 ? "s" : ""}</span>` : ""}</span>
           ${g.some(late) ? `<span class="badge late">${ico("alarm-clock")} Prioritaire – sans réponse depuis 24 h</span>` : ""}
-          <span class="small inbox-owner ${c.owner ? "" : "none"}">${ico(c.owner ? "user-round" : "user-round-x")} ${esc(ownerName(c))}</span>
+          <span class="small inbox-owner ${c.owner ? "" : "none"}">${c.owner ? pastille(coul[c.owner]) || ico("user-round") : ico("user-round-x")} ${esc(ownerName(c))}</span>
           <span class="small muted inbox-prev">${preview(recent)}</span></span></a></li>`; };
       const tabsHtml = [["todo", "À traiter"], ["open", "En cours"], ["done", "Clôturés"]]
         .map(([k, l]) => `<button type="button" class="inbox-tab ${filter === k ? "on" : ""}" data-filter="${k}">${l} <span>${nbClients(sets[k])}</span></button>`).join("");
@@ -1049,17 +1063,18 @@ const Chat = (() => {
           } else if (view === "hist") {
             const VERB = { "accepté": "accepté la demande", "transféré": "transféré le dossier", "repris": "repris le dossier", "rendu": "rendu le dossier", "réattribué": "réattribué le dossier" };
             const evName = (id) => id ? (id === me ? "vous" : first[id] || "un conseiller") : "";
+            const evNom = (id) => `${pc(id)}${esc(evName(id))}`;
             const evLine = (e) => { const who = e.actor === me ? "Vous" : first[e.actor] || "Un conseiller";
-              const to = !["accepté", "repris"].includes(e.kind) && e.to_owner ? ` à ${esc(evName(e.to_owner))}` : "";
-              const from = e.kind === "repris" && e.from_owner ? ` (il était suivi par ${esc(evName(e.from_owner))})` : "";
-              return `<li><span>${ico("history")} <strong>${esc(who)}</strong> ${e.actor === me ? "avez" : "a"} ${VERB[e.kind] || esc(e.kind)}${to}${from}${e.reason ? ` — « ${esc(e.reason)} »` : ""}</span><span class="small muted">${esc(when(e.created_at))}</span></li>`; };
+              const to = !["accepté", "repris"].includes(e.kind) && e.to_owner ? ` à ${evNom(e.to_owner)}` : "";
+              const from = e.kind === "repris" && e.from_owner ? ` (il était suivi par ${evNom(e.from_owner)})` : "";
+              return `<li><span>${ico("history")} ${pc(e.actor)}<strong>${esc(who)}</strong> ${e.actor === me ? "avez" : "a"} ${VERB[e.kind] || esc(e.kind)}${to}${from}${e.reason ? ` — « ${esc(e.reason)} »` : ""}</span><span class="small muted">${esc(when(e.created_at))}</span></li>`; };
             body = `<div class="fiche-body stack">
               <h4>Historique du dossier</h4>${events.length ? `<ul class="hist-list">${events.map(evLine).join("")}</ul>` : `<p class="small muted">Rien pour l'instant : ici s'inscriront l'acceptation, les transferts, reprises et rendus.</p>`}
               <h4>Ses courriers</h4>${letters.length ? `<ul class="hist-list">${letters.map(l => `<li><span>${ico("mail")} <strong>${esc(l.dest?.nom || l.subject || "Courrier")}</strong></span><span class="small muted">${fdate(l.created)} · ${esc(l.status || "")}</span></li>`).join("")}</ul>` : `<p class="small muted">Aucun courrier.</p>`}
             </div>`;
           } else {
             body = `${thread(c, true, name(c.client))}
-              ${c.status === "ouvert" && c.readOnly ? `<div class="notice owner-ro">${ico("lock")}<p>Dossier suivi par <strong>${esc(ownerName(c))}</strong> : seul ce conseiller peut lui parler. Le gérant peut superviser ou réattribuer.</p></div>`
+              ${c.status === "ouvert" && c.readOnly ? `<div class="notice owner-ro">${ico("lock")}<p>Dossier suivi par ${pc(c.owner)}<strong>${esc(ownerName(c))}</strong> : seul ce conseiller peut lui parler. Le gérant peut superviser ou réattribuer.</p></div>`
               : c.status === "ouvert" ? composer(c, true) : `<p class="small muted chat-hint">${c.status === "demande" ? "Acceptez la demande pour répondre au client : il pourra alors vous écrire et vous envoyer ses documents." : "Dossier clôturé : le client ne peut plus écrire ici, il peut seulement relire. S'il revient, il doit faire une nouvelle demande, que vous accepterez ou non."}</p>`}`;
           }
           right = `<div class="card chat-box fiche">
@@ -1073,9 +1088,9 @@ const Chat = (() => {
             <ul class="dem-grid">${demandes.map(x => `<li><a class="dem-card ${x.id === c.id ? "on" : ""}" href="#/admin/chat/${x.id}" ${x.id === c.id ? 'aria-current="true"' : ""}>
               <strong>${esc(x.topic)}</strong>
               <span class="small">${stBadge(x.status)} ${late(x) ? `<span class="badge late">${ico("alarm-clock")} 24 h</span>` : ""}</span>
-              <span class="small muted">${ico(x.owner ? "user-round" : "user-round-x")} ${esc(ownerName(x))} · ${esc(stamp((last[x.id] || x).created_at || x.updated_at))}</span></a></li>`).join("")}</ul>
+              <span class="small muted">${x.owner ? pastille(coul[x.owner]) || ico("user-round") : ico("user-round-x")} ${esc(ownerName(x))} · ${esc(stamp((last[x.id] || x).created_at || x.updated_at))}</span></a></li>`).join("")}</ul>
             <div class="dem-sel"><div class="dem-sel-titre">${ico("folder-open")} <strong>${esc(c.topic)}</strong> ${stBadge(c.status)}</div>
-              <span class="small muted">Demande du ${esc(new Date(c.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))} · ${c.owner ? "Responsable : " : ""}${esc(ownerName(c))}</span></div>
+              <span class="small muted">Demande du ${esc(new Date(c.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))} · ${c.owner ? "Responsable : " + pc(c.owner) : ""}${esc(ownerName(c))}</span></div>
             <div class="btn-row chat-actions">${actions}${typeof Equipe !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-ask>${ico("message-circle-question")} Demander l'avis d'un collègue</button>` : ""}${typeof Sauvegarde !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-dossier-zip title="Conversation, documents et paiements dans un fichier .zip">${ico("download")} Télécharger le dossier</button>` : ""}</div>
             <div class="segs" role="tablist">${seg}</div>
             ${body}

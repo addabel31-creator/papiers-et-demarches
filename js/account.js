@@ -183,6 +183,14 @@ function wireMagicForm(el, next) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (sending) return; // un seul envoi par clic, jamais de double demande
+    const email0 = el.querySelector("#mEmail").value.trim().toLowerCase();
+    // Téléphone reconnu : on entre directement, sans e-mail (ni délai d'attente)
+    if (mode === "retour" && Store.appareil()?.email === email0 && el.querySelector("#mCgv").checked) {
+      sending = true; refreshBtn();
+      const d = await Store.connexionAppareil(email0);
+      sending = false; refreshBtn();
+      if (d.ok) { toast("Bienvenue dans votre espace"); location.hash = "#/" + String(next || "compte").replace(/^#\/?/, ""); return; }
+    }
     const left = waitLeft();
     if (left > 0) return toast(`Un lien vient déjà d'être envoyé. Regardez votre boîte e-mail, ou réessayez dans ${left} secondes.`);
     const email = el.querySelector("#mEmail").value.trim().toLowerCase();
@@ -196,6 +204,16 @@ function wireMagicForm(el, next) {
     try { r = await Store.magicLink({ first, last, email, next: next || "compte" }); }
     catch (err) { r = { ok: false, error: err }; }
     sending = false;
+    if (!r.ok && mode !== "nouveau" && /signups? not allowed|otp_disabled|user not found/i.test(String(r.error?.message || r.error || ""))) {
+      const msg = "Aucun compte avec cet e-mail. Choisissez « Première fois » et indiquez votre prénom et votre nom.";
+      refreshBtn();
+      setMode("nouveau");
+      el.querySelector("#mEmail").value = email;
+      el.querySelector("#magicDone").innerHTML = `<div class="notice" style="margin-top:14px">${ico("user-plus")}<p>${esc(msg)}</p></div>`;
+      if (window.lucide) lucide.createIcons();
+      el.querySelector("#mFirst")?.focus();
+      return toast(msg);
+    }
     if (!r.ok) {
       const info = authError(r.error);
       if (info.wait > 0) { cooldownUntil = Date.now() + info.wait * 1000; cooldownEmail = email; }
@@ -322,7 +340,31 @@ Views.compte = (el, [tab], query) => {
         <dt>E-mail</dt><dd>${esc(me.email)}</dd>
       </dl>
       <div class="field"><label for="pfPhone">Téléphone</label><input id="pfPhone" name="phone" type="tel" autocomplete="tel" value="${esc(me.phone || "")}"></div>
-      <button class="btn btn-primary">Enregistrer</button></form></div>`;
+      <button class="btn btn-primary">Enregistrer</button></form></div>
+      <div class="card stack" style="max-width:640px;margin-top:16px" id="apps"><h3 style="margin:0">${ico("smartphone")} Appareils reconnus</h3>
+        <p class="small muted" style="margin:0">Sur ces appareils, votre e-mail suffit pour entrer, sans lien à ouvrir. Retirez ceux que vous ne connaissez pas.</p>
+        <ul class="apps-liste"><li class="muted small">Chargement…</li></ul></div>`;
+    (async () => {
+      const ul = pane.querySelector(".apps-liste"); if (!ul) return;
+      const { data, error } = await sb.from("appareils").select("id,nom,created_at,last_used").order("last_used", { ascending: false });
+      if (error) { ul.innerHTML = '<li class="muted small">Liste indisponible pour le moment.</li>'; return; }
+      const ici = Store.appareil()?.id;
+      const date = (d) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+      ul.innerHTML = (data || []).map(a => `<li><span><strong>${esc(a.nom || "Appareil")}</strong>${a.id === ici ? ' <span class="badge">Cet appareil</span>' : ""}<br><span class="small muted">Utilisé le ${esc(date(a.last_used))}</span></span>
+        <button type="button" class="btn btn-ghost btn-sm" data-app="${esc(a.id)}">${ico("x")} Retirer</button></li>`).join("") || '<li class="muted small">Aucun appareil reconnu pour le moment.</li>';
+      ul.querySelectorAll("[data-app]").forEach(b => b.onclick = async () => {
+        if (!confirm("Retirer cet appareil ? Il faudra repasser par le lien e-mail pour y entrer.")) return;
+        // D'abord on retire l'appareil (il ne peut plus se reconnecter), puis on coupe ses sessions ouvertes
+        const { error: e2 } = await sb.from("appareils").delete().eq("id", b.dataset.app);
+        if (e2) return toast("Retrait impossible, réessayez");
+        if (b.dataset.app !== ici) {
+          let e3; try { ({ error: e3 } = await sb.auth.signOut({ scope: "others" })); } catch (x) { e3 = x; }
+          if (e3) return toast("Appareil retiré, mais il est peut-être encore ouvert : touchez « Retirer » à nouveau");
+        }
+        if (b.dataset.app === ici) Store.oublierAppareil();
+        b.closest("li").remove(); toast("Appareil retiré");
+      });
+    })();
     pane.querySelector("#fp").onsubmit = async (e) => {
       e.preventDefault();
       const phone = new FormData(e.target).get("phone").trim();

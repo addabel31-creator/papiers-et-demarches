@@ -45,7 +45,7 @@ const Store = (() => {
     id: p.id, email: p.email, first: p.first_name, last: p.last_name,
     name: `${p.first_name || ""} ${p.last_name || ""}`.trim() || p.email,
     birth: p.birth_date, phone: p.phone || "", address: p.address || {}, type: p.account_type,
-    role: p.role, gender: p.gender, homonym: p.homonym, created: p.created_at, verified: true, lang: p.lang || "FR",
+    role: p.role, gender: p.gender, homonym: p.homonym, test: !!p.test, created: p.created_at, verified: true, lang: p.lang || "FR",
   });
   const mapFile = (f) => ({ id: f.id, dossier: f.dossier_id, name: f.name, size: f.size, type: f.mime, path: f.path, seen: f.seen, date: f.created_at });
   const mapDossier = (d, files) => ({
@@ -91,6 +91,9 @@ const Store = (() => {
       // pour une reconnexion simple, e-mail seul, même après déconnexion.
       if (ESPACE === "client" && state.me.role === "client" && state.me.email) {
         try { localStorage.setItem("pd_known_client", JSON.stringify({ email: state.me.email, first: state.me.first || "" })); } catch {}
+        // Téléphone reconnu : la prochaine fois, l'e-mail suffira (sans lien à ouvrir)
+        const ap = Store.appareil();
+        if (!ap || ap.email !== state.me.email.toLowerCase()) Store.enregistrerAppareil(state.me.email);
       }
       if (typeof I18n !== "undefined") I18n.syncCompte(state.me, prof?.lang ?? null); // même langue sur le téléphone et dans le compte
       const staff = ["conseiller", "gerant", "admin"].includes(state.me.role);
@@ -122,7 +125,8 @@ const Store = (() => {
       state.orders = (os.data || []).map(mapOrder);
       state.rdvs = (rs.data || []).map(mapRdv);
       state.letters = (ls.data || []).map(mapLetter);
-      state.users = (us.data || []).map(mapProfile);
+      // Le client de test de l'administrateur n'apparaît que chez lui
+      state.users = (us.data || []).map(mapProfile).filter(u => admin || !u.test);
       // Pas d'alerte à la création du compte : seule la première demande
       // (premier message envoyé) signale l'ouverture au conseiller.
       state.notifications = (ns.data || []).filter(n => n.kind !== "client" && !/nouveau client/i.test(n.title || "") && visible(n));
@@ -190,6 +194,36 @@ const Store = (() => {
       if (!error) await load();
       return { ok: !error, error };
     },
+    /* Téléphone reconnu : un secret gardé sur ce téléphone seulement (la base n'en garde qu'une empreinte) */
+    appareil() {
+      try { const o = JSON.parse(localStorage.getItem("pd_appareil") || "null"); return o && o.secret && o.email ? o : null; } catch { return null; }
+    },
+    oublierAppareil() { try { localStorage.removeItem("pd_appareil"); } catch {} },
+    async enregistrerAppareil(email) {
+      if (Store._enreg) return; Store._enreg = true;
+      try {
+        const ua = navigator.userAgent || "";
+        const nom = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Téléphone Android" : "Ordinateur";
+        const { data, error } = await sb.functions.invoke("appareil", { body: { action: "enregistrer", nom } });
+        if (!error && data?.secret) localStorage.setItem("pd_appareil", JSON.stringify({ email: String(email).toLowerCase(), secret: data.secret, id: data.id }));
+      } catch (e) { console.error(e); } finally { Store._enreg = false; }
+    },
+    /* Reconnexion sur un téléphone reconnu : aucun e-mail envoyé */
+    async connexionAppareil(email) {
+      const ap = Store.appareil();
+      if (!ap || ap.email !== String(email).toLowerCase()) return { ok: false };
+      try {
+        const { data, error } = await sb.functions.invoke("appareil", { body: { action: "connexion", email: ap.email, secret: ap.secret } });
+        if (error || !data?.token_hash) {
+          if (error?.context?.status === 401) Store.oublierAppareil(); // plus reconnu : on repassera par l'e-mail
+          return { ok: false };
+        }
+        const r = await sb.auth.verifyOtp({ token_hash: data.token_hash, type: "email" });
+        if (r.error) return { ok: false };
+        await load();
+        return { ok: true };
+      } catch (e) { console.error(e); return { ok: false }; }
+    },
     knownClient() {
       try { const o = JSON.parse(localStorage.getItem("pd_known_client") || "null"); return o && o.email ? o : null; } catch { return null; }
     },
@@ -203,7 +237,14 @@ const Store = (() => {
       // Même e-mail = même compte : nom et prénom seulement la première fois.
       // En reconnexion, on n'envoie aucun nom, le compte existant est retrouvé tel quel.
       const options = { emailRedirectTo: location.origin + location.pathname };
-      if (first || last) options.data = { first_name: first || "", last_name: last || "" };
+      if (first || last) {
+        options.data = { first_name: first || "", last_name: last || "" };
+        // Gardés sur cet appareil : si le compte existait déjà sans nom, on le complète à l'arrivée
+        try { localStorage.setItem("pd_noms", JSON.stringify({ email, first: first || "", last: last || "" })); } catch {}
+      } else {
+        // « J'ai déjà un compte » : on ne crée jamais un compte sans nom en silence
+        options.shouldCreateUser = false;
+      }
       const { error } = await sb.auth.signInWithOtp({ email, options });
       if (!error) { try { localStorage.setItem("pd_known_client", JSON.stringify({ email, first: first || Store.knownClient()?.first || "" })); } catch {} }
       if (error) { try { localStorage.removeItem("pd_magic_pending"); } catch {} }
@@ -318,6 +359,14 @@ const badge = (s) => `<span class="badge ${STATUS_BADGE[s] ?? ""}">${esc(s)}</sp
 
 /* Icônes Lucide : <i data-lucide> remplacé par le SVG après chaque rendu */
 const ico = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;
+/* Couleur de chaque conseiller (choisie par le gérant dans « Équipe ») : jamais montrée aux clients */
+const COULEURS = [
+  { c: "#2563eb", nom: "Bleu" }, { c: "#db2777", nom: "Rose" }, { c: "#ea580c", nom: "Orange" }, { c: "#7c3aed", nom: "Violet" },
+  { c: "#16a34a", nom: "Vert" }, { c: "#ca8a04", nom: "Moutarde" }, { c: "#0891b2", nom: "Turquoise" }, { c: "#dc2626", nom: "Rouge" },
+  { c: "#475569", nom: "Gris" }, { c: "#92400e", nom: "Marron" },
+];
+const couleurOk = (c) => COULEURS.some(x => x.c === c) ? c : "";
+const pastille = (c) => couleurOk(c) ? `<span class="pastille" style="--pc:${c}" aria-hidden="true"></span>` : "";
 /* En-tête de page : fil d'Ariane, titre, sous-titre.
    (c et tab sont acceptés pour compatibilité mais ne s'affichent plus.) */
 function pageHead({ title, sub = "", crumbs = "" }) {

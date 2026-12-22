@@ -366,6 +366,10 @@ Views.courrier = (el, _p, query) => {
       </div>
       <div id="sigZone" style="margin-top:14px"></div></div>`;
     box.querySelectorAll("[data-s]").forEach(i => i.oninput = () => st.sender[i.dataset.s] = i.value);
+    // Propositions d'adresses : la rue, le code postal et la ville se remplissent d'un coup
+    if (typeof Adresse !== "undefined") Adresse.brancher(box.querySelector("#sStreet"), (a) => {
+      [["sStreet", "street", a.rue], ["sZip", "zip", a.cp], ["sCity", "city", a.ville]].forEach(([id, k, val]) => { box.querySelector("#" + id).value = val; st.sender[k] = val; });
+    });
     box.querySelectorAll("[data-sig]").forEach(b => b.onclick = () => { st.sig.mode = b.dataset.sig; step3(box); });
 
     const z = box.querySelector("#sigZone");

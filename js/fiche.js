@@ -77,6 +77,7 @@ const FicheClient = (() => {
           <p>${esc(n.body)}</p>${n.author === Store.me()?.id || Store.isGerant() ? `<button type="button" class="btn btn-ghost btn-sm" data-del-note="${esc(n.id)}">${ico("trash-2")} Effacer</button>` : ""}</li>`).join("") || `<li class="muted small">Aucun commentaire.</li>`}</ul>
       </section>`;
     body.querySelectorAll("[data-x-go]").forEach(a => a.addEventListener("click", fermer));
+    if (typeof Adresse !== "undefined") Adresse.brancher(body.querySelector("#ff_address"), (a) => { body.querySelector("#ff_address").value = a.libelle; });
     body.querySelector("#ficheF").onsubmit = async (e) => {
       e.preventDefault();
       // On n'envoie que ce qui a changé, et on vérifie qu'un collègue n'a pas modifié la fiche entre-temps

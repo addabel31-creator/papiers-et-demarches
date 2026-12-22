@@ -17,13 +17,26 @@ const Ouverture = (() => {
   const dateCourte = (d) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
   const plages = (pl) => (pl || []).map(([a, b]) => a.replace(":", " h ") + " – " + b.replace(":", " h ")).join(", ");
 
+  /* Réouverture dite simplement, à l'heure de Paris : « aujourd'hui à 9 h », « demain à 14 h 30 »,
+     sinon « le mardi 29 décembre à 9 h » */
+  function repriseTexte(iso) {
+    const t = new Date(iso); if (isNaN(t)) return "";
+    const jourParis = (d) => d.toLocaleDateString("fr-CA", { timeZone: "Europe/Paris" });
+    const p = Object.fromEntries(new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(t).map(x => [x.type, x.value]));
+    const heure = `à ${Number(p.hour)} h${p.minute !== "00" ? " " + p.minute : ""}`;
+    const maintenant = new Date(), demain = new Date(maintenant.getTime() + 864e5);
+    if (jourParis(t) === jourParis(maintenant)) return `aujourd'hui ${heure}`;
+    if (jourParis(t) === jourParis(demain)) return `demain ${heure}`;
+    return "le " + t.toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", weekday: "long", day: "numeric", month: "long" }) + " " + heure;
+  }
+
   /* ---- Côté client ---- */
   function avisHTML(e) {
     const cg = e.conge, auj = new Date().toISOString().slice(0, 10);
     const enConge = cg && cg.debut <= auj && cg.fin >= auj;
     const titre = enConge ? `Nous sommes en congés jusqu'au ${dateCourte(cg.fin)} inclus` : "Nous sommes fermés en ce moment";
     return `<div class="ouv-avis" role="status">${ico("moon")}<p><strong>${esc(titre)}.</strong>
-      Vous pouvez quand même nous écrire et envoyer vos documents : rien n'est perdu.${e.reprise_txt ? ` Un conseiller vous répondra dès le <strong>${esc(e.reprise_txt)}</strong>.` : ""}</p></div>`;
+      Vous pouvez quand même nous écrire et envoyer vos documents : rien n'est perdu.${e.reprise ? ` Un conseiller vous répondra dès <strong>${esc(repriseTexte(e.reprise))}</strong>.` : e.reprise_txt ? ` Un conseiller vous répondra dès le <strong>${esc(e.reprise_txt)}</strong>.` : ""}</p></div>`;
   }
   // Congés à venir dans les 15 jours : on prévient à l'avance
   function prochainHTML(e) {

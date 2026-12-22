@@ -129,6 +129,8 @@ Views.admin = (el, [tab, sub], query) => {
   if (typeof Outils !== "undefined") tabs.outils = ico("wrench") + " Outils";
   if (typeof Equipe !== "undefined") tabs.messages = ico("messages-square") + ` Messages de l'équipe <span class="badge accent" data-team-badge hidden></span>`;
   if (Store.isGerant()) tabs.equipe = ico("users-round") + " Équipe";
+  // Gérants : écrire à l'administrateur ; administrateur : leurs demandes
+  if (Store.isGerant() && typeof Support !== "undefined") tabs.support = Store.isAdmin() ? ico("inbox") + " Demandes des gérants" : ico("life-buoy") + " Administrateur";
   // Tarifs : modifiables par les gérants et l'administrateur seulement
   if (!PAID_OFFERS && Store.isGerant()) tabs.tarifs = ico("tag") + " Tarifs";
   // Horaires, congés (gérants et administrateur) et maintenance (administrateur)
@@ -163,6 +165,7 @@ Views.admin = (el, [tab, sub], query) => {
   if (tab === "outils" && typeof Outils !== "undefined") { Outils.mount(pane, sub || null, query); return; }
   if (tab === "chat") { Chat.admin(pane, sub || null); return; }
   if (tab === "equipe" && Store.isGerant()) { teamPane(pane); return; }
+  if (tab === "support" && typeof Support !== "undefined") { Support.mount(pane, sub || null); return; }
   if (tab === "ouverture" && Store.isGerant() && typeof Ouverture !== "undefined") { Ouverture.pane(pane); return; }
 
   if (tab === "dashboard") {
@@ -492,9 +495,9 @@ Views.admin = (el, [tab, sub], query) => {
 
   if (tab === "tarifs") {
     const num = (v, attr) => `<input type="number" min="0" step="1" value="${v ?? ""}" ${attr} style="width:90px;padding:6px 8px">`;
-    pane.innerHTML = `<div class="notice info" style="margin-bottom:16px">Les prix modifiés ici s'appliquent immédiatement sur tout le site. 0 = formule masquée.</div>
-      <div class="card table-wrap" style="padding:0"><table><thead><tr><th>Démarche</th><th>Vérification (€)</th><th>Prise en charge (€)</th></tr></thead><tbody>
-      ${DEMARCHES.map(d => `<tr><td>${esc(d.title)}</td><td>${num(Store.demPrice(d, "verif"), `data-p="${d.id}" data-f="verif" aria-label="Vérification"`)}</td><td>${num(Store.demPrice(d, "complet"), `data-p="${d.id}" data-f="complet" aria-label="Prise en charge"`)}</td></tr>`).join("")}</tbody></table></div>
+    pane.innerHTML = `<div class="notice info" style="margin-bottom:16px">Les prix modifiés ici s'appliquent immédiatement sur tout le site. Un seul prix par démarche : c'est celui que voit le client sur la page Tarifs, et celui que le conseiller met dans ses devis. Le client parle gratuitement avec son conseiller jusqu'à ce que le prix lui soit annoncé.</div>
+      <div class="card table-wrap" style="padding:0"><table><thead><tr><th>Démarche</th><th>Prix (€)</th></tr></thead><tbody>
+      ${DEMARCHES.map(d => `<tr><td>${esc(d.title)}</td><td>${num(Store.demPrice(d, "complet"), `data-p="${d.id}" data-f="complet" aria-label="Prix de ${esc(d.title)}"`)}</td></tr>`).join("")}</tbody></table></div>
       <div class="grid-2" style="margin-top:20px">
         <div class="card"><h3>Courriers</h3><p class="small muted">Laissez vide pour afficher « à définir ». Le tarif La Poste s'ajoute aux envois par courrier.</p>${[["service", LETTER_SERVICE.label, Store.letterServicePrice()], ...Object.entries(LETTER_TARIFS).filter(([, t]) => t.postal).map(([k, t]) => [k, "Supplément " + t.label.toLowerCase(), Store.letterPrice(k)])].map(([k, label, p]) => `<div class="field" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="small">${esc(label)}</span><input type="number" min="0" step="0.1" value="${p ?? ""}" placeholder="à définir" data-l="${k}" aria-label="${esc(label)}" style="width:110px;padding:6px 8px"></div>`).join("")}</div>
         <div class="card"><h3>Rendez-vous</h3>${RDV_DURATIONS.map(r => `<div class="field" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span class="small">${esc(r.label)}</span>${num(Store.rdvPrice(r.id), `data-r="${r.id}" aria-label="${esc(r.label)}"`)}</div>`).join("")}</div></div>`;
@@ -503,6 +506,7 @@ Views.admin = (el, [tab, sub], query) => {
     pane.querySelectorAll("[data-p]").forEach(i => i.onchange = () => save(`dem:${i.dataset.p}:${i.dataset.f}`, v(i)));
     pane.querySelectorAll("[data-l]").forEach(i => i.onchange = () => save(`letter:${i.dataset.l}`, i.value.trim() === "" ? null : v(i)));
     pane.querySelectorAll("[data-r]").forEach(i => i.onchange = () => save(`rdv:${i.dataset.r}`, v(i)));
+    if (typeof Devis !== "undefined") Devis.tarifsPane(pane);
   }
 };
 
@@ -546,7 +550,11 @@ async function teamPane(pane) {
   const reload = () => teamPane(pane);
   const admin = Store.isAdmin();
   const ROLE = (p) => p.role === "gerant" ? "Gérant" : p.gender === "f" ? "Conseillère" : "Conseiller";
-  pane.innerHTML = `<div class="card team-card save-card">
+  pane.innerHTML = `${admin ? `<div class="card team-card">
+      <h3 style="margin-top:0">${ico("flask-conical")} Faire un test client</h3>
+      <p class="small muted" style="margin:0 0 10px">Ouvre le site client dans un nouvel onglet, connecté comme « Client TEST ». Ses demandes ne sont visibles que par vous : aucune alerte, aucun e-mail, aucun conseiller dérangé. Vous pouvez y répondre ici, comme un conseiller.</p>
+      <button class="btn btn-primary btn-sm" id="testClient">${ico("external-link")} Ouvrir le site en client de test</button></div>` : ""}
+    <div class="card team-card save-card">
       <h3 style="margin-top:0">${ico("hard-drive-download")} Sauvegarde</h3>
       <p class="small muted" style="margin:0 0 10px">Télécharge tous les dossiers dans un seul fichier .zip, rangés par client : conversations lisibles et imprimables, documents et paiements. Rangez-le sur votre ordinateur, une clé USB ou un Drive.</p>
       <button class="btn btn-primary btn-sm" id="saveAll">${ico("download")} Tout sauvegarder</button>
@@ -555,11 +563,15 @@ async function teamPane(pane) {
     </div>
     <div class="card team-card">
       <h3 style="margin-top:0">${ico("users-round")} L'équipe (${people.filter(p => p.active).length})</h3>
+      <p class="small muted" style="margin:0 0 10px">Chacun a sa couleur : elle s'affiche à côté de son nom dans les demandes, les clients et l'historique des dossiers, pour voir d'un coup d'œil qui suit quel client. Les clients ne la voient jamais. Changez-la avec le menu « Couleur ».</p>
       <ul class="team-list">${people.map(p => `<li class="team-row${p.active ? "" : " off"}">
-        <span class="avatar" aria-hidden="true">${esc(((p.first_name || "?")[0] + ((p.last_name || "")[0] || "")).toUpperCase())}</span>
+        <span class="avatar${couleurOk(p.couleur) ? " avatar-c" : ""}" aria-hidden="true"${couleurOk(p.couleur) ? ` style="--pc:${p.couleur}"` : ""}>${esc(((p.first_name || "?")[0] + ((p.last_name || "")[0] || "")).toUpperCase())}</span>
         <span class="team-who"><strong>${esc(p.first_name || "")} ${esc(p.last_name || "")}</strong>
           <span class="small muted">${ROLE(p)}${p.login ? " · identifiant <code>" + esc(p.login) + "</code>" : ""}</span>
-          ${p.active ? "" : `<span class="badge warn">Désactivé</span>`}</span>
+          ${p.active ? "" : `<span class="badge warn">Désactivé</span>`}
+          <label class="team-coul small">${pastille(p.couleur)}<span>Couleur</span>
+            <select data-coul="${p.id}" aria-label="Couleur de ${esc(p.first_name || "")}">${COULEURS.map(x => `<option value="${x.c}" ${x.c === p.couleur ? "selected" : ""}>${x.nom}${people.some(o => o.id !== p.id && o.active && o.couleur === x.c) ? " (déjà prise)" : ""}</option>`).join("")}</select></label></span>
+        ${p.id !== me.id && p.active && typeof Equipe !== "undefined" ? `<span class="team-ecrire"><button class="btn btn-primary btn-sm" data-ecrire="${p.id}">${ico("message-circle")} Écrire à ${esc(p.first_name || "ce collègue")}</button></span>` : ""}
         ${p.id === me.id || (p.role === "gerant" && !admin) ? "" : `<span class="team-acts">
           ${admin && p.active ? `<button class="btn btn-ghost btn-sm" data-role="${p.id}" data-v="${p.role === "gerant" ? "conseiller" : "gerant"}">${p.role === "gerant" ? ico("shield-minus") + " Retirer gérant" : ico("shield-plus") + " Nommer gérant"}</button>` : ""}
           <button class="btn btn-ghost btn-sm" data-pw="${p.id}">${ico("key-round")} Changer le mot de passe</button>
@@ -580,6 +592,30 @@ async function teamPane(pane) {
       <button class="btn btn-primary">${ico("user-plus")} Créer le compte</button>
     </form>${qrCard()}`;
   const $ = (s) => pane.querySelector(s);
+  // « Écrire » : ouvre la conversation à deux déjà prévue dans Messages de l'équipe
+  pane.querySelectorAll("[data-ecrire]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const { data: tid, error } = await sb.rpc("team_duo", { p_other: b.dataset.ecrire });
+    b.disabled = false;
+    if (error || !tid) return toast(error?.message || "Conversation impossible");
+    location.hash = "#/admin/messages/" + tid;
+  });
+  pane.querySelectorAll("[data-coul]").forEach(sel => sel.onchange = async () => {
+    const { error } = await sb.rpc("couleur_choisir", { p_id: sel.dataset.coul, p_couleur: sel.value });
+    if (error) { toast("Changement impossible : " + error.message); return reload(); }
+    toast("Couleur enregistrée"); reload();
+  });
+  if ($("#testClient")) $("#testClient").onclick = async () => {
+    const b = $("#testClient"); b.disabled = true;
+    const w = window.open("about:blank", "_blank"); // ouvert tout de suite (sinon le navigateur le bloque)
+    try {
+      const r = await teamCall({ action: "test_client" });
+      localStorage.setItem("pd_test_th", r.token_hash);
+      const url = new URL("../#/compte", location.href).href;
+      if (w) w.location.href = url; else location.href = url;
+    } catch (e) { if (w) w.close(); toast(e.message || "Test impossible pour le moment"); }
+    finally { b.disabled = false; }
+  };
   $("#saveAll").onclick = async () => {
     const b = $("#saveAll"), step = $("#saveStep"); b.disabled = true;
     try {

@@ -8,6 +8,9 @@ const SUPABASE_KEY = "sb_publishable_nYdzIYS4GJZ4X45evUYKSQ_KcIoM1WF";
 /* Offres payantes (formules, panier, tarifs, rendez-vous payants, offre entreprises).
    false = cachées partout : le site est entièrement gratuit pour l'instant. */
 const PAID_OFFERS = false;
+/* Bouton « Faire un devis » des conseillers : caché tant que les clés Stripe ne sont pas en place
+   (sinon le client accepterait un devis qu'il ne peut pas payer). Mettre true quand Stripe est prêt. */
+const DEVIS_ACTIF = false;
 
 /* Adresse publique du site (pour le QR code du back-office) */
 const SITE_URL = "https://addabel31-creator.github.io/papiers-et-demarches/";

@@ -1609,3 +1609,67 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .fiche-notes li { border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; }
 .fiche-notes p { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 600px) { .fiche-grid { grid-template-columns: 1fr; } .fiche-dl { grid-template-columns: 1fr; } .fiche-dl dd { margin-bottom: 6px; } }
+
+/* Appareils reconnus (Mon compte) */
+.apps-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.apps-liste li { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid var(--rule); border-radius: 10px; padding: 10px 12px; }
+
+/* Propositions d'adresses */
+.adr-zone { position: relative; }
+.adr-liste { position: absolute; left: 0; right: 0; z-index: 70; margin: 4px 0 0; padding: 4px; list-style: none; background: var(--bg, #fff); border: 1px solid var(--rule); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); max-height: 300px; overflow-y: auto; }
+.adr-liste li { display: flex; gap: 8px; align-items: flex-start; padding: 10px; border-radius: 8px; cursor: pointer; min-height: 44px; }
+.adr-liste li[aria-selected="true"], .adr-liste li:hover { background: var(--accent-soft, #e6f2f0); }
+.adr-liste li svg { flex: none; margin-top: 2px; }
+
+/* Bande « Mode test » (client de test de l'administrateur) */
+.bande-test { position: sticky; top: 0; z-index: 80; display: flex; gap: 8px; align-items: center; justify-content: center; padding: 8px 12px; background: #5b2a86; color: #fff; font-size: .95rem; text-align: left; }
+.bande-test svg { flex: none; }
+
+/* ---------- Devis ---------- */
+.devis-card { max-width: 340px; width: 100%; }
+.devis-lignes { list-style: none; margin: 4px 0 0; padding: 0; width: 100%; display: grid; gap: 4px; }
+.devis-lignes li { display: flex; justify-content: space-between; gap: 12px; font-size: .95rem; }
+.devis-lignes li strong { white-space: nowrap; }
+.devis-total { display: flex; justify-content: space-between; align-items: baseline; width: 100%; border-top: 1px solid var(--rule); padding-top: 6px; margin-top: 2px; }
+.dv-liste { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 2px; }
+.dv-liste > li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+.dv-ligne { display: flex; align-items: center; gap: 10px; width: 100%; cursor: pointer; }
+.dv-ligne > span { flex: 1; }
+.dv-ligne strong { white-space: nowrap; }
+.dv-groupe { font-size: 1rem; margin: 14px 0 4px; display: flex; gap: 6px; align-items: center; }
+.dv-autres summary { cursor: pointer; padding: 10px 0; font-weight: 600; }
+.dv-pied { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--rule); background: var(--paper); position: sticky; bottom: 0; }
+.dv-ta-acts { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+.dv-ta-add { display: grid; grid-template-columns: 2fr 1fr 1.4fr auto; gap: 10px; align-items: end; margin-top: 12px; }
+.dt-bloc { display: grid; gap: 8px; margin: 0 0 10px; }
+.dt-item { border: 1px solid #e5c98f; border-radius: 10px; padding: 10px 12px; background: #fdf8ec; }
+.dt-item.ok { border-color: var(--rule); background: var(--accent-soft); }
+.dt-desc { margin: 4px 0 6px; }
+.dt-portee { border: 0; padding: 0; margin: 6px 0; display: grid; gap: 4px; }
+@media (max-width: 640px) {
+  .dv-ta-add { grid-template-columns: 1fr 1fr; }
+  .dv-ta-add .btn { grid-column: 1 / -1; }
+  .dv-liste > li { flex-wrap: wrap; }
+}
+
+/* ---------- Couleur de chaque conseiller ---------- */
+.pastille { display: inline-block; width: .8em; height: .8em; border-radius: 50%; background: var(--pc); margin: 0 .35em 0 .25em; vertical-align: -.05em; flex: none; box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 2.5px var(--pc); }
+.avatar.avatar-c { background: var(--pc); color: #fff; }
+.team-coul { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; }
+.team-coul select { width: auto; min-width: 0; padding: 4px 28px 4px 8px; font-size: .9rem; }
+
+/* ---------- Demandes des gérants à l'administrateur ---------- */
+.sup-types { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.sup-types legend { margin-bottom: 6px; }
+.sup-type input { position: absolute; opacity: 0; }
+.sup-type span { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--rule); border-radius: 999px; cursor: pointer; }
+.sup-type input:checked + span { border-color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.sup-type input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sup-list { list-style: none; margin: 0; padding: 0; }
+.sup-etat select { width: auto; padding: 4px 28px 4px 8px; margin-left: 6px; }
+.sup-fil { list-style: none; margin: 14px 0; padding: 0; display: grid; gap: 10px; }
+.sup-fil li { padding: 10px 12px; border-radius: 12px; background: var(--bg, #f6f6f4); border: 1px solid var(--rule); max-width: 90%; }
+.sup-fil li.moi { justify-self: end; background: var(--accent-soft); }
+.sup-fil li p { margin: 4px 0 0; }
+.team-ecrire { display: flex; margin-top: 6px; }
+.nom-oblig { width: min(460px, calc(100vw - 32px)); }

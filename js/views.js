@@ -603,6 +603,7 @@ Views.tarifs = (el, params, query) => {
     const ligne = el.querySelector("#tarif-" + CSS.escape(cible));
     if (ligne) { ligne.style.background = "var(--accent-soft)"; ligne.scrollIntoView({ block: "center" }); }
   });
+  if (typeof Devis !== "undefined") Devis.tarifsPublic(el);
 };
 
 /* ---------------- Entreprises ---------------- */

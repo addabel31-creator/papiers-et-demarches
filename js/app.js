@@ -77,6 +77,16 @@
     if (STAFF && params.get("type") === "recovery") { try { sessionStorage.setItem("pd_staff_recovery", "1"); } catch {} }
     // Lien de réinitialisation retombé sur le site client : on le renvoie à l'espace conseiller
     if (!STAFF && params.get("type") === "recovery") { location.replace("conseiller/" + h); return; }
+    // Lien qui n'a pas été demandé depuis cet appareil : on demande avant d'ouvrir le compte
+    // (évite d'être connecté à l'insu de soi sur le compte de quelqu'un d'autre)
+    let demande = 0; try { demande = Number(localStorage.getItem("pd_magic_pending") || 0); } catch {}
+    if (!STAFF && access && Date.now() - demande > 2 * 3600e3) {
+      history.replaceState(null, "", location.pathname + location.search);
+      // Le serveur vérifie le lien avant qu'on affiche à qui il appartient
+      let qui = ""; try { const { data } = await sb.auth.getUser(access); qui = data?.user?.email || ""; } catch {}
+      if (!qui) { authReturn = false; toast("Ce lien a expiré ou a déjà servi. Demandez-en un nouveau."); return; }
+      if (!confirm(`Ouvrir l'espace de ${qui} sur cet appareil ?`)) { authReturn = false; return; }
+    }
     try { localStorage.setItem("pd_magic_pending", String(Date.now())); } catch {}
     history.replaceState(null, "", location.pathname + location.search);
     if (access && refresh) { try { await sb.auth.setSession({ access_token: access, refresh_token: refresh }); } catch (e) { console.error(e); } }
@@ -238,7 +248,58 @@
   window.addEventListener("hashchange", route);
   // Premier affichage : on attend les données (session, tarifs, dossiers…)
   app.innerHTML = '<p class="muted" style="padding:40px 0">Chargement…</p>';
-  consumeAuthReturn().then(() => Store.load()).catch(e => { console.error(e); toast("Connexion au serveur impossible, réessayez dans un instant"); })
+  // Client de test : l'administrateur a ouvert ce site depuis l'espace conseiller (jeton à usage unique)
+  async function entreeTest() {
+    if (STAFF) return;
+    let th = ""; try { th = localStorage.getItem("pd_test_th") || ""; localStorage.removeItem("pd_test_th"); } catch {}
+    if (!th) return;
+    const { error } = await sb.auth.verifyOtp({ token_hash: th, type: "email" });
+    if (error) toast("Le test n'a pas pu démarrer : relancez-le depuis l'espace conseiller");
+    else try { localStorage.removeItem("pd_appareil"); } catch {}
+  }
+  function bandeTest() {
+    const t = !STAFF && Store.me()?.test;
+    let b = document.getElementById("bandeTest");
+    if (!t) { if (b) b.remove(); return; }
+    if (b) return;
+    b = document.createElement("div"); b.id = "bandeTest"; b.className = "bande-test"; b.setAttribute("role", "status");
+    b.innerHTML = `${ico("flask-conical")} <span><strong>Mode test</strong> : vous êtes le client de test. Rien n'est envoyé à l'équipe.</span>`;
+    document.body.prepend(b);
+  }
+  document.addEventListener("store:change", bandeTest);
+  /* Prénom et nom obligatoires : un compte client sans nom le complète avant tout */
+  let nomOuvert = false;
+  async function nomObligatoire() {
+    const me = Store.me();
+    if (STAFF || nomOuvert || !me || me.role !== "client" || ((me.first || "").trim() && (me.last || "").trim())) return;
+    nomOuvert = true;
+    let pre = {}; try { const o = JSON.parse(localStorage.getItem("pd_noms") || "null"); if (o && String(o.email).toLowerCase() === String(me.email).toLowerCase()) pre = o; } catch {}
+    const d = document.createElement("dialog"); d.className = "pay-dialog nom-oblig"; d.setAttribute("aria-labelledby", "nomT");
+    d.innerHTML = `<form method="dialog" class="stack" novalidate>
+        <h2 id="nomT" style="margin:0">Votre prénom et votre nom</h2>
+        <p class="muted" style="margin:0">Votre conseiller en a besoin pour s'occuper de vos démarches. Écrivez-les comme sur vos papiers officiels.</p>
+        <div class="field"><label for="nomF">Prénom</label><input id="nomF" autocomplete="given-name" maxlength="60" value="${esc(me.first || pre.first || "")}"></div>
+        <div class="field"><label for="nomL">Nom</label><input id="nomL" autocomplete="family-name" maxlength="60" value="${esc(me.last || pre.last || "")}"></div>
+        <button class="btn btn-primary btn-block">Enregistrer</button></form>`;
+    document.body.appendChild(d);
+    d.addEventListener("cancel", (e) => e.preventDefault()); // obligatoire : pas de fermeture avec Échap
+    d.querySelector("form").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = d.querySelector("#nomF").value.trim(), l = d.querySelector("#nomL").value.trim();
+      if (!f || !l) return toast("Indiquez votre prénom et votre nom");
+      const b = d.querySelector("button"); b.disabled = true;
+      const { error } = await sb.rpc("profil_nommer", { p_first: f, p_last: l });
+      if (error) { b.disabled = false; return toast("Enregistrement impossible, réessayez"); }
+      try { localStorage.removeItem("pd_noms"); } catch {}
+      d.close(); d.remove(); nomOuvert = false;
+      toast("Merci, c'est enregistré");
+      await Store.load();
+    };
+    d.showModal();
+    (d.querySelector("#nomF").value ? d.querySelector("#nomL") : d.querySelector("#nomF")).focus();
+  }
+  document.addEventListener("store:change", nomObligatoire);
+  entreeTest().then(consumeAuthReturn).then(() => Store.load()).catch(e => { console.error(e); toast("Connexion au serveur impossible, réessayez dans un instant"); })
     .finally(() => {
       header();
       if (authReturn && !Store.me()) { toast("Ce lien a expiré ou a déjà servi. Demandez-en un nouveau avec « Mot de passe oublié ? »."); try { localStorage.removeItem("pd_magic_pending"); sessionStorage.removeItem("pd_staff_recovery"); } catch {} location.hash = STAFF ? "#/admin" : "#/compte"; }
