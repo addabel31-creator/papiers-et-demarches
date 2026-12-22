@@ -502,12 +502,33 @@ const Scan = (() => {
     const vif = []; for (let i = 0; i < N; i += 97) vif.push(Math.max(d[i * 4] / kr, d[i * 4 + 1] / kg, d[i * 4 + 2] / kb));
     vif.sort((m, n) => m - n);
     const doux = Math.min(.97 / Math.max(60, vif[Math.floor(vif.length * .95)]), 1.3 / 255);
+    // e) éclairage égal d'un bord à l'autre, comme sous un scanner : pente générale de la lumière sur le fond
+    //    (un plan ajusté sur les zones de fond, sans les photos ni les dessins), corrigée sans jamais dépasser +45 %
+    const med = sorted[sorted.length >> 1], S = [0, 0, 0, 0, 0, 0, 0, 0, 0]; // n, x, y, xx, yy, xy, v, xv, yv
+    for (let y = 0; y < sh; y++) for (let xx = 0; xx < sw; xx++) { const v = bg[y * sw + xx]; if (v < med * .65 || v > med * 1.4) continue;
+      const a = xx / sw - .5, b = y / sh - .5; [1, a, b, a * a, b * b, a * b, v, a * v, b * v].forEach((q, j) => { S[j] += q; }); }
+    const nn = S[0] || 1, mx = S[1] / nn, my = S[2] / nn, mv = S[6] / nn, vx = S[3] / nn - mx * mx, vy = S[4] / nn - my * my, vxy = S[5] / nn - mx * my,
+      cx = S[7] / nn - mx * mv, cy = S[8] / nn - my * mv, det = vx * vy - vxy * vxy;
+    const px = det > 1e-6 ? (cx * vy - cy * vxy) / det : 0, py = det > 1e-6 ? (cy * vx - cx * vxy) / det : 0;
+    const plan = (a, b) => mv + px * (a - mx) + py * (b - my), clairMax = Math.max(plan(-.5, -.5), plan(.5, -.5), plan(-.5, .5), plan(.5, .5));
+    const egal = (xx, y) => Math.min(1.45, Math.max(1, clairMax / Math.max(1, plan(xx / W - .5, y / H - .5))));
+    // f) encre bien noire : le noir de la page est son 1 % le plus sombre (dans des limites raisonnables)
+    const lum = (p, xx, y, w) => w / bgAt(bg, xx, y) + (1 - w) * doux * egal(xx, y), ech = [];
+    for (let y = 0; y < H; y += 9) for (let xx = 0; xx < W; xx += 9) { const p = y * W + xx; ech.push(L[p] * lum(p, xx, y, bgAt(pap, xx, y))); }
+    ech.sort((m, n) => m - n);
+    const noir0 = Math.min(.2, Math.max(.04, ech[Math.floor(ech.length * .01)] || 0));
     for (let y = 0; y < H; y++) for (let xx = 0; xx < W; xx++) {
       const p = y * W + xx, i = p * 4, w = bgAt(pap, xx, y);
-      const n = Math.max(0, L[p] + (L[p] - Lb[p]) * .4) * (w / bgAt(bg, xx, y) + (1 - w) * doux);
-      const encre = Math.pow(Math.min(1, Math.max(0, (n - .04) / .89)), 1.12), mL = 255 * (w * encre + (1 - w) * Math.min(1, n));
+      const n = Math.max(0, L[p] + (L[p] - Lb[p]) * .5) * lum(p, xx, y, w);
       // même éclaircissement pour les trois couleurs : la teinte ne change pas
-      const R = d[i] / kr, G = d[i + 1] / kg, B = d[i + 2] / kb, f = mL / (R * .299 + G * .587 + B * .114 || 1);
+      const R = d[i] / kr, G = d[i + 1] / kg, B = d[i + 2] / kb, M = Math.max(R, G, B) || 1;
+      // le noir renforcé ne vaut que pour l'encre : un tampon rouge ou bleu reste vif
+      const vive = Math.min(1, Math.max(0, ((M - Math.min(R, G, B)) / M - .25) / .3)), noir = noir0 + (.02 - noir0) * vive;
+      const encre = Math.pow(Math.min(1, Math.max(0, (n - noir) / (.93 - noir))), 1.12);
+      // fond coloré : seuls les tons sombres descendent vers le noir, les couleurs moyennes et claires restent justes
+      const nc = Math.min(1, n), fonce = Math.max(0, nc - noir * Math.max(0, 1 - nc / .5));
+      const mL = 255 * (w * encre + (1 - w) * fonce);
+      const f = mL / (R * .299 + G * .587 + B * .114 || 1);
       let e0 = (R * f - mL) * 1.05, e1 = (G * f - mL) * 1.05, e2 = (B * f - mL) * 1.05;
       const haut = Math.max(e0, e1, e2), k = mL + haut > 255 ? (255 - mL) / haut : 1; // jamais de couleur « brûlée »
       d[i] = mL + e0 * k; d[i + 1] = mL + e1 * k; d[i + 2] = mL + e2 * k;
