@@ -359,8 +359,26 @@ const LOC = () => typeof I18n !== "undefined" ? I18n.locale() : "fr-FR";
 function toast(msg) {
   const t = document.getElementById("toast");
   t.textContent = msg; t.classList.add("show");
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2600);
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), Math.min(7000, Math.max(3000, String(msg).length * 70))); // le temps de lire
 }
+/* Retour après un envoi : la personne doit toujours savoir si c'est parti.
+   - etat() : petit « ✓ Envoyé » sous un message ;
+   - confirmer() : la fenêtre d'envoi devient une confirmation, qui reste jusqu'à « Fermer » ;
+   - pareil() : deux textes identiques (majuscules, accents et espaces ignorés), pour éviter les doubles demandes. */
+const Retour = {
+  etat: () => ` <span class="msg-etat">${ico("check")} <span>Envoyé</span></span>`,
+  quand: (iso) => new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }),
+  pareil: (a, b) => { const n = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, " ").trim(); return n(a) === n(b); },
+  confirmer(d, titre, attente, texte, lien) {
+    d.innerHTML = `<div class="stack retour-ok" role="status"><h3>${ico("circle-check")} ${esc(titre)}</h3>
+      <p class="retour-attente">${ico("hourglass")} <strong>${esc(attente)}</strong></p><p class="small muted" style="margin:0">${esc(texte)}</p>
+      <div class="btn-row">${lien ? `<a class="btn btn-ghost" href="${esc(lien.href)}">${esc(lien.label)}</a>` : ""}<button type="button" class="btn btn-primary" data-fini>Fermer</button></div></div>`;
+    if (window.lucide) lucide.createIcons();
+    const fin = () => { if (d.open) d.close(); d.remove(); };
+    d.querySelector("[data-fini]").onclick = fin; d.querySelector("a")?.addEventListener("click", fin);
+    d.querySelector("[data-fini]").focus();
+  },
+};
 const STATUS_BADGE = {
   "nouveau": "accent", "en cours": "", "pièces manquantes": "warn", "déposé": "", "terminé": "ok",
   "confirmé": "ok", "en attente de paiement": "warn", "annulé": "grey", "réalisé": "ok",

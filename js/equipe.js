@@ -90,6 +90,10 @@ const Equipe = (() => {
   }
   async function askGerant(c, reload) {
     const gs = await gerants();
+    // Ce que j'ai déjà demandé sur ce dossier : prix sans réponse, et dernière demande d'aide
+    const prix = (c.demandesTarif || []).filter(x => x.statut === "en attente");
+    const { data: aides } = await sb.from("team_messages").select("thread_id,body,created_at").eq("chat_link", c.id).eq("author", me()).order("created_at", { ascending: false }).limit(20);
+    const aide = (aides || []).find(x => x.body && !x.body.startsWith("Demande de tarif : "));
     const d = document.createElement("dialog");
     d.className = "pay-dialog dg-dialog";
     d.innerHTML = `<form class="stack" novalidate><h3>Demander à mon gérant</h3>
@@ -97,6 +101,7 @@ const Equipe = (() => {
       <fieldset class="dt-portee"><legend class="small">Votre demande concerne…</legend>
         <label class="check"><input type="radio" name="dg" value="tarif" checked> <span>Un prix qui manque</span></label>
         <label class="check"><input type="radio" name="dg" value="aide" ${gs.length ? "" : "disabled"}> <span>De l'aide ou un avis sur ce dossier</span></label></fieldset>
+      <div data-dg-deja></div>
       ${gs.length ? "" : `<p class="small muted" style="margin:0">Aucun gérant n'est nommé pour l'instant : une demande de prix part à l'administrateur.</p>`}
       ${gs.length > 1 ? `<div class="field" data-dg-qui hidden><label for="dgQ">Quel gérant ?</label><select id="dgQ">${gs.map(g => `<option value="${esc(g.id)}">${esc(g.first_name || "Gérant")}</option>`).join("")}</select></div>` : ""}
       <div class="field"><label for="dgT">Votre demande</label><textarea id="dgT" rows="3" maxlength="500"></textarea></div>
@@ -107,6 +112,10 @@ const Equipe = (() => {
     const type = () => $("input[name=dg]:checked").value;
     const maj = () => {
       const q = $("[data-dg-qui]"); if (q) q.hidden = type() !== "aide";
+      $("[data-dg-deja]").innerHTML = type() === "tarif"
+        ? prix.map(x => `<p class="deja">${ico("hourglass")} <span><strong>Déjà envoyée, en attente de la réponse du gérant</strong><br>« ${esc(x.description)} », le ${esc(Retour.quand(x.created_at))}</span></p>`).join("")
+        : aide ? `<p class="deja">${ico("check")} <span><strong>Votre dernière demande d'aide est bien envoyée</strong><br>« ${esc(aide.body.slice(0, 140))} », le ${esc(Retour.quand(aide.created_at))}. <a href="#/admin/messages/${esc(aide.thread_id)}">Voir dans Équipe</a></span></p>` : "";
+      $("[data-dg-deja] a")?.addEventListener("click", () => fermer());
       $("#dgT").placeholder = type() === "tarif" ? "Ex. : traduction d'un acte de naissance pour la préfecture" : "Ex. : la CAF demande un papier que le client n'a pas, que faire ?";
     };
     d.querySelectorAll("input[name=dg]").forEach(r => r.onchange = maj); maj();
@@ -117,12 +126,17 @@ const Equipe = (() => {
       e.preventDefault(); err("");
       const t = $("#dgT").value.trim();
       if (t.length < 3) { err("Écrivez votre demande en quelques mots."); $("#dgT").focus(); return; }
-      const b = $(".btn-primary"); b.disabled = true;
+      const tarif = type() === "tarif";
+      if (tarif ? prix.some(x => Retour.pareil(x.description, t)) : aide && Retour.pareil(aide.body, t)) { err("Vous avez déjà envoyé cette demande : inutile de la renvoyer."); return; }
+      const b = $(".btn-primary"); if (b.disabled) return; b.disabled = true; b.innerHTML = "Envoi en cours…";
       try {
-        if (type() === "tarif") { await demanderTarif(c.id, t); toast("Demande de prix envoyée : la réponse s'affichera dans ce dossier"); }
-        else { await ecrireDossier($("#dgQ")?.value || gs[0].id, c.id, t); toast("Demande envoyée : la réponse arrivera dans « Équipe »"); }
-        fermer(); if (reload) await reload(true);
-      } catch (x) { console.error(x); err("La demande n'est pas partie. Vérifiez votre connexion, puis réessayez."); b.disabled = false; }
+        const qui = $("#dgQ")?.value || gs[0]?.id;
+        const tid = tarif ? await demanderTarif(c.id, t) : await ecrireDossier(qui, c.id, t);
+        const dest = gs.length ? "gérant" : "administrateur";
+        if (tarif) Retour.confirmer(d, "Demande envoyée", gs.length ? "En attente de la réponse du gérant" : "En attente de la réponse de l'administrateur", "La réponse s'affichera dans ce dossier, au-dessus des messages. Inutile de renvoyer la demande.");
+        else Retour.confirmer(d, "Demande envoyée", "En attente de la réponse du " + dest, "La réponse arrivera dans « Équipe ». Inutile de renvoyer la demande.", { href: "#/admin/messages/" + tid, label: "Voir ma demande" });
+        if (reload) await reload(true);
+      } catch (x) { console.error(x); err("La demande n'est pas partie. Vérifiez votre connexion, puis réessayez."); if (b.isConnected) { b.disabled = false; b.innerHTML = ico("send") + " Envoyer"; if (window.lucide) lucide.createIcons(); } }
     };
     d.showModal(); $("#dgT").focus();
   }
@@ -140,6 +154,7 @@ const Equipe = (() => {
     if (e2) throw new Error("Le fichier n'a pas pu être envoyé");
   }
 
+  let envoiEq = false; // un envoi à la fois
   async function mount(pane, openId) {
     const here = location.hash;
     const team = await Chat.team();
@@ -180,7 +195,7 @@ const Equipe = (() => {
             <span class="msg-file-name">${ico("paperclip")} ${esc(a.name || "Fichier")}</span>
             <div class="msg-file-acts"><a class="btn btn-ghost btn-sm" data-doc="${esc(a.path)}" target="_blank" rel="noopener">${ico("eye")} Ouvrir</a></div></div>` : "";
           return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${m.chat_link ? linkCard(m.chat_link) : ""}${file}${m.body ? `<div class="msg-bubble">${esc(m.body).replace(/\n/g, "<br>")}</div>` : ""}
-            <span class="msg-meta">${mine ? esc(first[me()] || "Vous") + " (vous)" : esc(first[m.author] || "Ancien collègue")} · ${hour(m.created_at)}</span></li>`;
+            <span class="msg-meta">${mine ? esc(first[me()] || "Vous") + " (vous)" : esc(first[m.author] || "Ancien collègue")} · ${hour(m.created_at)}${mine ? Retour.etat() : ""}</span></li>`;
         }).join("");
         const pend = draft?.thread === cur.id ? draft.chat_link : null;
         main = `<div class="card chat-box team-box">
@@ -219,11 +234,20 @@ const Equipe = (() => {
         e.preventDefault();
         const body = ta.value.trim(), link = draft?.thread === cur.id ? draft.chat_link : null;
         if (!body && !link) return;
-        const btn = f.querySelector(".btn-primary"); btn.disabled = true;
-        const { error } = await sb.from("team_messages").insert({ thread_id: cur.id, body, ...(link ? { chat_link: link } : {}) });
-        btn.disabled = false;
-        if (error) return toast("Message non envoyé, réessayez");
-        ta.value = ""; if (link) draft = null;
+        const btn = f.querySelector(".btn-primary"); if (btn.disabled || envoiEq) return; btn.disabled = true; envoiEq = true;
+        const fil = pane.querySelector(".chat-thread"); fil.querySelectorAll("[data-suivi]").forEach(n => n.remove());
+        fil.insertAdjacentHTML("beforeend", `<li class="msg mine msg-envoi" data-suivi role="status"><div class="msg-bubble">${esc(body || "Dossier").replace(/\n/g, "<br>")}</div><span class="msg-meta">Envoi en cours…</span></li>`);
+        fil.lastElementChild.scrollIntoView({ block: "nearest" }); ta.value = "";
+        let error; try { ({ error } = await sb.from("team_messages").insert({ thread_id: cur.id, body, ...(link ? { chat_link: link } : {}) })); } catch (x) { error = x; }
+        envoiEq = false; btn.disabled = false;
+        if (error) {
+          console.error(error);
+          const t2 = pane.querySelector("#teamInput"), f2 = pane.querySelector(".chat-thread"); if (t2 && !t2.value) t2.value = body;
+          f2?.querySelectorAll("[data-suivi]").forEach(n => n.remove());
+          f2?.insertAdjacentHTML("beforeend", `<li class="msg mine msg-rate" data-suivi role="alert">${ico("triangle-alert")} <span>Message non envoyé. Votre texte est gardé dans la case : réessayez.</span></li>`);
+          f2?.lastElementChild.scrollIntoView({ block: "nearest" }); return;
+        }
+        if (link) draft = null;
         draw(true);
       };
       const fin = f.querySelector("[data-tfile-in]");

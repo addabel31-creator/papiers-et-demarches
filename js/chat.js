@@ -25,7 +25,7 @@ const Chat = (() => {
   const badge = (st) => `<span class="badge chat-badge ${STATUS[st]?.cls || ""}">${esc(STATUS[st]?.label || st)}</span>`;
 
   /* ---- Accès à la base ---- */
-  const fail = (error, msg) => { if (error) { console.error(error); throw new Error(msg); } };
+  const fail = (error, msg) => { if (error) { console.error(error); throw new Error(horsLigne(error) ? "Pas de connexion internet : rien n'est parti. Réessayez dans un instant." : msg); } };
   async function list() {
     const { data, error } = await sb.from("chats").select("*").order("updated_at", { ascending: false });
     fail(error, "Impossible de charger les conversations");
@@ -535,6 +535,25 @@ const Chat = (() => {
     if (change) redraw();
   }
 
+  /* Envoi en cours ou raté, par conversation : gardé ici pour rester affiché même si la page se redessine */
+  const suivi = new Map();
+  const ligneSuivi = (id) => {
+    const v = suivi.get(id); if (!v) return "";
+    return v.rate ? `<li class="msg mine msg-rate" data-suivi role="alert">${ico("triangle-alert")} <span>${esc(v.rate)}</span></li>`
+      : `<li class="msg mine msg-envoi" data-suivi role="status"><div class="msg-bubble" dir="auto">${v.doc ? `${ico("file-text")} <span>${esc(v.doc)}</span>` : `<span translate="no">${esc(v.texte).replace(/\n/g, "<br>")}</span>`}</div><span class="msg-meta">Envoi en cours…</span></li>`;
+  };
+  function suivre(root, id, v) {
+    if (v) suivi.set(id, v); else suivi.delete(id);
+    root.querySelectorAll("[data-suivi]").forEach(n => n.remove());
+    const fil = root.querySelector(".chat-thread"); if (!fil || !v) return;
+    fil.querySelector(".chat-attente")?.remove();
+    fil.insertAdjacentHTML("beforeend", ligneSuivi(id));
+    if (window.lucide) lucide.createIcons();
+    fil.lastElementChild.scrollIntoView({ block: "nearest" });
+  }
+  const enCours = (id) => { const v = suivi.get(id); return !!v && !v.rate; };
+  const horsLigne = (e) => !navigator.onLine || /fetch|network|load failed/i.test(e?.message || "");
+
   function thread(c, staff, clientName) {
     const me = Store.s.user;
     const first = { id: "q", from_staff: false, author: c.client, body: c.question, lang: c.question_lang, body_fr: c.question_fr, created_at: c.created_at };
@@ -545,25 +564,30 @@ const Chat = (() => {
       const d = day(m.created_at), sep = d !== lastDay ? `<li class="chat-day">${esc(d)}</li>` : "";
       lastDay = d;
       const who = m.from_staff ? (staff && m.author === me ? "Vous" : (staff && c.names?.[m.author]) ? esc(c.names[m.author]) : "Conseiller") : (staff ? esc(clientName || "Client") : "Vous");
+      const meta = `<span class="msg-meta">${who} · ${hour(m.created_at)}${mine ? Retour.etat() : ""}</span>`;
       const doc = m.attachment ? docCard(m, staff, c) : "";
-      if (m.cv_form_id && c.cvForms?.[m.cv_form_id] && typeof CvForm !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${CvForm.card(c.cvForms[m.cv_form_id], staff)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
+      if (m.cv_form_id && c.cvForms?.[m.cv_form_id] && typeof CvForm !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${CvForm.card(c.cvForms[m.cv_form_id], staff)}${meta}</li>`;
       if (m.call_offer_id && c.callOffers?.[m.call_offer_id] && typeof Appel !== "undefined") {
-        if (!callVu.has(m.call_offer_id)) { callVu.add(m.call_offer_id); return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Appel.card(c.callOffers[m.call_offer_id], staff)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`; }
+        if (!callVu.has(m.call_offer_id)) { callVu.add(m.call_offer_id); return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Appel.card(c.callOffers[m.call_offer_id], staff)}${meta}</li>`; }
         const n = Appel.note(m, staff);
-        if (n) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}"><div class="msg-bubble">${ico("phone")} ${esc(n)}</div><span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
+        if (n) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}"><div class="msg-bubble">${ico("phone")} ${esc(n)}</div>${meta}</li>`;
       }
-      if (m.devis_id && typeof Devis !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Devis.carte(m, staff, c)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
-      if (m.payment_id) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${payCard(m, staff, c)}<span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
+      if (m.devis_id && typeof Devis !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Devis.carte(m, staff, c)}${meta}</li>`;
+      if (m.payment_id) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${payCard(m, staff, c)}${meta}</li>`;
       const rp = m.receipt_payment && c.payments?.[m.receipt_payment];
       const rec = rp?.receipt_url ? `<a class="btn btn-ghost btn-sm msg-receipt" href="${esc(rp.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} Ouvrir le reçu</a>` : "";
       const tr = staff && m.body_fr && m.lang && m.lang !== "FR";
       const txt = tr ? m.body_fr : m.body, nom = tr ? esc(LANGUE(m.lang)) : "";
       const trNote = tr ? `<details class="msg-tr"><summary>${ico("languages")} ${m.from_staff ? `Envoyé en ${nom} · voir ce que lit le client` : `Écrit en ${nom} · voir l'original`}</summary><p dir="auto" translate="no">${esc(m.body).replace(/\n/g, "<br>")}</p></details>` : "";
       return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${doc}${m.body ? `<div class="msg-bubble" dir="auto"><span translate="no">${esc(txt).replace(/\n/g, "<br>")}</span>${rec}</div>${trNote}` : ""}
-        <span class="msg-meta">${who} · ${hour(m.created_at)}</span></li>`;
+        ${meta}</li>`;
     }).join("");
     const closed = c.status === "fermé" ? `<li class="chat-closed">${ico("lock")} Dossier clôturé${c.closed_at ? " le " + esc(new Date(c.closed_at).toLocaleDateString(LOC(), { day: "numeric", month: "long", year: "numeric" })) : ""}</li>` : "";
-    return `<ol class="chat-thread" aria-label="Messages">${bubbles}${closed}</ol>`;
+    const der = c.messages[c.messages.length - 1];
+    // Le client a écrit en dernier : on lui dit que c'est bien parti et qu'il n'a rien à refaire
+    const attente = !staff && c.status === "ouvert" && !suivi.has(c.id) && !(der && der.from_staff)
+      ? `<li class="chat-attente">${ico("hourglass")} <span>Bien envoyé. Votre conseiller vous répondra ici : inutile de renvoyer.</span></li>` : "";
+    return `<ol class="chat-thread" aria-label="Messages">${bubbles}${ligneSuivi(c.id)}${attente}${closed}</ol>`;
   }
 
   /* Démarche liée à la conversation (le sujet = titre de la démarche) */
@@ -599,6 +623,7 @@ const Chat = (() => {
         <div class="tpl-panel pay-panel" id="payPanel" role="dialog" aria-label="Demander un paiement" hidden>
           <div class="tpl-head"><strong>Demander un paiement</strong><button type="button" class="btn btn-ghost btn-sm" data-pay-x aria-label="Fermer">${ico("x")}</button></div>
           <div data-stripe-test></div>
+          ${Object.values(c.payments || {}).some(p => p.status === "en attente") ? `<div class="notice">${ico("hourglass")}<p><strong>Une demande de paiement est déjà envoyée</strong> et attend le client. En envoyer une autre lui demandera de payer en plus.</p></div>` : ""}
           <p class="small muted">Le client verra un bouton « Payer » dans la conversation (carte bancaire, via Stripe). Vous serez prévenu dès qu'il a payé.</p>
           <fieldset class="pay-kinds"><legend class="sr-only">Type de paiement</legend>
             <label><input type="radio" name="payKind" value="acompte" checked> Acompte</label>
@@ -709,10 +734,11 @@ const Chat = (() => {
         const choix = await confirmFile(blob, name, Store.isStaff?.() ? "le client" : "votre conseiller", scan);
         if (choix === "change") return pick.click();
         if (choix !== "send") return;
-        toast("Envoi du document…");
+        if (enCours(c.id)) return toast("Un envoi est déjà en cours, patientez");
+        suivre(root, c.id, { doc: "Envoi du document…" });
         const entiere = scan ? await Scan.photoEntiere(file).catch(() => null) : null;
-        await sendDoc(c.id, blob, name, thumb, entiere); toast("Document envoyé"); await reload(true);
-      } catch (err) { toast(err.message); }
+        await sendDoc(c.id, blob, name, thumb, entiere); suivre(root, c.id, null); toast("Document envoyé"); await reload(true);
+      } catch (err) { if (enCours(c.id)) suivre(root, c.id, { rate: err.message }); toast(err.message); }
     };
     const raw = f.querySelector("[data-file-raw]");
     if (raw) f.querySelector("[data-attach]").onclick = () => raw.click();
@@ -726,14 +752,19 @@ const Chat = (() => {
         const choix = await confirmFile(blob, file.name || "Document");
         if (choix === "change") return raw.click();
         if (choix !== "send") return;
-        toast("Envoi du fichier…");
-        await sendDoc(c.id, blob, file.name || "Document", null); toast("Fichier envoyé"); await reload(true);
-      } catch (err) { toast(err.message); }
+        if (enCours(c.id)) return toast("Un envoi est déjà en cours, patientez");
+        suivre(root, c.id, { doc: "Envoi du fichier…" });
+        await sendDoc(c.id, blob, file.name || "Document", null); suivre(root, c.id, null); toast("Fichier envoyé"); await reload(true);
+      } catch (err) { if (enCours(c.id)) suivre(root, c.id, { rate: err.message }); toast(err.message); }
     };
     f.onsubmit = async (e) => {
       e.preventDefault();
       const body = ta.value.trim(); if (!body) return;
+      if (enCours(c.id)) return toast("Un envoi est déjà en cours, patientez");
       const btn = f.querySelector(":scope > button.btn-primary"); btn.disabled = true;
+      // Le message s'affiche tout de suite « Envoi en cours… » et quitte la case : impossible de l'envoyer deux fois
+      suivre(root, c.id, { texte: body }); ta.value = ""; grow();
+      const rendre = () => { const t = root.querySelector("#chatInput") || ta; if (!t.value.trim()) t.value = body; t.dispatchEvent(new Event("input")); const b = root.querySelector("[data-compose] > button.btn-primary"); if (b) b.disabled = false; btn.disabled = false; };
       try {
         // Conseiller → client qui lit dans une autre langue : traduit automatiquement avant l'envoi
         const vers = Store.isStaff() ? c.clientLang : null;
@@ -746,11 +777,11 @@ const Chat = (() => {
             const { error: e2 } = await sb.from("chat_messages").insert({ chat_id: c.id, body: data.texte, body_fr: body, lang: vers });
             fail(e2, "Message non envoyé : la conversation est peut-être fermée");
           } else if (confirm(`Impossible de traduire en ${nom} (${raison}).\n\nEnvoyer le message en français quand même ?`)) await send(c.id, body);
-          else { btn.disabled = false; return; }
+          else { suivre(root, c.id, null); rendre(); return; }
         } else await send(c.id, body);
-        ta.value = ""; await reload(true);
+        suivre(root, c.id, null); await reload(true);
       }
-      catch (err) { toast(err.message); btn.disabled = false; }
+      catch (err) { suivre(root, c.id, { rate: err.message.replace(/\.?$/, ".") + " Votre texte est gardé dans la case." }); rendre(); }
     };
   }
   /* Mise à jour en direct : on garde la position de lecture (page et fil de messages) */
@@ -855,7 +886,8 @@ const Chat = (() => {
     const draw = () => {
       let corps;
       if (topic) {
-        corps = `<p class="chat-topic">${ico("tag")} <strong>${esc(topic)}</strong> <button type="button" class="linklike" data-change>Changer</button></p>
+        const deja = chats.find(x => x.topic === topic && x.status !== "fermé");
+        corps = `${deja ? `<div class="notice">${ico("hourglass")}<p><strong>${deja.status === "demande" ? "Vous avez déjà envoyé une demande sur ce sujet : elle attend un conseiller." : "Vous avez déjà une conversation ouverte sur ce sujet."}</strong> <a href="#/chat/${esc(deja.id)}">Ouvrir la conversation</a></p></div>` : ""}<p class="chat-topic">${ico("tag")} <strong>${esc(topic)}</strong> <button type="button" class="linklike" data-change>Changer</button></p>
           <form class="stack" data-ask>
             <div class="field"><label for="chatQ">Votre message</label>
               <textarea id="chatQ" maxlength="2000" required placeholder="Expliquez simplement ce dont vous avez besoin. Par exemple : j'ai reçu une lettre de la CAF qui me demande de rembourser 400 €, je ne comprends pas pourquoi."></textarea></div>

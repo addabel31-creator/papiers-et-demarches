@@ -157,6 +157,7 @@
       document.querySelector(".staff-header .logo")?.setAttribute("href", adm ? "#/admin/administration" : "#/admin/chat");
       document.querySelector('meta[name="theme-color"]')?.setAttribute("content", adm ? "#4a1d6b" : "#12302c");
       const msgs = document.getElementById("navMsgs"); if (msgs) msgs.hidden = !Store.isStaff();
+      const aide = document.getElementById("navAide"); if (aide) aide.hidden = !Store.isStaff();
       // Qui est connecté : prénom et rôle, toujours visibles en haut
       const who = document.getElementById("staffWho");
       if (who) {

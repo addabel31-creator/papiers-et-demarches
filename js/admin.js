@@ -137,6 +137,7 @@ Views.admin = (el, [tab, sub], query) => {
   if (!PAID_OFFERS && Store.isGerant()) tabs.tarifs = ico("tag") + " Tarifs";
   // Horaires, congés (gérants et administrateur) et maintenance (administrateur)
   if (Store.isGerant() && typeof Ouverture !== "undefined") tabs.ouverture = ico("calendar-clock") + " Ouverture";
+  if (typeof Guide !== "undefined") tabs.aide = ico("book-open") + " Mode d'emploi";
   // Page réservée à l'administrateur
   if (Store.isAdmin()) { delete tabs.notifications; tabs = { administration: ico("shield") + " Administration", ...tabs }; }
   if (tab === "administration" && !Store.isAdmin()) { location.replace("#/admin/chat"); return; }
@@ -174,6 +175,7 @@ Views.admin = (el, [tab, sub], query) => {
   if (tab === "depots" && typeof Boutique !== "undefined") { Boutique.mount(pane); return; }
   if (tab === "outils" && typeof Outils !== "undefined") { Outils.mount(pane, sub || null, query); return; }
   if (tab === "chat") { Chat.admin(pane, sub || null); return; }
+  if (tab === "aide" && typeof Guide !== "undefined") { Guide.mount(pane, sub || null); return; }
   if (tab === "equipe" && Store.isGerant()) { teamPane(pane); return; }
   if (tab === "administration") { administrationPane(pane); return; }
   if (tab === "support" && typeof Support !== "undefined") { Support.mount(pane, sub || null); return; }

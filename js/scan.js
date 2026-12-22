@@ -615,6 +615,22 @@ const Scan = (() => {
     } finally { tache.destroy(); }
   }
 
+  /* Redresse la feuille à partir de la photo d'origine (texte bien net). On ne dessine que le morceau de photo
+     où se trouve la feuille, jamais plus de 12 millions de points : au-delà, l'iPhone peut rendre une image vide
+     (ses photos récentes en font 24 ou 48). q : les 4 coins dans la copie de travail, k : son échelle. */
+  function redresser(img, q, k) {
+    const xs = q.map(p => p[0] / k), ys = q.map(p => p[1] / k), bord = 8;
+    const x0 = Math.max(0, Math.floor(Math.min(...xs) - bord)), y0 = Math.max(0, Math.floor(Math.min(...ys) - bord));
+    const w = Math.max(1, Math.min(img.naturalWidth, Math.ceil(Math.max(...xs) + bord)) - x0), h = Math.max(1, Math.min(img.naturalHeight, Math.ceil(Math.max(...ys) + bord)) - y0);
+    const docLong = Math.max(dist(q[0], q[1]), dist(q[3], q[2]), dist(q[0], q[3]), dist(q[1], q[2])) / k; // en pixels d'origine
+    const kh = Math.min(1, OUT * 1.1 / docLong, Math.sqrt(12e6 / (w * h)));
+    const hi = canvasOf(Math.max(1, Math.round(w * kh)), Math.max(1, Math.round(h * kh))), hx = hi.getContext("2d");
+    hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = "high"; hx.drawImage(img, x0, y0, w, h, 0, 0, hi.width, hi.height);
+    const plat = warp(hi, q.map(([a, b]) => [(a / k - x0) * kh, (b / k - y0) * kh]));
+    if (plat !== hi) hi.width = hi.height = 0; // rend la mémoire tout de suite (elle est comptée sur iPhone)
+    return plat;
+  }
+
   /* La photo entière, avant recadrage : gardée à côté du scan pour que l'équipe puisse refaire le cadrage.
      Allégée (3000 points au plus) et sans les informations cachées de l'appareil (lieu, date…). */
   async function photoEntiere(file) {
@@ -638,18 +654,14 @@ const Scan = (() => {
     const src = canvasOf(Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k));
     const found = await later(() => { src.getContext("2d").drawImage(img, 0, 0, src.width, src.height); return detect(src); });
     let q = found.q, mode = opts.mode || "couleur", flat = null, auto = found.ok;
-    // Redressement à partir de la photo d'origine (pas de la copie réduite) : texte bien net.
-    // On réduit d'abord la photo juste à la taille utile, avec un lissage de qualité.
-    const warpHi = () => {
-      const docLong = Math.max(dist(q[0], q[1]), dist(q[3], q[2]), dist(q[0], q[3]), dist(q[1], q[2])) / k; // en pixels d'origine
-      const kh = Math.min(1, OUT * 1.1 / docLong);
-      const hi = canvasOf(Math.round(img.naturalWidth * kh), Math.round(img.naturalHeight * kh)), hx = hi.getContext("2d");
-      hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = "high"; hx.drawImage(img, 0, 0, hi.width, hi.height);
-      return warp(hi, q.map(([a, b]) => [a / k * kh, b / k * kh]));
-    };
+    const warpHi = () => redresser(img, q, k);
 
     return new Promise(async (resolve) => {
-      const close = (v) => { ov.remove(); document.body.classList.remove("no-scroll"); resolve(v); };
+      // La photo prend exactement la place libre, même quand les barres de Safari apparaissent ou disparaissent
+      const mesurer = () => { const st = ov.querySelector(".scan-stage"); if (st) ov.style.setProperty("--scan-h", Math.max(120, st.clientHeight - 16) + "px"); };
+      const suivi = "ResizeObserver" in window ? new ResizeObserver(mesurer) : null;
+      window.addEventListener("resize", mesurer);
+      const close = (v) => { window.removeEventListener("resize", mesurer); suivi?.disconnect(); ov.remove(); document.body.classList.remove("no-scroll"); resolve(v); };
 
       function stepCorners() {
         ov.innerHTML = `<div class="scan-bar"><button type="button" class="btn btn-ghost btn-sm" data-x>${ico("x")} Annuler</button><strong>Ajustez les 4 coins</strong><span></span></div>
@@ -657,6 +669,7 @@ const Scan = (() => {
             ${[0, 1, 2, 3].map(i => `<span class="scan-dot" data-i="${i}" aria-hidden="true"></span>`).join("")}</div></div>
           <p class="scan-help">${auto ? "Faites glisser les ronds sur les coins de la feuille." : "Nous n'avons pas bien vu la feuille : placez les ronds sur ses 4 coins."}</p>
           <div class="scan-foot"><button type="button" class="btn btn-primary btn-lg" data-ok>${ico("scan-line")} Redresser</button></div>`;
+        mesurer(); suivi?.disconnect(); suivi?.observe(ov.querySelector(".scan-stage"));
         const cv = ov.querySelector("canvas"), frame = ov.querySelector(".scan-frame"), svg = ov.querySelector("svg"), poly = svg.querySelector("polygon");
         cv.width = src.width; cv.height = src.height; cv.getContext("2d").drawImage(src, 0, 0);
         svg.setAttribute("viewBox", `0 0 ${src.width} ${src.height}`);
@@ -691,6 +704,7 @@ const Scan = (() => {
           <div class="scan-stage"><div class="scan-result"></div></div>
           <div class="scan-modes" role="radiogroup" aria-label="Rendu">${modes.map(([k, l]) => `<button type="button" role="radio" aria-checked="${k === mode}" data-mode="${k}">${l}</button>`).join("")}</div>
           <div class="scan-foot"><button type="button" class="btn btn-ghost" data-back>${ico("crop")} Ajuster le cadrage</button><button type="button" class="btn btn-primary btn-lg" data-send>${ico(opts.icon || "send")} ${opts.label || "Envoyer"}</button></div>`;
+        mesurer(); suivi?.disconnect(); suivi?.observe(ov.querySelector(".scan-stage"));
         let out;
         const show = () => {
           out = cache[mode] || (cache[mode] = enhance(flat, mode));
@@ -724,13 +738,7 @@ const Scan = (() => {
     const found = await later(() => { src.getContext("2d").drawImage(img, 0, 0, src.width, src.height); return detect(src); });
     if (!found.ok) return { ok: false };
     const q = found.q;
-    const out = await later(() => {
-      const docLong = Math.max(dist(q[0], q[1]), dist(q[3], q[2]), dist(q[0], q[3]), dist(q[1], q[2])) / k;
-      const kh = Math.min(1, OUT * 1.1 / docLong);
-      const hi = canvasOf(Math.round(img.naturalWidth * kh), Math.round(img.naturalHeight * kh)), hx = hi.getContext("2d");
-      hx.imageSmoothingEnabled = true; hx.imageSmoothingQuality = "high"; hx.drawImage(img, 0, 0, hi.width, hi.height);
-      return enhance(warp(hi, q.map(([a, b]) => [a / k * kh, b / k * kh])), "couleur");
-    });
+    const out = await later(() => enhance(redresser(img, q, k), "couleur"));
     return { ok: true, jpg: await jpegOf(out, .9), thumb: await thumbOf(out), width: out.width, height: out.height };
   }
 

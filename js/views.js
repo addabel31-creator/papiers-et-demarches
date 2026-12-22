@@ -635,7 +635,7 @@ Views.entreprises = (el) => {
     const { error } = await sb.from("devis").insert({ company: f.company, siret: f.siret || null, name: f.name, email: f.email, need: f.need || null });
     btn.disabled = false;
     if (error) { console.error(error); return toast("La demande n'a pas pu être envoyée, réessayez"); }
-    e.target.reset(); toast("Demande envoyée : nous vous recontactons");
+    e.target.innerHTML = `<div class="notice ok" role="status">${ico("circle-check")}<p><strong>Votre demande est envoyée.</strong> Nous vous recontactons par e-mail : inutile de la renvoyer.</p></div>`;
   };
 };
 

@@ -150,13 +150,17 @@ const Devis = (() => {
     const cle = (x) => x.t + ":" + x.id;
     const coches = new Set(dem && items.some(x => x.t === "dem" && x.id === dem.id) ? ["dem:" + dem.id] : []);
     const body = moi.querySelector(".fiche-pan-body");
+    const enAttente = Object.values(c.devis || {}).filter(v => v.statut === "envoyé");
     body.innerHTML = `<div data-stripe-test></div>
+      ${enAttente.map(v => `<p class="deja">${ico("hourglass")} <span><strong>Un devis de ${euros(v.total_cents)} est déjà envoyé</strong><br>Il attend l'accord du client. Pour le remplacer, retirez-le d'abord dans la conversation.</span></p>`).join("")}
       <div class="field"><label for="dvQ">Chercher une prestation</label><input id="dvQ" type="search" placeholder="Ex. : RSA, carte grise, courrier…" autocomplete="off"></div>
       <div data-dv-liste></div>
       <section class="fiche-sec dv-manque"><h3>${ico("circle-help")} Une prestation manque ?</h3>
         <p class="small muted" style="margin:0 0 8px">Décrivez-la : le gérant reçoit une alerte et vous donne un prix (pour tous les clients, ou pour celui-ci seulement).</p>
-        <label for="dvD" class="sr-only">Prestation à chiffrer</label><textarea id="dvD" rows="2" maxlength="500" placeholder="Ex. : traduction d'un acte de naissance pour la préfecture"></textarea>
-        <button type="button" class="btn btn-ghost btn-sm" data-dv-demander style="margin-top:8px">${ico("send")} Demander un tarif au gérant</button></section>`;
+        <div data-dv-attente></div>
+        <label for="dvD" class="small"><strong>1. Écrivez la prestation à chiffrer</strong></label><textarea id="dvD" aria-describedby="dvM" rows="2" maxlength="500" placeholder="Ex. : traduction d'un acte de naissance pour la préfecture"></textarea>
+        <button type="button" class="btn btn-ghost btn-sm" data-dv-demander style="margin-top:8px">${ico("send")} 2. Demander un tarif au gérant</button>
+        <p id="dvM" class="dv-msg" role="alert" hidden></p></section>`;
     avertirTest(body.querySelector("[data-stripe-test]"));
     const zone = body.querySelector("[data-dv-liste]");
     const ligne = (x) => `<li><label class="check dv-ligne"><input type="checkbox" data-k="${esc(cle(x))}" ${coches.has(cle(x)) ? "checked" : ""}> <span>${esc(x.libelle)}${x.note ? ` <span class="small muted">(${esc(x.note)})</span>` : ""}</span><strong>${euros(x.cents)}</strong></label></li>`;
@@ -183,13 +187,23 @@ const Devis = (() => {
     body.querySelector("#dvQ").oninput = dessiner;
     dessiner(); total(); icones();
 
+    // La réponse s'écrit juste sous le bouton : un message en bas d'écran passerait inaperçu derrière ce panneau
+    const demandes = (c.demandesTarif || []).filter(d => d.statut === "en attente").map(d => ({ description: d.description, created_at: d.created_at }));
+    const attentes = () => { body.querySelector("[data-dv-attente]").innerHTML = demandes.map(d => `<p class="deja">${ico("hourglass")} <span><strong>Envoyée, en attente de la réponse du gérant</strong><br>« ${esc(d.description)} », le ${esc(Retour.quand(d.created_at))}</span></p>`).join(""); icones(); };
+    attentes();
+    const dire = (texte, ok) => { const p = body.querySelector("#dvM"); p.className = "dv-msg " + (ok ? "ok" : "err"); p.textContent = texte; p.hidden = !texte; if (texte) p.scrollIntoView({ block: "nearest" }); };
+    body.querySelector("#dvD").oninput = () => dire("");
     body.querySelector("[data-dv-demander]").onclick = async (e) => {
-      const t = body.querySelector("#dvD").value.trim();
-      if (t.length < 3) return toast("Décrivez la prestation à chiffrer");
-      const bt = e.currentTarget; bt.disabled = true;
-      try { await Equipe.demanderTarif(c.id, t); } catch (x) { console.error(x); return toast("Demande impossible, réessayez"); } finally { bt.disabled = false; }
-      toast("Demande envoyée au gérant : vous serez prévenu de sa réponse");
-      body.querySelector("#dvD").value = "";
+      const bt = e.currentTarget, champ = body.querySelector("#dvD"), t = champ.value.trim();
+      if (t.length < 3) { dire("Écrivez d'abord la prestation dans la case au-dessus, puis appuyez de nouveau."); champ.focus(); return; }
+      if (demandes.some(d => Retour.pareil(d.description, t))) { dire("Vous avez déjà envoyé cette demande : elle attend la réponse du gérant. Inutile de la renvoyer."); return; }
+      bt.disabled = true; dire("Envoi de la demande…", true);
+      try { await Equipe.demanderTarif(c.id, t); }
+      catch (x) { console.error(x); dire("La demande n'est pas partie. Vérifiez votre connexion, puis réessayez."); return; }
+      finally { bt.disabled = false; }
+      champ.value = "";
+      demandes.push({ description: t, created_at: new Date().toISOString() }); attentes();
+      dire("Demande envoyée. La réponse s'affichera dans ce dossier, au-dessus des messages. Rouvrez ensuite le devis : le prix accordé y sera.", true);
       await reload(true);
     };
 
