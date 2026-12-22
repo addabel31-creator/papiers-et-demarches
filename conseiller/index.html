@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="fr">
 <head>
-  <meta name="version" content="20261222110742">
+  <meta name="version" content="20261222111252">
   <meta name="espace" content="conseiller">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="../assets/icons/conseiller-512.png">
   <meta name="apple-mobile-web-app-title" content="P&D Conseiller">
   <link rel="preload" href="../assets/fonts/atkinson-hyperlegible-next-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="../css/styles.css?v=20261222110742">
+  <link rel="stylesheet" href="../css/styles.css?v=20261222111252">
 </head>
 <body class="espace-conseiller">
   <header class="site-header staff-header">
@@ -32,6 +32,11 @@
         <a href="#/admin/outils"><i data-lucide="wrench"></i> Outils</a>
         <a href="#/admin/messages" id="navMsgs" hidden><i data-lucide="messages-square"></i> Messages de l'équipe</a>
         <a href="#/admin/equipe" id="navTeam" hidden><i data-lucide="users-round"></i> Équipe</a>
+        <a href="#/admin/tarifs" id="navTarifs" hidden><i data-lucide="tag"></i> Tarifs</a>
+        <a href="#/admin/ouverture" id="navOuv" hidden><i data-lucide="calendar-clock"></i> Ouverture</a>
+        <a href="#/admin/support" id="navSupport" hidden><i data-lucide="life-buoy"></i> Écrire à l'administrateur</a>
+        <a href="#/admin/support" id="navSupportAdm" hidden><i data-lucide="inbox"></i> Demandes des gérants</a>
+        <a href="#/admin/administration" id="navAdm" hidden><i data-lucide="shield"></i> Administration</a>
         <a href="#" id="navInstall" class="nav-install" hidden><i data-lucide="smartphone"></i> Installer l'appli</a>
         <a href="../" target="_blank" rel="noopener"><i data-lucide="external-link"></i> Voir le site client</a>
         <a href="#" id="navLogout" class="nav-logout" hidden><i data-lucide="log-out"></i> Me déconnecter</a>
@@ -47,7 +52,8 @@
     <a href="#/admin/messages" data-tab="admin/messages" class="tab-msgs"><i data-lucide="messages-square"></i><span>Messages de l'équipe</span><span class="tab-dot" data-team-badge hidden></span></a>
     <a href="#/admin/clients" data-tab="admin/clients" class="tab-msgs"><i data-lucide="users"></i><span>Clients</span><span class="tab-dot" data-count="clients" hidden></span></a>
     <a href="#/admin/notifications" data-tab="admin/notifications" class="tab-msgs"><i data-lucide="bell"></i><span>Alertes</span><span class="tab-dot" data-count="alertes" hidden></span></a>
-    <a href="#/admin/depots" data-tab="admin/depots" class="tab-msgs"><i data-lucide="store"></i><span>Boutique</span><span class="tab-dot" data-count="boutique" hidden></span></a>
+    <a href="#/admin/depots" data-tab="admin/depots" class="tab-msgs" id="tabBoutique"><i data-lucide="store"></i><span>Boutique</span><span class="tab-dot" data-count="boutique" hidden></span></a>
+    <a href="#/admin/administration" data-tab="admin/administration" class="tab-msgs" id="tabAdm" hidden><i data-lucide="shield"></i><span>Admin</span></a>
   </nav>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -55,33 +61,33 @@
   <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="../js/config.js?v=20261222110742"></script>
-  <script src="../js/data.js?v=20261222110742"></script>
-  <script src="../js/store.js?v=20261222110742"></script>
-  <script src="../js/illustrations.js?v=20261222110742"></script>
-  <script src="../js/views.js?v=20261222110742"></script>
-  <script src="../js/adresse.js?v=20261222110742"></script>
-  <script src="../js/letters.js?v=20261222110742"></script>
-  <script src="../js/account.js?v=20261222110742"></script>
-  <script src="../js/scan.js?v=20261222110742"></script>
-  <script src="../js/alertes.js?v=20261222110742"></script>
-  <script src="../js/modeles.js?v=20261222110742"></script>
-  <script src="../js/cvform.js?v=20261222110742"></script>
-  <script src="../js/appel.js?v=20261222110742"></script>
-  <script src="../js/chat.js?v=20261222110742"></script>
-  <script src="../js/devis.js?v=20261222110742"></script>
-  <script src="../js/support.js?v=20261222110742"></script>
-  <script src="../js/equipe.js?v=20261222110742"></script>
-  <script src="../js/sauvegarde.js?v=20261222110742"></script>
-  <script src="../js/boutique.js?v=20261222110742"></script>
-  <script src="../js/cerfas.js?v=20261222110742"></script>
-  <script src="../js/pieces.js?v=20261222110742"></script>
-  <script src="../js/outils.js?v=20261222110742"></script>
-  <script src="../js/pastilles.js?v=20261222110742"></script>
-  <script src="../js/ouverture.js?v=20261222110742"></script>
-  <script src="../js/fiche.js?v=20261222110742"></script>
-  <script src="../js/admin.js?v=20261222110742"></script>
-  <script src="../js/app.js?v=20261222110742"></script>
-  <script src="../js/install.js?v=20261222110742"></script>
+  <script src="../js/config.js?v=20261222111252"></script>
+  <script src="../js/data.js?v=20261222111252"></script>
+  <script src="../js/store.js?v=20261222111252"></script>
+  <script src="../js/illustrations.js?v=20261222111252"></script>
+  <script src="../js/views.js?v=20261222111252"></script>
+  <script src="../js/adresse.js?v=20261222111252"></script>
+  <script src="../js/letters.js?v=20261222111252"></script>
+  <script src="../js/account.js?v=20261222111252"></script>
+  <script src="../js/scan.js?v=20261222111252"></script>
+  <script src="../js/alertes.js?v=20261222111252"></script>
+  <script src="../js/modeles.js?v=20261222111252"></script>
+  <script src="../js/cvform.js?v=20261222111252"></script>
+  <script src="../js/appel.js?v=20261222111252"></script>
+  <script src="../js/chat.js?v=20261222111252"></script>
+  <script src="../js/devis.js?v=20261222111252"></script>
+  <script src="../js/support.js?v=20261222111252"></script>
+  <script src="../js/equipe.js?v=20261222111252"></script>
+  <script src="../js/sauvegarde.js?v=20261222111252"></script>
+  <script src="../js/boutique.js?v=20261222111252"></script>
+  <script src="../js/cerfas.js?v=20261222111252"></script>
+  <script src="../js/pieces.js?v=20261222111252"></script>
+  <script src="../js/outils.js?v=20261222111252"></script>
+  <script src="../js/pastilles.js?v=20261222111252"></script>
+  <script src="../js/ouverture.js?v=20261222111252"></script>
+  <script src="../js/fiche.js?v=20261222111252"></script>
+  <script src="../js/admin.js?v=20261222111252"></script>
+  <script src="../js/app.js?v=20261222111252"></script>
+  <script src="../js/install.js?v=20261222111252"></script>
 </body>
 </html>

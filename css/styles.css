@@ -931,7 +931,9 @@ body.no-scroll { overflow: hidden; }
 @media (min-width: 761px) { .nav-install { display: none !important; } }
 
 /* ---------- Espace conseiller (page conseiller/) : en-tête foncé, menu de l'équipe ---------- */
-.staff-header { background: #12302c; border-bottom-color: #12302c; backdrop-filter: none; }
+.espace-conseiller { --bandeau: #12302c; --bandeau-clair: #cfeee8; }
+.espace-conseiller.role-admin { --bandeau: #4a1d6b; --bandeau-clair: #ecdcf8; }
+.staff-header { background: var(--bandeau); border-bottom-color: var(--bandeau); backdrop-filter: none; }
 .staff-header .logo, .staff-header .logo:hover { color: #fff; }
 .staff-tag { display: inline-block; margin-inline-start: 6px; padding: 2px 9px; border-radius: 999px; background: rgba(255, 255, 255, .14); color: #cfeee8; font-size: .72em; font-weight: 700; letter-spacing: .02em; vertical-align: 2px; }
 .staff-header .main-nav a { display: inline-flex; align-items: center; gap: 8px; color: #d9e8e5; }
@@ -942,7 +944,7 @@ body.no-scroll { overflow: hidden; }
 .espace-conseiller .main-nav a.nav-logout { display: inline-flex; }
 body:not(.staff-in) .staff-header .main-nav a[href^="#/admin"] { display: none; }
 @media (max-width: 1060px) {
-  .staff-header .main-nav { background: #12302c; border-bottom-color: #12302c; }
+  .staff-header .main-nav { background: var(--bandeau); border-bottom-color: var(--bandeau); }
   .staff-header .main-nav a.active { background: rgba(255, 255, 255, .12); }
   .espace-conseiller .main-nav a.nav-logout { margin-top: 10px; border-top: 1px solid rgba(255, 255, 255, .18); border-radius: 0; padding-top: 16px; color: #d9e8e5; }
 }
@@ -1189,12 +1191,12 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 /* Qui est connecté (espace conseiller) */
 .staff-who { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto; padding: 4px 12px 4px 4px; border-radius: 999px; background: rgba(255, 255, 255, .12); color: #fff; line-height: 1.1; white-space: nowrap; }
 .staff-who[hidden] { display: none; }
-.staff-who-ava { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #cfeee8; color: #12302c; font-size: .78rem; font-weight: 800; }
+.staff-who-ava { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--bandeau-clair); color: var(--bandeau); font-size: .78rem; font-weight: 800; }
 .staff-who-txt { display: flex; flex-direction: column; }
 .staff-who-txt strong { font-size: .92rem; }
-.staff-who-txt span { font-size: .72rem; color: #cfeee8; }
-@media (max-width: 760px) { .staff-who { padding-inline-end: 10px; min-width: 0; } .staff-who-txt { min-width: 0; } .staff-who-txt strong { overflow: hidden; text-overflow: ellipsis; max-width: 90px; } .staff-who-txt span { display: none; } body.staff-in .staff-header .staff-tag { display: none; } }
-@media (max-width: 360px) { .staff-who-txt { display: none; } .staff-who { padding-inline-end: 4px; } }
+.staff-who-txt span { font-size: .75rem; color: var(--bandeau-clair); }
+@media (max-width: 760px) { .staff-who { padding-inline-end: 10px; min-width: 0; } .staff-who-txt { min-width: 0; } .staff-who-txt strong { overflow: hidden; text-overflow: ellipsis; max-width: 110px; } body.staff-in .staff-header .staff-tag { display: none; } }
+@media (max-width: 360px) { .staff-who-ava { display: none; } .staff-who { padding-inline: 10px; } }
 
 /* Supprimer un dossier clôturé (gérant) */
 .btn-danger-ghost, .del-pick .owner-pick-list .btn { color: #a3271a; }
@@ -1288,7 +1290,7 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
    (sur ordinateur, le menu de gauche montre déjà tous les onglets) */
 @media (min-width: 1061px) {
   .staff-header .burger { display: inline-flex; margin-inline-start: auto; }
-  .staff-header .main-nav { display: none; position: absolute; top: 68px; right: max(16px, calc((100vw - 1180px) / 2)); left: auto; width: 320px; flex-direction: column; align-items: stretch; gap: 2px; padding: 10px; background: #12302c; border-radius: 0 0 14px 14px; box-shadow: var(--shadow); z-index: 40; }
+  .staff-header .main-nav { display: none; position: absolute; top: 68px; right: max(16px, calc((100vw - 1180px) / 2)); left: auto; width: 320px; flex-direction: column; align-items: stretch; gap: 2px; padding: 10px; background: var(--bandeau); border-radius: 0 0 14px 14px; box-shadow: var(--shadow); z-index: 40; }
   .staff-header .main-nav.open { display: flex; }
   .staff-header .main-nav a { padding: 12px 10px; }
   .staff-header .main-nav a.active::after { display: none; }
@@ -1673,3 +1675,17 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .sup-fil li p { margin: 4px 0 0; }
 .team-ecrire { display: flex; margin-top: 6px; }
 .nom-oblig { width: min(460px, calc(100vw - 32px)); }
+
+/* ---------- Administrateur : sa couleur et sa page ---------- */
+.role-admin .staff-header .main-nav a, .role-admin.espace-conseiller .main-nav a.nav-logout { color: #ecdcf8; }
+.role-admin .staff-header .main-nav a.active::after { background: #cfa8ee; }
+.role-admin .tabbar-staff a[aria-current] { color: #4a1d6b; background: #f3eafa; }
+.role-admin .tabbar-staff a[aria-current] .lucide { color: #6b2c98; }
+.main-nav a[hidden], .tabbar a[hidden] { display: none !important; }
+.adm-moi { border-color: #d9c3ea; background: #f8f2fc; margin-bottom: 14px; }
+.adm-moi h2 { margin: 0 0 6px; font-size: 1.2rem; color: #4a1d6b; display: flex; align-items: center; gap: 8px; }
+.adm-tuiles { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.adm-tuile { display: flex; align-items: center; gap: 12px; height: 100%; padding: 14px; border: 1px solid var(--rule); border-radius: 14px; background: var(--paper); color: var(--ink); text-decoration: none; }
+.adm-tuile:hover { border-color: #b48fd0; }
+.adm-tuile > span:nth-child(2) { flex: 1; display: grid; gap: 2px; }
+.adm-tuile-ico { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 12px; background: #f3eafa; color: #6b2c98; }

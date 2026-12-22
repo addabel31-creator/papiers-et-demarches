@@ -144,16 +144,24 @@
       // Barre du bas de l'équipe : seulement une fois connecté avec un compte de l'équipe
       document.querySelector(".tabbar-staff").hidden = !Store.isStaff();
       document.body.classList.toggle("staff-in", Store.isStaff());
-      const team = document.getElementById("navTeam"); if (team) team.hidden = !Store.isGerant();
+      // Mêmes onglets sur téléphone et sur ordinateur, selon le rôle
+      const adm = Store.isAdmin(), ger = Store.isGerant();
+      for (const [id, on] of [["navTeam", ger], ["navTarifs", ger], ["navOuv", ger], ["navSupport", ger && !adm], ["navSupportAdm", adm], ["navAdm", adm], ["tabAdm", adm], ["tabBoutique", !adm]]) {
+        const n = document.getElementById(id); if (n) n.hidden = !on;
+      }
+      // Qui suis-je ? L'administrateur a sa propre couleur (violet), le rôle est écrit en haut
+      document.body.classList.toggle("role-admin", adm);
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", adm ? "#4a1d6b" : "#12302c");
       const msgs = document.getElementById("navMsgs"); if (msgs) msgs.hidden = !Store.isStaff();
       // Qui est connecté : prénom et rôle, toujours visibles en haut
       const who = document.getElementById("staffWho");
       if (who) {
         const on = Store.isStaff() && !!me; who.hidden = !on;
         if (on) {
-          const role = Store.isAdmin() ? "Administrateur" : Store.isGerant() ? "Gérant" : me.gender === "f" ? "Conseillère" : "Conseiller";
+          const role = adm ? "Administrateur" : ger ? "Gérant" : me.gender === "f" ? "Conseillère" : "Conseiller";
           const ini = ((me.first || "?")[0] + ((me.last || "")[0] || "")).toUpperCase();
           who.innerHTML = `<span class="staff-who-ava" aria-hidden="true">${esc(ini)}</span><span class="staff-who-txt"><strong>${esc(me.first || me.name || "")}</strong><span>${role}</span></span>`;
+          const tag = document.querySelector(".staff-tag"); if (tag) tag.textContent = role;
           who.title = "Connecté : " + (me.name || "") + " (" + role + ")";
           who.setAttribute("aria-label", who.title);
         }

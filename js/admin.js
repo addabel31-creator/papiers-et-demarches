@@ -135,8 +135,11 @@ Views.admin = (el, [tab, sub], query) => {
   if (!PAID_OFFERS && Store.isGerant()) tabs.tarifs = ico("tag") + " Tarifs";
   // Horaires, congés (gérants et administrateur) et maintenance (administrateur)
   if (Store.isGerant() && typeof Ouverture !== "undefined") tabs.ouverture = ico("calendar-clock") + " Ouverture";
+  // Page réservée à l'administrateur
+  if (Store.isAdmin()) tabs.administration = ico("shield") + " Administration";
+  if (tab === "administration" && !Store.isAdmin()) { location.replace("#/admin/chat"); return; }
   if (tab === "tarifs" && !Store.isGerant()) { location.replace("#/admin/chat"); return; }
-  el.innerHTML = pageHead({ title: "Espace conseiller" }) + `<div class="page-body"><div class="with-side adm-layout">
+  el.innerHTML = pageHead({ title: Store.isAdmin() ? "Espace administrateur" : Store.isGerant() ? "Espace gérant" : "Espace conseiller" }) + `<div class="page-body"><div class="with-side adm-layout">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}<a class="side-link" href="${ROOT}" target="_blank" rel="noopener">${ico("external-link")} Voir le site client</a></nav>
     <section id="pane"></section></div></div>`;
   el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => location.hash = "#/admin/" + b.dataset.tab);
@@ -165,6 +168,7 @@ Views.admin = (el, [tab, sub], query) => {
   if (tab === "outils" && typeof Outils !== "undefined") { Outils.mount(pane, sub || null, query); return; }
   if (tab === "chat") { Chat.admin(pane, sub || null); return; }
   if (tab === "equipe" && Store.isGerant()) { teamPane(pane); return; }
+  if (tab === "administration") { administrationPane(pane); return; }
   if (tab === "support" && typeof Support !== "undefined") { Support.mount(pane, sub || null); return; }
   if (tab === "ouverture" && Store.isGerant() && typeof Ouverture !== "undefined") { Ouverture.pane(pane); return; }
 
@@ -542,6 +546,42 @@ const qrCard = () => (() => { /* QR code : ouvrir le site sur un téléphone, pu
           <ul class="small" style="margin:0 0 10px;padding-left:18px"><li><strong>iPhone</strong> (Safari) : bouton Partager, puis « Sur l'écran d'accueil ».</li><li><strong>Android</strong> (Chrome) : menu ⋮, puis « Ajouter à l'écran d'accueil ».</li></ul>
           <p class="small muted" style="margin:0">Adresse : <a href="${esc(SITE_URL)}conseiller/">${esc(SITE_URL)}conseiller/</a></p></div></div>`; })();
 
+/* ---------------------------------------------------------
+   Page « Administration » : seulement pour l'administrateur.
+   Tout ce qui lui est réservé, au même endroit, sur téléphone aussi.
+   --------------------------------------------------------- */
+async function administrationPane(pane) {
+  const tuile = (href, icone, titre, texte, n) => `<li><a class="adm-tuile" href="${href}"><span class="adm-tuile-ico">${ico(icone)}</span>
+    <span><strong>${titre}${n ? ` <span class="badge warn">${n} à traiter</span>` : ""}</strong><span class="small muted">${texte}</span></span>${ico("chevron-right")}</a></li>`;
+  const { count } = await sb.from("admin_sujets").select("id", { count: "exact", head: true }).in("statut", ["reçu", "en cours"]);
+  if (!pane.isConnected) return;
+  pane.innerHTML = `<div class="card adm-moi"><h2>${ico("shield")} Vous êtes l'administrateur</h2>
+      <p class="small muted" style="margin:0">Cette page n'est visible que par vous. Le bandeau violet en haut vous dit que vous êtes dans votre compte administrateur.</p></div>
+    <ul class="adm-tuiles">
+      ${tuile("#/admin/support", "inbox", "Demandes des gérants", "Problèmes du site, questions, idées", count)}
+      ${tuile("#/admin/equipe", "users-round", "Équipe", "Comptes, gérants, couleurs, sauvegarde")}
+      ${tuile("#/admin/tarifs", "tag", "Tarifs", "Prix des démarches et autres prestations")}
+      ${tuile("#/admin/ouverture", "calendar-clock", "Ouverture et maintenance", "Horaires, congés, fermer le site")}
+      ${tuile("#/admin/depots", "store", "Boutique", "Documents déposés en boutique")}
+    </ul>
+    <div class="card team-card">
+      <h3 style="margin-top:0">${ico("flask-conical")} Faire un test client</h3>
+      <p class="small muted" style="margin:0 0 10px">Ouvre le site client dans un nouvel onglet, connecté comme « Client TEST ». Ses demandes ne sont visibles que par vous : aucune alerte, aucun e-mail, aucun conseiller dérangé. Vous pouvez y répondre ici, comme un conseiller.</p>
+      <button class="btn btn-primary btn-sm" id="testClient">${ico("external-link")} Ouvrir le site en client de test</button></div>`;
+  const $ = (s) => pane.querySelector(s);
+  $("#testClient").onclick = async () => {
+    const b = $("#testClient"); b.disabled = true;
+    const w = window.open("about:blank", "_blank"); // ouvert tout de suite (sinon le navigateur le bloque)
+    try {
+      const r = await teamCall({ action: "test_client" });
+      localStorage.setItem("pd_test_th", r.token_hash);
+      const url = new URL("../#/compte", location.href).href;
+      if (w) w.location.href = url; else location.href = url;
+    } catch (e) { if (w) w.close(); toast(e.message || "Test impossible pour le moment"); }
+    finally { b.disabled = false; }
+  };
+}
+
 async function teamPane(pane) {
   pane.innerHTML = `<div class="card"><p class="muted">Chargement…</p></div>`;
   const { data, error } = await sb.rpc("staff_directory");
@@ -550,11 +590,7 @@ async function teamPane(pane) {
   const reload = () => teamPane(pane);
   const admin = Store.isAdmin();
   const ROLE = (p) => p.role === "gerant" ? "Gérant" : p.gender === "f" ? "Conseillère" : "Conseiller";
-  pane.innerHTML = `${admin ? `<div class="card team-card">
-      <h3 style="margin-top:0">${ico("flask-conical")} Faire un test client</h3>
-      <p class="small muted" style="margin:0 0 10px">Ouvre le site client dans un nouvel onglet, connecté comme « Client TEST ». Ses demandes ne sont visibles que par vous : aucune alerte, aucun e-mail, aucun conseiller dérangé. Vous pouvez y répondre ici, comme un conseiller.</p>
-      <button class="btn btn-primary btn-sm" id="testClient">${ico("external-link")} Ouvrir le site en client de test</button></div>` : ""}
-    <div class="card team-card save-card">
+  pane.innerHTML = `<div class="card team-card save-card">
       <h3 style="margin-top:0">${ico("hard-drive-download")} Sauvegarde</h3>
       <p class="small muted" style="margin:0 0 10px">Télécharge tous les dossiers dans un seul fichier .zip, rangés par client : conversations lisibles et imprimables, documents et paiements. Rangez-le sur votre ordinateur, une clé USB ou un Drive.</p>
       <button class="btn btn-primary btn-sm" id="saveAll">${ico("download")} Tout sauvegarder</button>
@@ -605,17 +641,6 @@ async function teamPane(pane) {
     if (error) { toast("Changement impossible : " + error.message); return reload(); }
     toast("Couleur enregistrée"); reload();
   });
-  if ($("#testClient")) $("#testClient").onclick = async () => {
-    const b = $("#testClient"); b.disabled = true;
-    const w = window.open("about:blank", "_blank"); // ouvert tout de suite (sinon le navigateur le bloque)
-    try {
-      const r = await teamCall({ action: "test_client" });
-      localStorage.setItem("pd_test_th", r.token_hash);
-      const url = new URL("../#/compte", location.href).href;
-      if (w) w.location.href = url; else location.href = url;
-    } catch (e) { if (w) w.close(); toast(e.message || "Test impossible pour le moment"); }
-    finally { b.disabled = false; }
-  };
   $("#saveAll").onclick = async () => {
     const b = $("#saveAll"), step = $("#saveStep"); b.disabled = true;
     try {
