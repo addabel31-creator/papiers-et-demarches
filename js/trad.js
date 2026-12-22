@@ -226,7 +226,11 @@ const _TRAD = [
   ["Envoyer ma demande", "إرسال طلبي", "Send my request", "Enviar mi solicitud"],
   ["Envoyé", "تم الإرسال", "Sent", "Enviado"],
   ["Envoi en cours…", "جارٍ الإرسال…", "Sending…", "Enviando…"],
-  ["Bien envoyé. Votre conseiller vous répondra ici : inutile de renvoyer.", "تم الإرسال بنجاح. سيرد عليك مستشارك هنا: لا داعي لإعادة الإرسال.", "Sent. Your adviser will reply here: no need to send it again.", "Enviado correctamente. Su asesor le responderá aquí: no hace falta reenviarlo."],
+  ["Bien envoyé. Votre conseiller vous répondra ici. Cela peut prendre un peu de temps : inutile de renvoyer.", "تم الإرسال بنجاح. سيرد عليك مستشارك هنا. قد يستغرق ذلك بعض الوقت: لا داعي لإعادة الإرسال.", "Sent. Your adviser will reply here. It may take a little time: no need to send it again.", "Enviado correctamente. Su asesor le responderá aquí. Puede tardar un poco: no hace falta reenviarlo."],
+  ["Nous sommes fermés en ce moment.", "نحن مغلقون حاليًا.", "We are closed right now.", "En este momento estamos cerrados."],
+  ["Vous pouvez quand même nous écrire et envoyer vos documents : rien n'est perdu.", "يمكنك مع ذلك أن تكتب إلينا وترسل مستنداتك: لن يضيع شيء.", "You can still write to us and send your documents: nothing gets lost.", "Aun así puede escribirnos y enviar sus documentos: no se pierde nada."],
+  ["Nous répondons à chacun son tour : après l'ouverture, la réponse peut prendre un peu de temps.", "نجيب كل شخص بدوره: بعد الافتتاح، قد يستغرق الرد بعض الوقت.", "We answer everyone in turn: after we open, a reply may take a little time.", "Respondemos a cada persona por turno: tras la apertura, la respuesta puede tardar un poco."],
+  ["Vous pourrez nous écrire pendant ce temps. À notre retour, nous répondrons à chacun son tour.", "يمكنك أن تكتب إلينا خلال هذه الفترة. عند عودتنا، سنجيب كل شخص بدوره.", "You can write to us in the meantime. When we are back, we will answer everyone in turn.", "Puede escribirnos mientras tanto. A nuestro regreso, responderemos a cada persona por turno."],
   ["Un envoi est déjà en cours, patientez", "هناك إرسال جارٍ بالفعل، انتظر قليلًا", "Something is already being sent, please wait", "Ya hay un envío en curso, espere"],
   ["Pas de connexion internet : rien n'est parti. Réessayez dans un instant.", "لا يوجد اتصال بالإنترنت: لم يُرسَل شيء. حاول مرة أخرى بعد لحظات.", "No internet connection: nothing was sent. Try again in a moment.", "Sin conexión a internet: no se ha enviado nada. Inténtelo de nuevo en un momento."],
   ["Pas de connexion internet : rien n'est parti. Réessayez dans un instant. Votre texte est gardé dans la case.", "لا يوجد اتصال بالإنترنت: لم يُرسَل شيء. حاول مرة أخرى بعد لحظات. نصك محفوظ في الخانة.", "No internet connection: nothing was sent. Try again in a moment. Your text is kept in the box.", "Sin conexión a internet: no se ha enviado nada. Inténtelo de nuevo en un momento. Su texto se conserva en la casilla."],
@@ -626,8 +630,21 @@ const _TRAD = [
 
 /* Textes qui contiennent une partie variable (date, nombre, nom…) */
 const _tt = (s) => (typeof I18n !== "undefined" ? I18n.t(s) : s);
+// Dates et heures des avis de fermeture : « mardi », « 29 », « décembre » et « 9 h 30 » dites dans la langue du client
+const _jourTr = (loc, j, n, m) => {
+  const J = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"].indexOf(j), M = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"].indexOf(m);
+  if (J < 0 || M < 0) return `${j} ${n} ${m}`;
+  const dit = (d, o) => new Intl.DateTimeFormat(loc, { timeZone: "UTC", ...o }).format(d); // le 1er janvier 2024 était un lundi
+  return dit(new Date(Date.UTC(2024, 0, 1 + J)), { weekday: "long" }) + " " + dit(new Date(Date.UTC(2024, M, +n)), { day: "numeric", month: "long" });
+};
+const _heureTr = (h) => h.replace(/^(\d+) h(?: (\d+))?$/, (_, a, b) => `${a}:${b || "00"}`);
 const TRAD_MOTIFS = {
   AR: [
+    [/^Nous rouvrons aujourd'hui à partir de (.+)\.$/, (h) => `نعيد الافتتاح اليوم ابتداءً من الساعة ${_heureTr(h)}.`],
+    [/^Nous rouvrons demain à partir de (.+)\.$/, (h) => `نعيد الافتتاح غدًا ابتداءً من الساعة ${_heureTr(h)}.`],
+    [/^Nous rouvrons le (\S+) (\d+)(?:er)? (\S+) à partir de (.+)\.$/, (j, n, m, h) => `نعيد الافتتاح ${_jourTr("ar", j, n, m)} ابتداءً من الساعة ${_heureTr(h)}.`],
+    [/^Nous sommes en congés jusqu'au (\S+) (\d+)(?:er)? (\S+) inclus\.$/, (j, n, m) => `نحن في عطلة حتى ${_jourTr("ar", j, n, m)} ضمنًا.`],
+    [/^Nous serons en congés du (\S+) (\d+)(?:er)? (\S+) au (\S+) (\d+)(?:er)? (\S+) inclus\.$/, (j, n, m, j2, n2, m2) => `سنكون في عطلة من ${_jourTr("ar", j, n, m)} إلى ${_jourTr("ar", j2, n2, m2)} ضمنًا.`],
     [/^Mes autres conversations \((\d+)\)$/, (n) => `محادثاتي الأخرى (${n})`],
     [/^Mes dossiers \((\d+)\)$/, (n) => `ملفاتي (${n})`],
     [/^E-mail renvoyé à (.+)$/, (e) => `أُعيد إرسال البريد إلى ${e}`],
@@ -657,6 +674,11 @@ const TRAD_MOTIFS = {
     [/^Écrit en (.+) · voir l'original$/, (l) => `مكتوب بـ ${l} · عرض النص الأصلي`],
   ],
   EN: [
+    [/^Nous rouvrons aujourd'hui à partir de (.+)\.$/, (h) => `We reopen today from ${_heureTr(h)}.`],
+    [/^Nous rouvrons demain à partir de (.+)\.$/, (h) => `We reopen tomorrow from ${_heureTr(h)}.`],
+    [/^Nous rouvrons le (\S+) (\d+)(?:er)? (\S+) à partir de (.+)\.$/, (j, n, m, h) => `We reopen on ${_jourTr("en-GB", j, n, m)} from ${_heureTr(h)}.`],
+    [/^Nous sommes en congés jusqu'au (\S+) (\d+)(?:er)? (\S+) inclus\.$/, (j, n, m) => `We are on holiday until ${_jourTr("en-GB", j, n, m)} inclusive.`],
+    [/^Nous serons en congés du (\S+) (\d+)(?:er)? (\S+) au (\S+) (\d+)(?:er)? (\S+) inclus\.$/, (j, n, m, j2, n2, m2) => `We will be on holiday from ${_jourTr("en-GB", j, n, m)} to ${_jourTr("en-GB", j2, n2, m2)} inclusive.`],
     [/^Mes autres conversations \((\d+)\)$/, (n) => `My other conversations (${n})`],
     [/^Mes dossiers \((\d+)\)$/, (n) => `My files (${n})`],
     [/^E-mail renvoyé à (.+)$/, (e) => `Email sent again to ${e}`],
@@ -686,6 +708,11 @@ const TRAD_MOTIFS = {
     [/^Écrit en (.+) · voir l'original$/, (l) => `Written in ${l} · see the original`],
   ],
   ES: [
+    [/^Nous rouvrons aujourd'hui à partir de (.+)\.$/, (h) => `Volvemos a abrir hoy a partir de las ${_heureTr(h)}.`],
+    [/^Nous rouvrons demain à partir de (.+)\.$/, (h) => `Volvemos a abrir mañana a partir de las ${_heureTr(h)}.`],
+    [/^Nous rouvrons le (\S+) (\d+)(?:er)? (\S+) à partir de (.+)\.$/, (j, n, m, h) => `Volvemos a abrir el ${_jourTr("es-ES", j, n, m)} a partir de las ${_heureTr(h)}.`],
+    [/^Nous sommes en congés jusqu'au (\S+) (\d+)(?:er)? (\S+) inclus\.$/, (j, n, m) => `Estamos de vacaciones hasta el ${_jourTr("es-ES", j, n, m)} incluido.`],
+    [/^Nous serons en congés du (\S+) (\d+)(?:er)? (\S+) au (\S+) (\d+)(?:er)? (\S+) inclus\.$/, (j, n, m, j2, n2, m2) => `Estaremos de vacaciones del ${_jourTr("es-ES", j, n, m)} al ${_jourTr("es-ES", j2, n2, m2)} incluido.`],
     [/^Mes autres conversations \((\d+)\)$/, (n) => `Mis otras conversaciones (${n})`],
     [/^Mes dossiers \((\d+)\)$/, (n) => `Mis expedientes (${n})`],
     [/^E-mail renvoyé à (.+)$/, (e) => `Correo reenviado a ${e}`],

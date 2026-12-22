@@ -1,9 +1,9 @@
 /* =========================================================
    Mode d'emploi de l'équipe, dans l'espace conseiller.
    Chacun voit celui de son rôle ; l'administrateur peut lire les deux.
-   Trois vues : ce que je peux faire, qui fait quoi (conseiller / gérant), questions.
+   Quatre vues : ce que je peux faire, qui fait quoi (conseiller / gérant), alertes, questions.
    Route : #/admin/aide[/<vue>]
-   À tenir à jour quand un droit ou un bouton change.
+   À tenir à jour quand un droit, un bouton ou une règle d'alerte change.
    ========================================================= */
 const Guide = (() => {
   const C = "conseiller", G = "gerant";
@@ -26,6 +26,7 @@ const Guide = (() => {
       ["Répondre à une demande de prix", "tag", [G], ["Ouvrez le dossier : la demande est au-dessus de la zone d'écriture.", "Écrivez le prix.", "Choisissez : pour tous les clients (ajouté à la liste) ou pour ce client seulement.", "Touchez « Accorder ce tarif » ou « Refuser ». Le conseiller est prévenu."], "chat", "Demandes"],
       ["Changer les prix", "badge-euro", [G], ["Ouvrez « Tarifs ».", "Modifiez un prix, ou ajoutez une prestation.", "Les conseillers voient le nouveau prix dans leurs prochains devis."], "tarifs", "Tarifs"],
       ["Demander un paiement", "credit-card", [C, G], ["Dans le dossier, touchez l'icône de la carte bancaire.", "Indiquez le montant et la démarche concernée.", "Le client voit un bouton « Payer ». Vous êtes prévenu quand il a payé."], "chat", "Demandes"],
+      ["Répondre à une demande de remboursement", "undo-2", [C, G], ["Ouvrez le dossier : la demande est sur la carte du paiement, dans la conversation.", "Pour accepter, touchez « Rembourser dans Stripe » : le remboursement se fait là-bas. Il faut un accès au compte Stripe de l'agence.", "Pour refuser, touchez « Refuser la demande ». Le client est prévenu.", "L'alerte reste tant que ce n'est ni remboursé ni refusé."], "chat", "Demandes"],
     ]],
     ["L'équipe", [
       ["Demander de l'aide à mon gérant", "shield-question", [C], ["Ouvrez le dossier concerné.", "Touchez « Demander à mon gérant ».", "Choisissez « Un prix qui manque » ou « De l'aide ».", "Vous restez responsable du client."], "chat", "Demandes"],
@@ -59,6 +60,13 @@ const Guide = (() => {
       ["Faire un devis", "Dans ses dossiers", "Dans tous"],
       ["Demander un prix qui manque", true, "Il le fixe lui-même"],
       ["Fixer ou changer un prix", false, true],
+      ["Répondre à une demande de remboursement", "Dans ses dossiers", "Dans tous"],
+    ]],
+    ["Alertes", [
+      ["Voir les alertes", "Celles de ses dossiers et celles de toute l'équipe", "Toutes"],
+      ["Prendre une alerte en charge", true, true],
+      ["Effacer des alertes à la main", false, true],
+      ["Choisir ses sonneries", true, true],
     ]],
     ["Équipe et agence", [
       ["Écrire à un collègue", true, true],
@@ -92,7 +100,40 @@ const Guide = (() => {
     [[C, G], "J'ai oublié mon mot de passe.", "Sur l'écran de connexion, touchez « Mot de passe oublié ? ». Si vous avez un identifiant court, sans adresse e-mail, demandez-en un nouveau à votre responsable."],
   ];
 
-  const VUES = [["faire", "list-checks", "Ce que je peux faire"], ["qui", "users-round", "Qui fait quoi"], ["questions", "circle-help", "Questions"]];
+  /* Comment marchent les alertes : [groupe, [[rôles, question, réponse]]].
+     Règles : supabase/alertes-24h.sql, ouverture.sql, tarif-alertes.sql, remboursement-alertes.sql, functions/notifier */
+  const ALERTES = [
+    ["Quand une alerte disparaît", [
+      [[C], "J'ouvre le dossier. Que devient l'alerte ?", "Elle s'efface, si vous êtes le responsable du dossier ou si personne ne l'est encore. Si vous donnez seulement votre avis à un collègue, ses alertes restent."],
+      [[G], "J'ouvre un dossier. Que devient l'alerte ?", "Elle s'efface pour toute l'équipe, même si le dossier est à un conseiller. Si vous avez juste regardé, dites-le-lui : il n'aura plus l'alerte."],
+      [[C, G], "Quelles alertes restent, même si j'ouvre le dossier ?", "Celles qui attendent une décision. Une demande de remboursement reste jusqu'à ce qu'elle soit remboursée ou refusée. Une demande de prix reste jusqu'à la réponse du gérant."],
+      [[C, G], "Et un dépôt en boutique ?", "Son alerte reste jusqu'à ce que quelqu'un touche « Je m'en occupe » ou « Voir »."],
+      [[C, G], "Que se passe-t-il si personne n'ouvre le dossier ?", "Tant que le client attend une réponse, l'alerte revient toutes les 24 heures. Le dossier porte aussi le badge « Prioritaire »."],
+      [[C, G], "À quoi sert « Je m'en occupe » ?", "À dire à l'équipe que vous prenez l'alerte. Elle passe dans « Prises en charge par moi », puis s'efface au bout de 24 heures. « Voir » fait pareil et ouvre l'écran. Pour devenir responsable du client, il faut toucher « Accepter la demande » dans le dossier."],
+      [[C, G], "Le client a écrit cinq fois. Pourquoi une seule alerte ?", "Son nouveau message remplace l'alerte du précédent. Tous ses messages sont bien dans le dossier."],
+      [[G], "Puis-je effacer des alertes moi-même ?", "Oui. Dans « Alertes », cochez-les puis touchez « Effacer la sélection », ou « Tout effacer les alertes ». Elles s'effacent pour toute l'équipe. Les dossiers et les messages restent."],
+    ]],
+    ["Recevoir les alertes", [
+      [[C, G], "Comment être prévenu sur mon téléphone ?", "Dans « Demandes », touchez « Activer » dans l'encadré « Activer les alertes ». Sur iPhone, installez d'abord l'appli : bouton Partager, puis « Sur l'écran d'accueil ». À faire sur chaque appareil."],
+      [[C, G], "Qui est prévenu, et de quoi ?", "Une nouvelle demande et un paiement : toute l'équipe. Un message de client : le responsable du dossier, ou toute l'équipe s'il n'y en a pas. Un client sans réponse depuis 24 heures : toute l'équipe."],
+      [[C], "Suis-je prévenu si on me confie un dossier ?", "Oui, et aussi si on vous en reprend un. Vous recevez une alerte, et un e-mail si votre adresse d'alerte est remplie."],
+      [[G], "Suis-je prévenu quand un dossier change de responsable ?", "Oui, à chaque transfert ou reprise dans l'équipe, sauf si c'est vous qui l'avez fait."],
+      [[G], "Pourquoi je vois des alertes qui n'ont pas sonné ?", "Vous voyez celles de toute l'équipe. Un message dans le dossier d'un conseiller ne sonne que chez lui."],
+      [[C, G], "Comment changer la sonnerie ?", "Ouvrez « Alertes », puis « Mes sonneries » en bas. Vous choisissez un son pour chaque type d'alerte. Le choix vaut pour cet appareil seulement."],
+      [[C, G], "Que veut dire le chiffre rouge dans le menu ?", "C'est le nombre de choses à voir ou à traiter. Il baisse tout seul quand c'est fait."],
+    ]],
+    ["Quand l'agence est fermée", [
+      [[C, G], "Les alertes sonnent-elles ?", "Pas pour les demandes et les messages des clients. À la réouverture, tout ce qui attend revient. Les messages entre collègues arrivent quand même."],
+      [[C, G], "Le client reçoit-il une réponse ?", "Oui, un message automatique lui dit que vous rouvrez « à partir de » telle heure, et que la réponse peut prendre un peu de temps. Ne lui promettez pas d'heure précise. Ce message n'est pas répété à chaque fois."],
+    ]],
+    ["Ce que reçoit le client", [
+      [[C, G], "Est-il prévenu quand je lui écris ?", "Oui, sur son téléphone s'il a activé les alertes. S'il n'a pas lu au bout de 10 minutes, il reçoit aussi un e-mail, au plus un par heure pour chaque dossier. Votre message n'est jamais recopié dedans."],
+      [[C, G], "Qui reçoit les rappels d'un appel prévu ?", "Le conseiller qui a proposé l'appel : 12 heures, 1 heure et 15 minutes avant. Le client : la veille à 19 heures, puis 1 heure avant."],
+      [[C, G], "Que change « Commencer le travail » ?", "Le client est prévenu, et il ne peut plus demander de remboursement. Touchez ce bouton seulement quand vous commencez vraiment."],
+    ]],
+  ];
+
+  const VUES = [["faire", "list-checks", "Ce que je peux faire"], ["qui", "users-round", "Qui fait quoi"], ["alertes", "bell", "Alertes"], ["questions", "circle-help", "Questions"]];
   const norm = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   let lu = C; // administrateur : le guide qu'il lit
 
@@ -103,9 +144,11 @@ const Guide = (() => {
     const fiche = ([titre, icone, , etapes, ecran, lib]) => `<details class="gd-item" data-gd><summary>${ico(icone)}<span>${esc(titre)}</span>${ico("chevron-down")}</summary>
       <div class="gd-corps"><ol>${etapes.map(e => `<li>${esc(e)}</li>`).join("")}</ol>${admin ? "" : `<a class="btn btn-ghost btn-sm" href="#/admin/${ecran}">${ico("arrow-right")} Ouvrir « ${esc(lib)} »</a>`}</div></details>`;
     const cas = (v) => { const non = v === false || /^Non/.test(v); return `<span class="gd-cas ${non ? "non" : "oui"}">${ico(non ? "x" : "check")} <span>${v === true ? "Oui" : v === false ? "Non" : esc(v)}</span></span>`; };
+    const questions = (xs) => xs.filter(q => q[0].includes(role)).map(([, q, r]) => `<details class="gd-item" data-gd><summary><span>${esc(q)}</span>${ico("chevron-down")}</summary><div class="gd-corps"><p>${esc(r)}</p></div></details>`).join("");
     let corps;
     if (vue === "faire") corps = FICHES.map(([titre, xs]) => { const ys = xs.filter(x => x[2].includes(role)); return ys.length ? `<section data-gd-groupe><h3>${esc(titre)}</h3>${ys.map(fiche).join("")}</section>` : ""; }).join("");
-    else if (vue === "questions") corps = `<section data-gd-groupe>${FAQ.filter(q => q[0].includes(role)).map(([, q, r]) => `<details class="gd-item" data-gd><summary><span>${esc(q)}</span>${ico("chevron-down")}</summary><div class="gd-corps"><p>${esc(r)}</p></div></details>`).join("")}</section>`;
+    else if (vue === "questions") corps = `<section data-gd-groupe>${questions(FAQ)}</section>`;
+    else if (vue === "alertes") corps = ALERTES.map(([titre, xs]) => `<section data-gd-groupe><h3>${esc(titre)}</h3>${questions(xs)}</section>`).join("");
     else {
       const e = ENTRE[role], liste = (t, xs) => `<div><h4>${esc(t)}</h4><ul>${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`;
       corps = `<section><h3>${e.titre}</h3><div class="gd-entre">${liste(e.t1, e.demande)}${liste(e.t2, e.recoit)}</div>

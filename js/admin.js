@@ -255,7 +255,7 @@ Views.admin = (el, [tab, sub], query) => {
       ${vue === "a-traiter" && groupes.length ? `<div class="notif-bar"><span class="small muted">${groupes.length} client${groupes.length > 1 ? "s" : ""} · ${liste.length} alerte${liste.length > 1 ? "s" : ""}</span>
         <span><button class="btn btn-ghost btn-sm" id="readall">${ico("check-check")} Tout marquer comme traité</button>
         ${Store.isGerant() ? `<button class="btn btn-ghost btn-sm btn-danger-ghost" id="alertes-tout-effacer">${ico("trash-2")} Tout effacer les alertes</button>` : ""}</span></div>` : ""}
-      ${vue === "historique" ? `<div class="notif-bar"><span class="small muted">Une alerte disparaît dès que la conversation est ouverte. Si personne ne s'en occupe, elle revient toutes les 24 heures.</span>
+      ${vue === "historique" ? `<div class="notif-bar"><span class="small muted">Une alerte disparaît dès que la conversation est ouverte. Si personne ne s'en occupe, elle revient toutes les 24 heures. Un remboursement ou un prix à décider reste jusqu'à la réponse.</span>
         ${Store.isGerant() && groupes.length ? `<button class="btn btn-ghost btn-sm btn-danger-ghost" id="vider">${ico("trash-2")} Vider l'historique</button>` : ""}</div>` : ""}
       ${Store.isGerant() && groupes.length ? `<div class="sel-bar"><label class="sel-check"><input type="checkbox" id="notif-sel-all"> Tout cocher (alertes affichées)</label>
         <span class="small" id="notif-sel-count">Rien de coché</span>
@@ -268,6 +268,7 @@ Views.admin = (el, [tab, sub], query) => {
     const nqIn = pane.querySelector("#nq");
     const filtre = () => { const v = sansAccent(nqIn.value.trim()); let n = 0; pane.querySelectorAll(".notif-grp").forEach(li => { li.hidden = !!v && !li.dataset.q.includes(v); if (!li.hidden) n++; }); pane.querySelector(".notif-none").hidden = n > 0; };
     if (nqIn) { nqIn.oninput = () => { sessionStorage.setItem("pd_nsearch", nqIn.value); filtre(); }; filtre(); }
+    pane.insertAdjacentHTML("beforeend", `<p style="margin:14px 0"><a class="btn btn-ghost btn-sm" href="#/admin/aide/alertes">${ico("circle-help")} Comment marchent les alertes ?</a></p>`);
     if (typeof Alertes !== "undefined" && Alertes.sonCard) { pane.insertAdjacentHTML("beforeend", Alertes.sonCard()); Alertes.wireSons(pane); }
     // Gérant seulement : efface d'un coup toutes les alertes déjà traitées (la base vérifie aussi que c'est le gérant)
     const vd = pane.querySelector("#vider");

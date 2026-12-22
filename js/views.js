@@ -582,7 +582,7 @@ Views.tarifs = (el, params, query) => {
       <li><strong>Vous déposez votre demande.</strong> Choisissez votre démarche et décrivez votre situation à un conseiller.</li>
       <li><strong>Nous constituons votre dossier.</strong> Votre conseiller vous indique les pièces à fournir et vérifie l'ensemble avec vous.</li>
       <li><strong>Le prix vous est annoncé en toute transparence.</strong> Une fois le dossier complet, le tarif vous est communiqué dans la conversation, avant tout engagement.</li>
-      <li><strong>Nous commençons après votre paiement.</strong> Dès le règlement effectué, votre conseiller prend en charge la démarche et vous tient informé de son avancement.</li>
+      <li><strong>Nous commençons après votre paiement.</strong> Une fois le règlement reçu, votre conseiller traite les démarches l'une après l'autre et vous tient informé de l'avancement de la vôtre.</li>
     </ol>
     <p class="small muted" style="margin:10px 0 0">Toute demande spécifique ou personnalisée fera l'objet d'un devis, qui vous sera annoncé avant de commencer. Le travail débutera après votre paiement.</p></div>
   </section>
@@ -668,7 +668,7 @@ Views.panier = (el) => {
     try { if (tel) await Store.updateMe({ phone: tel.value.trim() }); o = await Store.checkout(el.querySelector("#pMethod").value); }
     catch (e) { btn.disabled = false; btn.textContent = "Payer " + euro(Store.cartTotal()); return toast(e.message); }
     el.innerHTML = pageHead({ title: "Merci, c'est confirmé", sub: `Référence ${o.id.slice(0, 8).toUpperCase()} · ${euro(o.total)}` }) +
-      `<div class="page-body"><div class="sheet" style="max-width:680px"><p>Un conseiller vous recontacte rapidement. Vous pouvez déjà déposer vos documents dans votre espace client.</p>
+      `<div class="page-body"><div class="sheet" style="max-width:680px"><p>Un conseiller vous recontactera. Vous pouvez déjà déposer vos documents dans votre espace client.</p>
       <a class="btn btn-primary" href="#/compte">${ico("folder-open")} Ouvrir mon espace</a></div></div>`;
   };
 };

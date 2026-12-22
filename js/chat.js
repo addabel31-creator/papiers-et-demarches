@@ -586,7 +586,7 @@ const Chat = (() => {
     const der = c.messages[c.messages.length - 1];
     // Le client a écrit en dernier : on lui dit que c'est bien parti et qu'il n'a rien à refaire
     const attente = !staff && c.status === "ouvert" && !suivi.has(c.id) && !(der && der.from_staff)
-      ? `<li class="chat-attente">${ico("hourglass")} <span>Bien envoyé. Votre conseiller vous répondra ici : inutile de renvoyer.</span></li>` : "";
+      ? `<li class="chat-attente">${ico("hourglass")} <span>Bien envoyé. Votre conseiller vous répondra ici. Cela peut prendre un peu de temps : inutile de renvoyer.</span></li>` : "";
     return `<ol class="chat-thread" aria-label="Messages">${bubbles}${ligneSuivi(c.id)}${attente}${closed}</ol>`;
   }
 
@@ -1111,10 +1111,14 @@ const Chat = (() => {
               opened = { id: openId, c: cc, docs: dd, events: ev };
               if (cc?.client && !discret(cc.client)) sb.rpc("client_mark_seen", { p_client: cc.client }).then(() => typeof Pastilles !== "undefined" && Pastilles.refresh({ silent: true }));
               // Conversation ouverte : ses alertes disparaissent (la base vérifie qu'on en est responsable)
-              if (cc?.client && !discret(cc.client)) sb.rpc("alertes_vu", { p_chat: openId }).then(({ data }) => {
+              if (cc?.client && !discret(cc.client)) sb.rpc("alertes_vu", { p_chat: openId }).then(async ({ data }) => {
                 if (!data) return;
+                // Un remboursement ou un prix à décider garde son alerte : on relit ce qui reste
                 const lien = "#/admin/chat/" + openId;
-                Store.s.notifications = Store.s.notifications.filter(n => n.link !== lien);
+                const { data: reste, error } = await sb.from("notifications").select("id").eq("link", lien);
+                if (error) return;
+                const garde = new Set((reste || []).map(n => n.id));
+                Store.s.notifications = Store.s.notifications.filter(n => n.link !== lien || garde.has(n.id));
                 if (typeof Pastilles !== "undefined") Pastilles.refresh({ silent: true });
               });
             }
