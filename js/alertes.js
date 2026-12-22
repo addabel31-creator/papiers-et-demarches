@@ -30,6 +30,7 @@ const Alertes = (() => {
   const state = () => !ok ? (ios && !standalone ? "installer" : "absent") : Notification.permission;
 
   async function enable() {
+    if (enEssai()) { toast("Compte de test : pas d'alerte sur ce téléphone. Voyez « Qui a été prévenu ? » dans votre page Administration."); return false; }
     const p = await Notification.requestPermission();
     if (p !== "granted") return false;
     await subscribe(); ding(); return true;
@@ -37,7 +38,7 @@ const Alertes = (() => {
   // Déjà autorisé : on (ré)enregistre cet appareil pour la personne connectée
   let synced = null;
   async function sync() {
-    if (!ok || !Store.s.user || Notification.permission !== "granted" || synced === Store.s.user) return;
+    if (!ok || enEssai() || !Store.s.user || Notification.permission !== "granted" || synced === Store.s.user) return;
     synced = Store.s.user;
     try { await subscribe(); } catch (e) { console.error(e); synced = null; }
   }

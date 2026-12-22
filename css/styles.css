@@ -1701,3 +1701,13 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .adm-tuile:hover { border-color: #b48fd0; }
 .adm-tuile > span:nth-child(2) { flex: 1; display: grid; gap: 2px; }
 .adm-tuile-ico { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 12px; background: #f3eafa; color: #6b2c98; }
+
+/* Équipe : messages et membres réunis sous une seule entrée */
+.equipe-col { min-width: 0; }
+.equipe-segs { margin-bottom: 16px; padding: 0; }
+.equipe-segs .seg { text-decoration: none; min-height: 44px; font-size: 1rem; padding: 12px 14px; }
+@media (max-width: 760px) {
+  .equipe-segs .seg { flex: 1; justify-content: center; }
+  .conv-ouverte .equipe-segs { display: none; }
+  .tabbar.tabbar-staff { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+}

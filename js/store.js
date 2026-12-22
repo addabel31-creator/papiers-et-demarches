@@ -16,7 +16,9 @@ const LANGUES_CLIENT = [
 ];
 /* L'administrateur regarde-t-il à la place d'un membre de l'équipe ? (js/alaplace.js, espace conseiller seulement) */
 const aLaPlace = () => typeof Place !== "undefined" && Place.actif();
-const AUTH_KEY = "pd-auth-" + ESPACE;
+/* Compte de test ouvert par l'administrateur (js/essai.js) : connexion limitée à cet onglet */
+const enEssai = () => typeof Essai !== "undefined" && Essai.actif();
+const AUTH_KEY = enEssai() ? Essai.cleConnexion() : "pd-auth-" + ESPACE;
 try {
   // Une seule fois : sinon, après « Me déconnecter », une ancienne copie (vieil onglet
   // encore ouvert) reconnecterait la personne toute seule.
@@ -28,7 +30,7 @@ try {
   localStorage.removeItem(old);
 } catch {}
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: "implicit", storageKey: AUTH_KEY },
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: "implicit", storageKey: AUTH_KEY, ...(enEssai() ? { storage: sessionStorage } : {}) },
 });
 
 const Store = (() => {
@@ -124,7 +126,8 @@ const Store = (() => {
       const owners = Object.fromEntries((chs.data || []).map(c => [c.id, c.owner]));
       const chatOf = (n) => (String(n.link || "").match(/#\/admin\/chat\/([\w-]+)/) || [])[1];
       // L'administrateur supervise : aucune alerte de client, seulement ce que les gérants lui écrivent.
-      const visible = (n) => admin ? n.recipient === uidAuth && n.kind === "support" : gerant || ((!n.recipient || n.recipient === uidAuth)
+      const tarifAutre = (n) => n.title === "Demande de tarif" && n.recipient && n.recipient !== uidAuth; // chaque gérant a la sienne
+      const visible = (n) => admin ? n.recipient === uidAuth && n.kind === "support" : gerant ? !tarifAutre(n) : ((!n.recipient || n.recipient === uidAuth)
         && (!n.taken_by || n.taken_by === uidAuth)
         && (!owners[chatOf(n)] || owners[chatOf(n)] === uidAuth));
       const audible = (n) => !admin && !aLaPlace() && visible(n) && (n.recipient === uidAuth || n.taken_by === uidAuth
@@ -134,8 +137,8 @@ const Store = (() => {
       state.orders = (os.data || []).map(mapOrder);
       state.rdvs = (rs.data || []).map(mapRdv);
       state.letters = (ls.data || []).map(mapLetter);
-      // Le client de test de l'administrateur n'apparaît que chez lui
-      state.users = (us.data || []).map(mapProfile).filter(u => admin || !u.test);
+      // Les comptes de test n'apparaissent que chez l'administrateur et entre eux
+      state.users = (us.data || []).map(mapProfile).filter(u => admin || u.test === !!state.me.test);
       // Pas d'alerte à la création du compte : seule la première demande
       // (premier message envoyé) signale l'ouverture au conseiller.
       state.notifications = (ns.data || []).filter(n => n.kind !== "client" && !/nouveau client/i.test(n.title || "") && visible(n));

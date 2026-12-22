@@ -35,8 +35,8 @@ const Support = (() => {
 
   /* « Montrer à l'administrateur » : le gérant dit ce qui ne va pas ; le dossier, l'écran,
      l'appareil et les dernières erreurs partent avec, plus une capture d'écran s'il en joint une. */
-  const ECRANS = { chat: "Demandes", clients: "Clients", notifications: "Alertes", depots: "Boutique", outils: "Outils", messages: "Messages de l'équipe",
-    equipe: "Équipe", tarifs: "Tarifs", ouverture: "Ouverture", support: "Écrire à l'administrateur" };
+  const ECRANS = { chat: "Demandes", clients: "Clients", notifications: "Alertes", depots: "Boutique", outils: "Outils", messages: "Équipe : messages",
+    equipe: "Équipe : membres", tarifs: "Tarifs", ouverture: "Ouverture", support: "Écrire à l'administrateur" };
   const ecranDe = (page) => { const m = String(page || "").match(/^#\/admin\/?([\w-]*)/); return m ? (ECRANS[m[1] || "chat"] || m[1]) : "Accueil"; };
   const dossierDe = (page) => (String(page || "").match(/^#\/admin\/chat\/([0-9a-f-]{36})/i) || [])[1] || null;
   const appareil = () => {
@@ -53,7 +53,7 @@ const Support = (() => {
     const infos = { page, appareil: appareil(), version: document.querySelector('meta[name="version"]')?.content || "", erreurs: typeof Journal !== "undefined" ? Journal.texte() : "" };
     const d = document.createElement("dialog"); d.className = "pay-dialog montrer"; d.setAttribute("aria-labelledby", "moT");
     d.innerHTML = `<form class="stack" novalidate>
-        <h3 id="moT" style="margin:0">${ico("hand-helping")} Montrer à l'administrateur</h3>
+        <h3 id="moT" style="margin:0">${ico("hand-helping")} Demander à l'administrateur</h3>
         <p class="small muted" style="margin:0">${chat ? "Le lien de ce dossier part avec votre message : l'administrateur pourra l'ouvrir et regarder." : "L'écran où vous êtes part avec votre message."} Le client n'est pas prévenu.</p>
         <div class="field"><label for="moX">Qu'est-ce qui ne va pas ?</label><textarea id="moX" rows="3" maxlength="3500" placeholder="Ex. : je touche le dossier et la page reste blanche"></textarea></div>
         <div class="field"><span class="small"><strong>Capture d'écran (facultatif)</strong></span>

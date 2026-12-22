@@ -130,8 +130,7 @@ Views.admin = (el, [tab, sub], query) => {
   // ancien onglet Courriers : retiré (les lettres se font dans Outils → Courriers)
   if (!PAID_OFFERS && tab === "courriers") { location.replace("#/admin/outils/courrier"); return; }
   if (typeof Outils !== "undefined") tabs.outils = ico("wrench") + " Outils";
-  if (typeof Equipe !== "undefined") tabs.messages = ico("messages-square") + ` Messages de l'équipe <span class="badge accent" data-team-badge hidden></span>`;
-  if (Store.isGerant()) tabs.equipe = ico("users-round") + " Équipe";
+  if (typeof Equipe !== "undefined") tabs.messages = ico("users-round") + ` Équipe <span class="badge accent" data-team-badge hidden></span>`;
   // Gérants : écrire à l'administrateur ; administrateur : leurs demandes
   if (Store.isGerant() && typeof Support !== "undefined") tabs.support = Store.isAdmin() ? ico("inbox") + ' Demandes des gérants <span class="nav-dot" data-count="support" hidden></span>' : ico("life-buoy") + " Administrateur";
   // Tarifs : modifiables par les gérants et l'administrateur seulement
@@ -143,8 +142,8 @@ Views.admin = (el, [tab, sub], query) => {
   if (tab === "administration" && !Store.isAdmin()) { location.replace("#/admin/chat"); return; }
   if (tab === "tarifs" && !Store.isGerant()) { location.replace("#/admin/chat"); return; }
   el.innerHTML = pageHead({ title: Store.isAdmin() ? "Espace administrateur" : Store.isGerant() ? "Espace gérant" : "Espace conseiller" }) + `<div class="page-body"><div class="with-side adm-layout">
-    <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}${Store.isGerant() && !Store.isAdmin() ? `<button type="button" id="sideMontrer">${ico("hand-helping")} Montrer un problème</button>` : ""}<a class="side-link" href="${ROOT}" target="_blank" rel="noopener">${ico("external-link")} Voir le site client</a></nav>
-    <section id="pane"></section></div></div>`;
+    <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === (tab === "equipe" ? "messages" : tab) ? "active" : ""}" data-tab="${k}">${v}</button>`).join("")}${Store.isGerant() && !Store.isAdmin() ? `<button type="button" id="sideMontrer">${ico("hand-helping")} Demander à l'administrateur</button>` : ""}<a class="side-link" href="${ROOT}" target="_blank" rel="noopener">${ico("external-link")} Voir le site client</a></nav>
+    ${ongletsEquipe(tab, sub)}</div></div>`;
   el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => location.hash = "#/admin/" + b.dataset.tab);
   if (el.querySelector("#sideMontrer")) el.querySelector("#sideMontrer").onclick = () => Support.montrer();
   const pane = el.querySelector("#pane");
@@ -562,10 +561,15 @@ const qrCard = () => (() => { /* QR code : ouvrir le site sur un téléphone, pu
 async function administrationPane(pane) {
   const tuile = (href, icone, titre, texte, n) => `<li><a class="adm-tuile" href="${href}"><span class="adm-tuile-ico">${ico(icone)}</span>
     <span><strong>${titre}${n ? ` <span class="badge warn">${n} à traiter</span>` : ""}</strong><span class="small muted">${texte}</span></span>${ico("chevron-right")}</a></li>`;
-  const { count } = await sb.from("admin_sujets").select("id", { count: "exact", head: true }).in("statut", ["reçu", "en cours"]);
+  const [{ count }, { data: dts }] = await Promise.all([
+    sb.from("admin_sujets").select("id", { count: "exact", head: true }).in("statut", ["reçu", "en cours"]),
+    sb.from("demandes_tarif").select("id,chat_id,description,created_at").eq("statut", "en attente").order("created_at")]);
   if (!pane.isConnected) return;
   pane.innerHTML = `<div class="card adm-moi"><h2>${ico("shield")} Vous êtes l'administrateur</h2>
       <p class="small muted" style="margin:0">Vous gérez tout, sans recevoir les demandes ni les alertes des clients : c'est le travail des conseillers. Cette page n'est visible que par vous.</p></div>
+    ${dts?.length ? `<div class="card team-card"><h3 style="margin-top:0">${ico("tag")} Demandes de prix en attente (${dts.length})</h3>
+      <p class="small muted" style="margin:0 0 10px">Vos gérants y répondent. S'il n'y en a pas, c'est à vous de donner le prix, dans le dossier.</p>
+      <ul class="adm-tuiles">${dts.map(d => tuile("#/admin/chat/" + esc(d.chat_id), "tag", esc(d.description), "Demandé le " + esc(new Date(d.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })))).join("")}</ul></div>` : ""}
     <ul class="adm-tuiles">
       ${tuile("#/admin/support", "inbox", "Demandes des gérants", "Problèmes du site, questions, idées", count)}
       ${tuile("#/admin/chat", "eye", "Suivi des clients", "Regarder ou intervenir, quand vous le voulez")}
@@ -575,28 +579,55 @@ async function administrationPane(pane) {
       ${tuile("#/admin/depots", "store", "Boutique", "Documents déposés en boutique")}
     </ul>
     <div class="card team-card">
-      <h3 style="margin-top:0">${ico("flask-conical")} Faire un test client</h3>
-      <p class="small muted" style="margin:0 0 10px">Ouvre le site client dans un nouvel onglet, connecté comme « Client TEST ». Ses demandes ne sont visibles que par vous : aucune alerte, aucun e-mail, aucun conseiller dérangé. Vous pouvez y répondre ici, comme un conseiller.</p>
-      <button class="btn btn-primary btn-sm" id="testClient">${ico("external-link")} Ouvrir le site en client de test</button></div>`;
-  const $ = (s) => pane.querySelector(s);
-  $("#testClient").onclick = async () => {
-    const b = $("#testClient"); b.disabled = true;
-    const w = window.open("about:blank", "_blank"); // ouvert tout de suite (sinon le navigateur le bloque)
-    try {
-      const r = await teamCall({ action: "test_client" });
-      localStorage.setItem("pd_test_th", r.token_hash);
-      const url = new URL("../#/compte", location.href).href;
-      if (w) w.location.href = url; else location.href = url;
-    } catch (e) { if (w) w.close(); toast(e.message || "Test impossible pour le moment"); }
-    finally { b.disabled = false; }
+      <h3 style="margin-top:0">${ico("flask-conical")} Faire un test complet</h3>
+      <p class="small muted" style="margin:0 0 10px">Trois comptes de test, chacun dans son onglet : écrivez comme client, répondez comme conseiller, demandez au gérant. Ils ne voient que le client de test ; votre vraie équipe et vos vrais clients ne sont jamais dérangés.</p>
+      <div class="btn-row">
+        <button class="btn btn-primary btn-sm" data-test="client">${ico("user-round")} Client de test</button>
+        <button class="btn btn-primary btn-sm" data-test="conseiller">${ico("headset")} Conseiller de test</button>
+        <button class="btn btn-primary btn-sm" data-test="gerant">${ico("shield-check")} Gérant de test</button></div>
+      <h4 style="margin:18px 0 4px">Qui a été prévenu ?</h4>
+      <p class="small muted" style="margin:0 0 8px">Ce que chaque action du test a déclenché. La liste se met à jour toute seule.</p>
+      <div id="testJournal" aria-live="polite"><p class="small muted">Chargement…</p></div></div>`;
+  pane.querySelectorAll("[data-test]").forEach(b => b.onclick = () => ouvrirTest(b));
+  const journal = async () => {
+    const box = pane.querySelector("#testJournal"); if (!box) return false;
+    const { data, error } = await sb.from("test_journal").select("*").order("id", { ascending: false }).limit(30);
+    if (!box.isConnected) return false;
+    box.innerHTML = error ? `<p class="small muted">La liste n'a pas pu être chargée.</p>`
+      : !data?.length ? `<p class="small muted">Rien pour l'instant : ouvrez le client de test et envoyez une demande.</p>`
+      : `<ul class="hist-list">${data.map(x => `<li><span>${ico("bell")} <strong>${esc(x.qui)}</strong> : ${esc(x.titre)}${x.detail ? `<br><span class="small muted">${esc(x.detail)}</span>` : ""}</span><span class="small muted">${esc(new Date(x.at).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</span></li>`).join("")}</ul>`;
+    if (window.lucide) lucide.createIcons();
+    return true;
   };
+  journal();
+  const minuteur = setInterval(() => { if (!pane.isConnected || !pane.querySelector("#testJournal")) return clearInterval(minuteur); if (!document.hidden) journal(); }, 8000);
+}
+// Ouvre un compte de test dans un nouvel onglet, déjà connecté
+async function ouvrirTest(b) {
+  const r = b.dataset.test; b.disabled = true;
+  const w = window.open("about:blank", "_blank"); // ouvert tout de suite (sinon le navigateur le bloque)
+  try {
+    const t = await teamCall(r === "client" ? { action: "test_client" } : { action: "test_equipe", role: r });
+    localStorage.setItem(r === "client" ? "pd_test_th" : Essai.cleJeton(r), t.token_hash);
+    const url = new URL(r === "client" ? "../#/compte" : "?essai=" + r + "#/admin/chat", location.origin + location.pathname).href;
+    if (w) w.location.href = url; else location.href = url;
+  } catch (e) { if (w) w.close(); toast(e.message || "Test impossible pour le moment"); }
+  finally { b.disabled = false; }
+}
+
+/* Équipe : messages et membres au même endroit. Les membres (comptes) ne concernent que les gérants et l'administrateur. */
+function ongletsEquipe(tab, ouverte) {
+  const pane = `<section id="pane"></section>`;
+  if (!["messages", "equipe"].includes(tab) || !Store.isGerant()) return pane;
+  const lien = (k, icone, nom) => `<a class="seg ${k === tab ? "on" : ""}" href="#/admin/${k}"${k === tab ? ' aria-current="page"' : ""}>${ico(icone)} ${nom}</a>`;
+  return `<div class="equipe-col${ouverte ? " conv-ouverte" : ""}"><nav class="segs equipe-segs" aria-label="Équipe">${lien("messages", "messages-square", "Messages")}${lien("equipe", "users-round", "Membres")}</nav>${pane}</div>`;
 }
 
 async function teamPane(pane) {
   pane.innerHTML = `<div class="card"><p class="muted">Chargement…</p></div>`;
   const { data, error } = await sb.rpc("staff_directory");
   if (error) { pane.innerHTML = `<div class="card empty">La liste de l'équipe n'a pas pu être chargée.</div>`; return; }
-  const me = Store.me(), people = data || [];
+  const me = Store.me(), people = (data || []).filter(p => !Store.s.users.find(u => u.id === p.id)?.test); // comptes de test : page Administration
   const reload = () => teamPane(pane);
   const admin = Store.isAdmin();
   const ROLE = (p) => p.role === "gerant" ? "Gérant" : p.gender === "f" ? "Conseillère" : "Conseiller";
@@ -638,7 +669,7 @@ async function teamPane(pane) {
       <button class="btn btn-primary">${ico("user-plus")} Créer le compte</button>
     </form>${qrCard()}`;
   const $ = (s) => pane.querySelector(s);
-  // « Écrire » : ouvre la conversation à deux déjà prévue dans Messages de l'équipe
+  // « Écrire » : ouvre la conversation à deux déjà prévue dans l'onglet Messages
   pane.querySelectorAll("[data-place]").forEach(b => b.onclick = () => Place.entrer(b.dataset.place, b.dataset.prenom));
   pane.querySelectorAll("[data-ecrire]").forEach(b => b.onclick = async () => {
     b.disabled = true;

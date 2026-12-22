@@ -71,6 +71,62 @@ const Equipe = (() => {
     location.hash = "#/admin/messages/" + tid;
   }
 
+  /* « Demander à mon gérant » (conseillers) : un prix qui manque, ou de l'aide sur le dossier.
+     Le gérant reçoit un message avec le lien du dossier (son téléphone sonne). */
+  const gerants = async () => (await Chat.team()).filter(t => t.active && t.role === "gerant" && t.id !== me());
+  async function ecrireDossier(uid, chatId, texte) {
+    const { data: tid, error } = await sb.rpc("team_duo", { p_other: uid });
+    if (error) throw error;
+    const { error: e2 } = await sb.from("team_messages").insert({ thread_id: tid, body: texte, chat_link: chatId });
+    if (e2) throw e2;
+    return tid;
+  }
+  // Demande de prix : enregistrée dans le dossier, puis chaque gérant est prévenu
+  async function demanderTarif(chatId, texte) {
+    const { error } = await sb.rpc("tarif_demander", { p_chat: chatId, p_description: texte });
+    if (error) throw error;
+    if (Store.isAdmin()) return;
+    await Promise.allSettled((await gerants()).map(g => ecrireDossier(g.id, chatId, "Demande de tarif : " + texte + "\nRépondez dans le dossier, au-dessus des messages.")));
+  }
+  async function askGerant(c, reload) {
+    const gs = await gerants();
+    const d = document.createElement("dialog");
+    d.className = "pay-dialog dg-dialog";
+    d.innerHTML = `<form class="stack" novalidate><h3>Demander à mon gérant</h3>
+      <p class="small muted" style="margin:0">${esc(c.topic || "")}. Il reçoit votre demande avec le lien du dossier. Vous restez responsable du client.</p>
+      <fieldset class="dt-portee"><legend class="small">Votre demande concerne…</legend>
+        <label class="check"><input type="radio" name="dg" value="tarif" checked> <span>Un prix qui manque</span></label>
+        <label class="check"><input type="radio" name="dg" value="aide" ${gs.length ? "" : "disabled"}> <span>De l'aide ou un avis sur ce dossier</span></label></fieldset>
+      ${gs.length ? "" : `<p class="small muted" style="margin:0">Aucun gérant n'est nommé pour l'instant : une demande de prix part à l'administrateur.</p>`}
+      ${gs.length > 1 ? `<div class="field" data-dg-qui hidden><label for="dgQ">Quel gérant ?</label><select id="dgQ">${gs.map(g => `<option value="${esc(g.id)}">${esc(g.first_name || "Gérant")}</option>`).join("")}</select></div>` : ""}
+      <div class="field"><label for="dgT">Votre demande</label><textarea id="dgT" rows="3" maxlength="500"></textarea></div>
+      <p class="small" role="alert" data-dg-err hidden style="margin:0;color:var(--danger, #b42318)"></p>
+      <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Annuler</button><button class="btn btn-primary">${ico("send")} Envoyer</button></div></form>`;
+    document.body.appendChild(d); if (window.lucide) lucide.createIcons();
+    const $ = (s) => d.querySelector(s), fermer = () => { d.close(); d.remove(); };
+    const type = () => $("input[name=dg]:checked").value;
+    const maj = () => {
+      const q = $("[data-dg-qui]"); if (q) q.hidden = type() !== "aide";
+      $("#dgT").placeholder = type() === "tarif" ? "Ex. : traduction d'un acte de naissance pour la préfecture" : "Ex. : la CAF demande un papier que le client n'a pas, que faire ?";
+    };
+    d.querySelectorAll("input[name=dg]").forEach(r => r.onchange = maj); maj();
+    $("[data-x]").onclick = fermer;
+    d.addEventListener("cancel", (e) => { e.preventDefault(); fermer(); });
+    const err = (t) => { const n = $("[data-dg-err]"); n.textContent = t; n.hidden = !t; };
+    $("form").onsubmit = async (e) => {
+      e.preventDefault(); err("");
+      const t = $("#dgT").value.trim();
+      if (t.length < 3) { err("Écrivez votre demande en quelques mots."); $("#dgT").focus(); return; }
+      const b = $(".btn-primary"); b.disabled = true;
+      try {
+        if (type() === "tarif") { await demanderTarif(c.id, t); toast("Demande de prix envoyée : la réponse s'affichera dans ce dossier"); }
+        else { await ecrireDossier($("#dgQ")?.value || gs[0].id, c.id, t); toast("Demande envoyée : la réponse arrivera dans « Équipe »"); }
+        fermer(); if (reload) await reload(true);
+      } catch (x) { console.error(x); err("La demande n'est pas partie. Vérifiez votre connexion, puis réessayez."); b.disabled = false; }
+    };
+    d.showModal(); $("#dgT").focus();
+  }
+
   async function sendFile(threadId, blob, name, thumbBlob) {
     const ext = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "application/msword": "doc",
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx", "application/vnd.oasis.opendocument.text": "odt" }[blob.type] || "bin";
@@ -197,5 +253,5 @@ const Equipe = (() => {
     document.querySelectorAll("[data-team-badge]").forEach(b => { b.textContent = n || ""; b.hidden = !n; });
   }
 
-  return { mount, ask, unreadTotal, refreshBadge, live };
+  return { mount, ask, askGerant, demanderTarif, unreadTotal, refreshBadge, live };
 })();

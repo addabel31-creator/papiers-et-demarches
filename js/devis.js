@@ -22,6 +22,17 @@ const Devis = (() => {
     return data || [];
   }
 
+  /* Stripe encore en mode test (ou sans clé) : l'équipe est prévenue, aucun vrai argent n'arrive */
+  let stripeP = null;
+  const etatStripe = () => stripeP || (stripeP = fetch(SUPABASE_URL + "/functions/v1/paiement").then(r => r.json()).then(j => j.stripe || "").catch(() => { stripeP = null; return ""; }));
+  async function avertirTest(el) {
+    if (!el) return;
+    const e = await etatStripe();
+    if (!el.isConnected || !["test", "manquante"].includes(e)) return;
+    el.innerHTML = `<div class="notice dv-test">${ico("flask-conical")}<p><strong>${e === "test" ? "Paiement en mode test." : "Paiement pas encore branché."}</strong> Aucun vrai argent n'est encaissé : n'envoyez rien à un vrai client pour l'instant.</p></div>`;
+    icones();
+  }
+
   /* ---------- Carte « Devis » dans le fil (client et équipe) ---------- */
   function carte(m, staffView, c) {
     const v = c.devis?.[m.devis_id];
@@ -139,13 +150,14 @@ const Devis = (() => {
     const cle = (x) => x.t + ":" + x.id;
     const coches = new Set(dem && items.some(x => x.t === "dem" && x.id === dem.id) ? ["dem:" + dem.id] : []);
     const body = moi.querySelector(".fiche-pan-body");
-    body.innerHTML = `
+    body.innerHTML = `<div data-stripe-test></div>
       <div class="field"><label for="dvQ">Chercher une prestation</label><input id="dvQ" type="search" placeholder="Ex. : RSA, carte grise, courrier…" autocomplete="off"></div>
       <div data-dv-liste></div>
       <section class="fiche-sec dv-manque"><h3>${ico("circle-help")} Une prestation manque ?</h3>
         <p class="small muted" style="margin:0 0 8px">Décrivez-la : le gérant reçoit une alerte et vous donne un prix (pour tous les clients, ou pour celui-ci seulement).</p>
         <label for="dvD" class="sr-only">Prestation à chiffrer</label><textarea id="dvD" rows="2" maxlength="500" placeholder="Ex. : traduction d'un acte de naissance pour la préfecture"></textarea>
         <button type="button" class="btn btn-ghost btn-sm" data-dv-demander style="margin-top:8px">${ico("send")} Demander un tarif au gérant</button></section>`;
+    avertirTest(body.querySelector("[data-stripe-test]"));
     const zone = body.querySelector("[data-dv-liste]");
     const ligne = (x) => `<li><label class="check dv-ligne"><input type="checkbox" data-k="${esc(cle(x))}" ${coches.has(cle(x)) ? "checked" : ""}> <span>${esc(x.libelle)}${x.note ? ` <span class="small muted">(${esc(x.note)})</span>` : ""}</span><strong>${euros(x.cents)}</strong></label></li>`;
     const groupe = (titre, xs) => xs.length ? `<h3 class="dv-groupe">${titre}</h3><ul class="dv-liste">${xs.map(ligne).join("")}</ul>` : "";
@@ -174,10 +186,8 @@ const Devis = (() => {
     body.querySelector("[data-dv-demander]").onclick = async (e) => {
       const t = body.querySelector("#dvD").value.trim();
       if (t.length < 3) return toast("Décrivez la prestation à chiffrer");
-      e.currentTarget.disabled = true;
-      const { error } = await sb.rpc("tarif_demander", { p_chat: c.id, p_description: t });
-      e.currentTarget.disabled = false;
-      if (error) return toast("Demande impossible : " + error.message);
+      const bt = e.currentTarget; bt.disabled = true;
+      try { await Equipe.demanderTarif(c.id, t); } catch (x) { console.error(x); return toast("Demande impossible, réessayez"); } finally { bt.disabled = false; }
       toast("Demande envoyée au gérant : vous serez prévenu de sa réponse");
       body.querySelector("#dvD").value = "";
       await reload(true);
@@ -194,9 +204,9 @@ const Devis = (() => {
       document.body.appendChild(d); icones(); d.showModal();
       const ok = await new Promise(r => { d.querySelector("[data-ok]").onclick = () => r(true); d.querySelector("[data-no]").onclick = () => r(false); d.addEventListener("cancel", () => r(false)); });
       d.remove(); if (!ok) return;
-      e.currentTarget.disabled = true;
+      const be = moi.querySelector("[data-dv-envoyer]"); be.disabled = true;
       const { error } = await sb.rpc("devis_envoyer", { p_chat: c.id, p_items: xs.map(x => ({ t: x.t, id: x.id })) });
-      if (error) { toast("Envoi impossible : " + error.message); e.currentTarget.disabled = false; return; }
+      if (error) { toast("Envoi impossible : " + error.message); be.disabled = false; return; }
       toast("Devis envoyé au client"); fermer(); await reload(true);
     };
   }
@@ -252,5 +262,5 @@ const Devis = (() => {
     (el.querySelector(".page-body") || el).appendChild(s); icones();
   }
 
-  return { carte, bloc, brancher, ouvrir, tarifsPane, tarifsPublic };
+  return { avertirTest, carte, bloc, brancher, ouvrir, tarifsPane, tarifsPublic };
 })();

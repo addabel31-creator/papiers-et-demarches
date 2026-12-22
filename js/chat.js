@@ -526,6 +526,7 @@ const Chat = (() => {
         <button type="button" class="btn btn-ghost chat-photo" data-pay aria-label="Demander un paiement" aria-expanded="false" aria-controls="payPanel" title="Demander un paiement">${ico("credit-card")}</button>
         <div class="tpl-panel pay-panel" id="payPanel" role="dialog" aria-label="Demander un paiement" hidden>
           <div class="tpl-head"><strong>Demander un paiement</strong><button type="button" class="btn btn-ghost btn-sm" data-pay-x aria-label="Fermer">${ico("x")}</button></div>
+          <div data-stripe-test></div>
           <p class="small muted">Le client verra un bouton « Payer » dans la conversation (carte bancaire, via Stripe). Vous serez prévenu dès qu'il a payé.</p>
           <fieldset class="pay-kinds"><legend class="sr-only">Type de paiement</legend>
             <label><input type="radio" name="payKind" value="acompte" checked> Acompte</label>
@@ -558,6 +559,7 @@ const Chat = (() => {
     // Demander un paiement (conseiller)
     const pb = f.querySelector("[data-pay]"), pp = f.querySelector(".pay-panel");
     if (pb && pp) {
+      if (typeof Devis !== "undefined") Devis.avertirTest(pp.querySelector("[data-stripe-test]"));
       const openP = (on) => { pp.hidden = !on; pb.setAttribute("aria-expanded", on); if (on) { const tp = f.querySelector("#tplPanel"); if (tp) tp.hidden = true; pp.querySelector("[data-pay-amount]").focus(); } };
       const go = pp.querySelector("[data-pay-send]");
       pb.onclick = () => openP(pp.hidden);
@@ -1097,7 +1099,7 @@ const Chat = (() => {
               <span class="small muted">${x.owner ? pastille(coul[x.owner]) || ico("user-round") : ico("user-round-x")} ${esc(ownerName(x))} · ${esc(stamp((last[x.id] || x).created_at || x.updated_at))}</span></a></li>`).join("")}</ul>
             <div class="dem-sel"><div class="dem-sel-titre">${ico("folder-open")} <strong>${esc(c.topic)}</strong> ${stBadge(c.status)}</div>
               <span class="small muted">Demande du ${esc(new Date(c.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))} · ${c.owner ? "Responsable : " + pc(c.owner) : ""}${esc(ownerName(c))}</span></div>
-            <div class="btn-row chat-actions">${actions}${typeof Equipe !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-ask>${ico("message-circle-question")} Demander l'avis d'un collègue</button>` : ""}${gerant && !admin && typeof Support !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-montrer>${ico("hand-helping")} Montrer à l'administrateur</button>` : ""}${typeof Sauvegarde !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-dossier-zip title="Conversation, documents et paiements dans un fichier .zip">${ico("download")} Télécharger le dossier</button>` : ""}</div>
+            <div class="btn-row chat-actions">${actions}${typeof Equipe !== "undefined" && !gerant && !c.readOnly ? `<button class="btn btn-ghost btn-sm" data-ask-gerant>${ico("shield-question")} Demander à mon gérant</button>` : ""}${typeof Equipe !== "undefined" && !admin ? `<button class="btn btn-ghost btn-sm" data-ask>${ico("message-circle-question")} Demander l'avis d'un collègue</button>` : ""}${gerant && !admin && typeof Support !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-montrer>${ico("hand-helping")} Demander à l'administrateur</button>` : ""}${typeof Sauvegarde !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-dossier-zip title="Conversation, documents et paiements dans un fichier .zip">${ico("download")} Télécharger le dossier</button>` : ""}</div>
             <div class="segs" role="tablist">${seg}</div>
             ${body}
           </div>`;
@@ -1140,6 +1142,7 @@ const Chat = (() => {
         window.open(URL.createObjectURL(blob), "_blank");
       });
       pane.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => c && Equipe.ask(c.id));
+      pane.querySelectorAll("[data-ask-gerant]").forEach(b => b.onclick = () => c && Equipe.askGerant(c, draw));
       pane.querySelectorAll("[data-montrer]").forEach(b => b.onclick = () => Support.montrer());
       const sv = pane.querySelector("[data-dossier-zip]");
       if (sv && c) sv.onclick = async () => {

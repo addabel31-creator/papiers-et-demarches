@@ -130,9 +130,11 @@
     // Nouvelle page : on arrive tout en haut, sauf Démarches qui descend à la section démarches de l'accueil
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     if (demarchesHome) requestAnimationFrame(() => setTimeout(scrollDemarchesHome, 30));
+    // Messages et membres de l'équipe : une seule entrée de menu, « Équipe »
+    const ecran = params[0] === "equipe" ? "messages" : params[0];
     document.querySelectorAll(".main-nav a").forEach(a => a.classList.toggle("active", demarchesHome ? a.hasAttribute("data-demarches-home") : a.getAttribute("href") === "#/" + (name || "")));
-    document.querySelectorAll(".tabbar a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === (name === "admin" || (STAFF && !name) ? "admin/" + (params[0] || (Store.isAdmin() ? "administration" : PAID_OFFERS ? "dashboard" : "chat")) : demarchesHome ? "demarches" : (name || ""))));
-    if (STAFF) document.querySelectorAll(".main-nav a[href^='#/admin']").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#/admin/" + (params[0] || (Store.isAdmin() ? "administration" : PAID_OFFERS ? "dashboard" : "chat"))));
+    document.querySelectorAll(".tabbar a").forEach(a => a.toggleAttribute("aria-current", a.dataset.tab === (name === "admin" || (STAFF && !name) ? "admin/" + (ecran || (Store.isAdmin() ? "administration" : PAID_OFFERS ? "dashboard" : "chat")) : demarchesHome ? "demarches" : (name || ""))));
+    if (STAFF) document.querySelectorAll(".main-nav a[href^='#/admin']").forEach(a => a.classList.toggle("active", a.getAttribute("href") === "#/admin/" + (ecran || (Store.isAdmin() ? "administration" : PAID_OFFERS ? "dashboard" : "chat"))));
     document.getElementById("mainNav").classList.remove("open");
     document.getElementById("burger")?.setAttribute("aria-expanded", "false");
     app.focus({ preventScroll: true });
@@ -147,7 +149,7 @@
       document.body.classList.toggle("staff-in", Store.isStaff());
       // Mêmes onglets sur téléphone et sur ordinateur, selon le rôle
       const adm = Store.isAdmin(), ger = Store.isGerant();
-      for (const [id, on] of [["navTeam", ger], ["navTarifs", ger], ["navOuv", ger], ["navSupport", ger && !adm], ["navMontrer", ger && !adm], ["navSupportAdm", adm], ["navAdm", adm], ["tabAdm", adm], ["tabBoutique", !adm], ["tabAlertes", !adm], ["navAlertes", !adm], ["tabEquipe", adm]]) {
+      for (const [id, on] of [["navTarifs", ger], ["navOuv", ger], ["navSupport", ger && !adm], ["navMontrer", ger && !adm], ["navSupportAdm", adm], ["navAdm", adm], ["tabAdm", adm], ["tabBoutique", !adm], ["tabAlertes", !adm], ["navAlertes", !adm]]) {
         const n = document.getElementById(id); if (n) n.hidden = !on;
       }
       // Qui suis-je ? L'administrateur a sa propre couleur (violet), le rôle est écrit en haut
@@ -264,12 +266,13 @@
   app.innerHTML = '<p class="muted" style="padding:40px 0">Chargement…</p>';
   // Client de test : l'administrateur a ouvert ce site depuis l'espace conseiller (jeton à usage unique)
   async function entreeTest() {
-    if (STAFF) return;
-    let th = ""; try { th = localStorage.getItem("pd_test_th") || ""; localStorage.removeItem("pd_test_th"); } catch {}
+    if (STAFF && !enEssai()) return;
+    const cle = STAFF ? Essai.cleJeton(Essai.role()) : "pd_test_th";
+    let th = ""; try { th = localStorage.getItem(cle) || ""; localStorage.removeItem(cle); } catch {}
     if (!th) return;
     const { error } = await sb.auth.verifyOtp({ token_hash: th, type: "email" });
     if (error) toast("Le test n'a pas pu démarrer : relancez-le depuis l'espace conseiller");
-    else try { localStorage.removeItem("pd_appareil"); } catch {}
+    else if (!STAFF) try { localStorage.removeItem("pd_appareil"); } catch {}
   }
   function bandeTest() {
     const t = !STAFF && Store.me()?.test;
@@ -277,7 +280,7 @@
     if (!t) { if (b) b.remove(); return; }
     if (b) return;
     b = document.createElement("div"); b.id = "bandeTest"; b.className = "bande-test"; b.setAttribute("role", "status");
-    b.innerHTML = `${ico("flask-conical")} <span><strong>Mode test</strong> : vous êtes le client de test. Rien n'est envoyé à l'équipe.</span>`;
+    b.innerHTML = `${ico("flask-conical")} <span><strong>Mode test</strong> : vous êtes le client de test. Votre vraie équipe n'est pas prévenue.</span>`;
     document.body.prepend(b);
   }
   document.addEventListener("store:change", bandeTest);

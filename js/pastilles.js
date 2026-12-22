@@ -17,10 +17,12 @@ const Pastilles = (() => {
     running = true;
     try {
       if (Store.isAdmin()) { // administrateur : aucun point rouge pour les clients, ni sonnerie
-        const [{ count }, messages] = await Promise.all([
+        const [{ count }, messages, { count: tarifs }] = await Promise.all([
           sb.from("admin_sujets").select("id", { count: "exact", head: true }).in("statut", ["reçu", "en cours"]),
-          typeof Equipe !== "undefined" ? Equipe.unreadTotal().catch(() => 0) : 0]);
-        const c = { support: count || 0, messages };
+          typeof Equipe !== "undefined" ? Equipe.unreadTotal().catch(() => 0) : 0,
+          // demande de prix : seulement quand aucun gérant n'est là pour répondre
+          sb.from("notifications").select("id", { count: "exact", head: true }).eq("read", false).eq("title", "Demande de tarif").eq("recipient", Store.s.user)]);
+        const c = { support: (count || 0) + (tarifs || 0), messages };
         document.querySelectorAll("[data-count]").forEach(el => {
           const n = +c[el.dataset.count] || 0;
           el.textContent = n > 99 ? "99+" : n ? String(n) : ""; el.hidden = !n;
