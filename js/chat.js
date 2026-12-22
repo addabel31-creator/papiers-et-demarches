@@ -84,7 +84,7 @@ const Chat = (() => {
     return null;
   }
   // Montre le fichier choisi et demande confirmation : "send" | "change" | null (annulé)
-  function confirmFile(blob, name, who = "votre conseiller") {
+  function confirmFile(blob, name, who = "votre conseiller", photoJointe = false) {
     return new Promise((resolve) => {
       const img = /^image\//.test(blob.type), pdf = blob.type === "application/pdf", url = img || pdf ? URL.createObjectURL(blob) : "";
       const size = blob.size < 1024 * 1024 ? Math.max(1, Math.round(blob.size / 1024)) + " Ko" : (blob.size / 1024 / 1024).toFixed(1).replace(".", ",") + " Mo";
@@ -92,15 +92,28 @@ const Chat = (() => {
       const d = document.createElement("dialog");
       d.className = "pay-dialog file-dialog";
       d.innerHTML = `<h3>Envoyer ce fichier ?</h3>
-        <div class="file-preview${pdf ? " is-pdf" : ""}">${img ? `<img src="${url}" alt="Aperçu du fichier choisi">`
-          : pdf ? `<object data="${url}#toolbar=0&navpanes=0" type="application/pdf" aria-label="Aperçu du PDF"><span class="file-preview-ico">${ico("file-text")}<strong>PDF</strong><span class="small">Aperçu non disponible ici : touchez « Ouvrir en grand ».</span></span></object>`
+        <div class="file-preview">${img ? `<img src="${url}" alt="Aperçu du fichier choisi">`
+          : pdf ? `<span class="file-preview-ico" role="status">${ico("file-text")}<strong>PDF</strong><span class="small">Préparation de l'aperçu…</span></span>`
           : `<span class="file-preview-ico">${ico("file-text")}<strong>${kind}</strong><span class="small">Pas d'aperçu pour un document Word : vérifiez bien le nom.</span></span>`}</div>
-        ${pdf ? `<p class="small" style="margin:0 0 6px"><a href="${url}" target="_blank" rel="noopener">${ico("maximize-2")} Ouvrir en grand</a></p>` : ""}
+        <p class="small muted" data-pages hidden style="margin:0 0 6px"></p>
+        ${pdf ? `<p class="small" style="margin:0 0 6px"><a data-grand href="${url}" target="_blank" rel="noopener">${ico("maximize-2")} Ouvrir en grand</a></p>` : ""}
         <p class="file-preview-name"><strong>${esc(name)}</strong><span class="small muted">${kind} · ${size}</span></p>
         <p class="small muted">Vérifiez que c'est le bon fichier : ${esc(who)} le recevra dès que vous appuyez sur « Envoyer ».</p>
+        ${photoJointe ? `<p class="small muted">Votre photo entière est jointe aussi, au cas où il faudrait refaire le cadrage.</p>` : ""}
         <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Annuler</button><button type="button" class="btn btn-ghost" data-change>${ico("refresh-cw")} Changer</button><button type="button" class="btn btn-primary" data-ok>${ico("send")} Envoyer</button></div>`;
       document.body.appendChild(d); if (window.lucide) lucide.createIcons();
-      const done = (v) => { d.close(); d.remove(); if (url) URL.revokeObjectURL(url); resolve(v); };
+      let vue = "";
+      const done = (v) => { d.close(); d.remove(); if (url) URL.revokeObjectURL(url); if (vue) URL.revokeObjectURL(vue); resolve(v); };
+      // PDF : la première page en image, visible sur tous les appareils (un PDF dans la page ne s'affiche pas sur beaucoup de téléphones)
+      if (pdf) (typeof Scan !== "undefined" ? Scan.apercuPdf(blob) : Promise.resolve(null)).then(ap => {
+        if (!d.isConnected) return;
+        const box = d.querySelector(".file-preview");
+        if (!ap) { box.querySelector(".small").textContent = "Aperçu non disponible ici : touchez « Ouvrir en grand »."; return; }
+        vue = URL.createObjectURL(ap.image);
+        box.innerHTML = `<img src="${vue}" alt="Aperçu du fichier choisi">`;
+        if (ap.pages > 1) { const p = d.querySelector("[data-pages]"); p.textContent = `Page 1 sur ${ap.pages}`; p.hidden = false; }
+        if (ap.pages === 1 && navigator.pdfViewerEnabled === false) d.querySelector("[data-grand]").href = vue; // appareil sans lecteur de PDF
+      });
       d.querySelector("[data-x]").onclick = () => done(null);
       d.querySelector("[data-change]").onclick = () => done("change");
       d.querySelector("[data-ok]").onclick = () => done("send");
@@ -124,7 +137,10 @@ const Chat = (() => {
       d.showModal(); d.querySelector("[data-ok]").focus();
     });
   }
-  async function sendDoc(chatId, blob, name, thumbBlob) {
+  // original : la photo entière du client, avant recadrage (visible par l'équipe, voir docCard)
+  async function sendDoc(chatId, blob, name, thumbBlob, original) {
+    const ap = !thumbBlob && blob.type === "application/pdf" && typeof Scan !== "undefined" ? await Scan.apercuPdf(blob) : null;
+    if (ap) thumbBlob = ap.thumb;
     const mime = blob.type || "image/jpeg", ext = FICHIERS[mime] || "jpg";
     const base = `${chatId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, path = `${base}.${ext}`;
     let thumb;
@@ -132,15 +148,22 @@ const Chat = (() => {
       const { error } = await sb.storage.from("chat").upload(base + "-apercu.jpg", thumbBlob, { contentType: "image/jpeg", upsert: false });
       if (!error) thumb = base + "-apercu.jpg";
     }
+    let entiere; // si elle ne part pas, le document recadré part quand même
+    if (original) {
+      const { error } = await sb.storage.from("chat").upload(base + "-original.jpg", original, { contentType: "image/jpeg", upsert: false });
+      if (!error) entiere = base + "-original.jpg";
+    }
     const { error: e1 } = await sb.storage.from("chat").upload(path, blob, { contentType: mime, upsert: false });
     fail(e1, "Le document n'a pas pu être envoyé (10 Mo maximum)");
-    const { error: e2 } = await sb.from("chat_messages").insert({ chat_id: chatId, body: "", attachment: { path, name, mime, size: blob.size, ...(thumb ? { thumb } : {}) } });
+    const { error: e2 } = await sb.from("chat_messages").insert({ chat_id: chatId, body: "", attachment: { path, name, mime, size: blob.size, ...(thumb ? { thumb } : {}), ...(ap && !ap.scan ? { pages: ap.pages } : {}), ...(entiere ? { original: entiere } : {}) } });
     fail(e2, "Le document n'a pas pu être envoyé");
   }
+  // Photo entière d'un document, seulement si elle est bien rangée dans cette conversation
+  const originalDe = (m) => { const o = m?.attachment?.original; return typeof o === "string" && o.startsWith(m.chat_id + "/") ? o : null; };
   async function removeDoc(msg, state, note) {
     const { error } = await sb.from("chat_messages").update({ doc_state: state, doc_note: note || null }).eq("id", msg.id);
     fail(error, "Action impossible pour le moment");
-    const a = msg.attachment || {}, paths = [a.path, a.thumb].filter(Boolean);
+    const a = msg.attachment || {}, paths = [a.path, a.thumb, originalDe(msg)].filter(Boolean);
     if (paths.length) await sb.storage.from("chat").remove(paths); // le fichier est effacé
   }
   async function urlFor(path) {
@@ -335,7 +358,8 @@ const Chat = (() => {
     const acts = [
       `<a class="btn btn-ghost btn-sm" data-doc="${esc(att.path)}" target="_blank" rel="noopener">${ico(staff ? "printer" : "eye")} ${staff ? "Ouvrir · imprimer" : "Ouvrir"}</a>`,
       `<button type="button" class="btn btn-ghost btn-sm" data-save="${esc(m.id)}">${ico("download")} Enregistrer</button>`,
-      staff && !c.readOnly && typeof Scan !== "undefined" && (img || (pdf && att.thumb)) ? `<button type="button" class="btn btn-ghost btn-sm" data-recadrer="${esc(m.id)}">${ico("crop")} Recadrer</button>` : "",
+      staff && originalDe(m) ? `<a class="btn btn-ghost btn-sm" data-doc="${esc(originalDe(m))}" target="_blank" rel="noopener">${ico("image")} Photo d'origine</a>` : "",
+      staff && !c.readOnly && typeof Scan !== "undefined" && (img || (pdf && att.thumb && !att.pages)) ? `<button type="button" class="btn btn-ghost btn-sm" data-recadrer="${esc(m.id)}">${ico("crop")} Recadrer</button>` : "",
       staff && !c.readOnly && !m.from_staff ? `<button type="button" class="btn btn-ghost btn-sm danger" data-refuse="${esc(m.id)}">${ico("file-x")} Refuser</button>` : "",
       mineDoc && c.status === "ouvert" ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del="${esc(m.id)}">${ico("trash-2")} Supprimer</button>` : "",
       staff && Store.isGerant() && !mineDoc ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del-gerant="${esc(m.id)}">${ico("trash-2")} Effacer (gérant)</button>` : "",
@@ -368,10 +392,12 @@ const Chat = (() => {
   }
   // L'équipe recadre une photo reçue : une nouvelle version PDF, l'original n'est jamais touché
   async function recadrer(m, c) {
-    const a = m.attachment;
-    const { data: blob, error } = await sb.storage.from("chat").download(a.path);
-    if (error || !blob) throw new Error("Photo introuvable, réessayez");
-    const photo = a.mime === "application/pdf" ? await Scan.photoDuScan(blob) : blob;
+    const a = m.attachment, orig = originalDe(m);
+    // On repart toujours de la photo entière du client quand on l'a ; sinon du document reçu
+    let blob = null, entiere = false;
+    if (orig) { ({ data: blob } = await sb.storage.from("chat").download(orig)); entiere = !!blob; }
+    if (!blob) { const { data, error } = await sb.storage.from("chat").download(a.path); if (error || !data) throw new Error("Photo introuvable, réessayez"); blob = data; }
+    const photo = entiere ? blob : a.mime === "application/pdf" ? await Scan.photoDuScan(blob) : blob;
     if (!photo) throw new Error("Ce PDF n'est pas une photo : il ne peut pas être recadré");
     let r;
     try { r = await Scan.open(new File([photo], "photo.jpg", { type: photo.type || "image/jpeg" }), { label: "Continuer", icon: "check", mode: photo === blob ? "couleur" : "original" }); }
@@ -456,7 +482,7 @@ const Chat = (() => {
             const { data: upd, error } = await sb.from("chat_messages").update({ doc_state: "supprimé", doc_note: null }).in("id", lot).select("id");
             if (error) throw new Error("Base : " + error.message);
             if ((upd || []).length < lot.length) throw new Error(`Base : effacement refusé pour ${lot.length - (upd || []).length} document(s) (droits RLS, rôle gérant à vérifier dans Supabase). ${done} déjà effacé(s).`);
-            const paths = lot.flatMap(id => { const a = find(id)?.attachment || {}; return [a.path, a.thumb].filter(Boolean); });
+            const paths = lot.flatMap(id => { const a = find(id)?.attachment || {}; return [a.path, a.thumb, originalDe(find(id))].filter(Boolean); });
             if (paths.length) {
               const { data: removed, error: e2 } = await sb.storage.from("chat").remove(paths);
               if (e2) throw new Error("Stockage : " + e2.message);
@@ -673,18 +699,19 @@ const Chat = (() => {
     if (pick) pick.onchange = async () => {
       const file = pick.files[0]; pick.value = ""; if (!file) return;
       try {
-        let blob = file, name = file.name, thumb = null;
+        let blob = file, name = file.name, thumb = null, scan = false;
         if (file.type.startsWith("image/")) {
           const r = await Scan.open(file); if (!r) return; // annulé
-          blob = r.pdf; thumb = r.thumb;
+          blob = r.pdf; thumb = r.thumb; scan = !Store.isStaff?.(); // la photo entière n'est jointe que pour un client
           name = "Document scanné du " + new Date().toLocaleDateString("fr-FR").replace(/\//g, "-") + ".pdf";
         } else if (file.type !== "application/pdf") return toast("Envoyez une photo ou un PDF");
         if (blob.size > 10 * 1024 * 1024) return toast("Document trop lourd (10 Mo maximum)");
-        const choix = await confirmFile(blob, name, Store.isStaff?.() ? "le client" : "votre conseiller");
+        const choix = await confirmFile(blob, name, Store.isStaff?.() ? "le client" : "votre conseiller", scan);
         if (choix === "change") return pick.click();
         if (choix !== "send") return;
         toast("Envoi du document…");
-        await sendDoc(c.id, blob, name, thumb); toast("Document envoyé"); await reload(true);
+        const entiere = scan ? await Scan.photoEntiere(file).catch(() => null) : null;
+        await sendDoc(c.id, blob, name, thumb, entiere); toast("Document envoyé"); await reload(true);
       } catch (err) { toast(err.message); }
     };
     const raw = f.querySelector("[data-file-raw]");

@@ -1379,9 +1379,7 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .cvf-apercu-h { display: flex; align-items: center; gap: 6px; margin: 10px 0 2px; font-weight: 700; }
 .cvf-apercu-h svg { width: 16px; height: 16px; color: var(--accent); }
 .cvf-apercu ul { margin: 0; padding-inline-start: 22px; }
-.file-preview.is-pdf { display: block; min-height: 0; }
-.file-preview object { display: block; width: 100%; height: 46vh; border: 0; }
-.file-preview object .file-preview-ico { height: 100%; align-content: center; text-align: center; }
+.file-preview-ico { text-align: center; }
 /* Traduction des conversations */
 .msg-tr { max-width: 100%; font-size: .85rem; color: var(--muted); margin-top: 2px; }
 .msg-tr summary { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; list-style: none; text-decoration: underline; text-underline-offset: 2px; }

@@ -394,6 +394,12 @@ Views.admin = (el, [tab, sub], query) => {
       box.dataset.url = url; box.hidden = false;
       box.innerHTML = `<div class="adm-viewer-bar"><strong>${esc(x.name)}</strong><span><a class="btn btn-ghost btn-sm" href="${url}" target="_blank" rel="noopener">${ico("external-link")} Ouvrir dans un onglet</a> <button class="btn btn-ghost btn-sm" data-close>${ico("x")} Fermer</button></span></div>
         ${type.startsWith("image/") ? `<img src="${url}" alt="${esc(x.name)}">` : type === "application/pdf" || /\.pdf$/i.test(x.name) ? `<iframe src="${url}" title="${esc(x.name)}"></iframe>` : `<p class="muted">Aperçu impossible pour ce type de fichier : utilisez « Télécharger ».</p>`}`;
+      // Téléphone sans lecteur de PDF dans la page : la première page en image
+      const cadre = box.querySelector("iframe");
+      if (cadre && navigator.pdfViewerEnabled === false && typeof Scan !== "undefined") Scan.apercuPdf(blob).then(ap => {
+        if (!ap || !cadre.isConnected) return;
+        const im = new Image(); im.alt = x.name; im.src = URL.createObjectURL(ap.image); im.onload = () => URL.revokeObjectURL(im.src); cadre.replaceWith(im);
+      });
       box.querySelector("[data-close]").onclick = () => { URL.revokeObjectURL(url); box.hidden = true; box.innerHTML = ""; delete box.dataset.url; };
       if (window.lucide) lucide.createIcons();
       box.scrollIntoView({ behavior: "smooth", block: "nearest" });

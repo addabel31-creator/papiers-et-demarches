@@ -65,9 +65,14 @@ const Sauvegarde = (() => {
       m._file = dir + "/" + name;
       progress?.(++n, docs.length);
       if (m.doc_state === "supprimé") { m._file = null; continue; }
-      if (await sink.has(m._file, a.size)) continue; // déjà sauvegardé : on ne le retélécharge pas
-      const { data: blob } = await sb.storage.from("chat").download(a.path);
-      if (blob) await sink.put(m._file, blob); else { missing.push(name); m._file = null; }
+      const deja = await sink.has(m._file, a.size); // déjà sauvegardé : on ne le retélécharge pas
+      const { data: blob } = deja ? {} : await sb.storage.from("chat").download(a.path);
+      if (blob) await sink.put(m._file, blob); else if (!deja) { missing.push(name); m._file = null; }
+      // La photo entière du client, avant recadrage, à côté du document
+      const o = a.original, po = dir + "/" + name.replace(/\.[^.]*$/, "") + " - photo d'origine.jpg";
+      if (typeof o === "string" && o.startsWith(c.id + "/") && !(await sink.has(po))) {
+        const { data: b2 } = await sb.storage.from("chat").download(o); if (b2) await sink.put(po, b2);
+      }
     }
     await sink.put("Conversation.html", page(c, who, messages, payments, missing));
     return missing.length;

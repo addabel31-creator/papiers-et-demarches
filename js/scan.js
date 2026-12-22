@@ -570,6 +570,47 @@ const Scan = (() => {
   }
   function thumbOf(cv) { const k = 360 / cv.width, t = canvasOf(360, Math.round(cv.height * k)); t.getContext("2d").drawImage(cv, 0, 0, t.width, t.height); return jpegOf(t, .7); }
 
+  /* Aperçu d'un PDF en image (première page) : beaucoup de téléphones n'affichent pas un PDF dans une page.
+     Nos scans : la photo est déjà dedans. Autres PDF : dessinés sur l'appareil par PDF.js (chargé seulement
+     à ce moment-là, le document n'est envoyé nulle part). Renvoie { image, thumb, pages } ou null. */
+  const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/";
+  let pdfjs = null;
+  const chargerPdfjs = () => pdfjs || (pdfjs = import(PDFJS + "legacy/build/pdf.min.mjs").then(m => { m.GlobalWorkerOptions.workerSrc = PDFJS + "legacy/build/pdf.worker.min.mjs"; return m; })
+    .catch(e => { pdfjs = null; throw e; }));
+  const apercus = new WeakMap(); // un même fichier n'est préparé qu'une fois
+  function apercuPdf(blob) {
+    if (!apercus.has(blob)) apercus.set(blob, Promise.race([dessinerPdf(blob), new Promise(ok => setTimeout(ok, 15000, null))]).catch(e => { console.warn("aperçu PDF", e); return null; }));
+    return apercus.get(blob);
+  }
+  async function dessinerPdf(blob) {
+    const photo = await photoDuScan(blob);
+    if (photo) {
+      const img = await loadImage(photo), cv = canvasOf(img.naturalWidth, img.naturalHeight);
+      cv.getContext("2d").drawImage(img, 0, 0);
+      return { image: photo, thumb: await thumbOf(cv), pages: 1, scan: true };
+    }
+    const lib = await chargerPdfjs();
+    const tache = lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false,
+      cMapUrl: PDFJS + "cmaps/", cMapPacked: true, standardFontDataUrl: PDFJS + "standard_fonts/" });
+    try {
+      const doc = await tache.promise, page = await doc.getPage(1), v = page.getViewport({ scale: 1 });
+      const vue = page.getViewport({ scale: Math.min(3, 1200 / Math.max(v.width, v.height)) });
+      const cv = canvasOf(Math.max(1, Math.round(vue.width)), Math.max(1, Math.round(vue.height))), x = cv.getContext("2d");
+      x.fillStyle = "#fff"; x.fillRect(0, 0, cv.width, cv.height);
+      await page.render({ canvasContext: x, viewport: vue }).promise;
+      return { image: await jpegOf(cv, .88), thumb: await thumbOf(cv), pages: doc.numPages, scan: false };
+    } finally { tache.destroy(); }
+  }
+
+  /* La photo entière, avant recadrage : gardée à côté du scan pour que l'équipe puisse refaire le cadrage.
+     Allégée (3000 points au plus) et sans les informations cachées de l'appareil (lieu, date…). */
+  async function photoEntiere(file) {
+    const img = await loadImage(file), k = Math.min(1, 3000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = canvasOf(Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k)), x = cv.getContext("2d");
+    x.imageSmoothingQuality = "high"; x.drawImage(img, 0, 0, cv.width, cv.height);
+    return jpegOf(cv, .88);
+  }
+
   /* ---- 2. Écran : ajuster les coins, choisir le rendu, envoyer ---- */
   async function open(file, opts = {}) {
     // L'écran s'ouvre tout de suite ; les calculs viennent ensuite
@@ -680,5 +721,5 @@ const Scan = (() => {
     return { ok: true, jpg: await jpegOf(out, .9), thumb: await thumbOf(out), width: out.width, height: out.height };
   }
 
-  return { open, photoDuScan, autoCrop, detect, warp, enhance, toPdf, DBG };
+  return { open, apercuPdf, photoEntiere, photoDuScan, autoCrop, detect, warp, enhance, toPdf, DBG };
 })();

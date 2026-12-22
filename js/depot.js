@@ -4,13 +4,14 @@
    peut rectifier le cadrage photo par photo. La photo originale part toujours
    telle quelle, et les pages recadrées partent en plus dans un seul PDF. */
 (() => {
-  const MAX = 30, MAX_SIZE = 10 * 1024 * 1024;
+  const MAX = 19, MAX_SIZE = 10 * 1024 * 1024;
   const OK = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"];
   const $ = (s) => document.querySelector(s);
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
   const icons = () => window.lucide && lucide.createIcons();
   if (typeof window.ico === "undefined") window.ico = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;
   new MutationObserver(() => { if (document.querySelector(".scan-overlay i[data-lucide]")) icons(); }).observe(document.body, { childList: true, subtree: true });
+  // 19 : la fonction serveur accepte 20 fichiers, et le PDF des pages recadrées compte pour un.
   // { file, url, state, cropped } — file = original intact ;
   // state : "pdf" | "cadrage" (en cours) | "bien" (cadrée) | "verifier" (à rectifier)
   // cropped : { jpg, width, height, thumbUrl } page recadrée, ou null
@@ -109,6 +110,8 @@
     }
     draw();
     more(files.length > avant);
+    // PDF choisi : sa première page en petite image, pour vérifier avant d'envoyer
+    if (typeof Scan !== "undefined") added.filter((x) => x.state === "pdf").forEach((x) => Scan.apercuPdf(x.file).then((ap) => { if (ap && files.includes(x)) { x.url = URL.createObjectURL(ap.thumb); draw(); } }));
     const imgs = added.filter(isImg);
     if (imgs.length) { cropping += imgs.length; draw(); autoCropAll(imgs); }
   }

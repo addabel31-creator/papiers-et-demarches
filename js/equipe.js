@@ -132,6 +132,7 @@ const Equipe = (() => {
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx", "application/vnd.oasis.opendocument.text": "odt" }[blob.type] || "bin";
     const base = `equipe/${threadId}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     let thumb;
+    if (!thumbBlob && blob.type === "application/pdf" && typeof Scan !== "undefined") thumbBlob = (await Scan.apercuPdf(blob))?.thumb;
     if (thumbBlob) { const { error } = await sb.storage.from("chat").upload(base + "-apercu.jpg", thumbBlob, { contentType: "image/jpeg" }); if (!error) thumb = base + "-apercu.jpg"; }
     const { error: e1 } = await sb.storage.from("chat").upload(`${base}.${ext}`, blob, { contentType: blob.type });
     if (e1) throw new Error("Le fichier n'a pas pu être envoyé (10 Mo maximum)");
