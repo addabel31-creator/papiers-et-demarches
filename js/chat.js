@@ -335,6 +335,7 @@ const Chat = (() => {
     const acts = [
       `<a class="btn btn-ghost btn-sm" data-doc="${esc(att.path)}" target="_blank" rel="noopener">${ico(staff ? "printer" : "eye")} ${staff ? "Ouvrir · imprimer" : "Ouvrir"}</a>`,
       `<button type="button" class="btn btn-ghost btn-sm" data-save="${esc(m.id)}">${ico("download")} Enregistrer</button>`,
+      staff && !c.readOnly && typeof Scan !== "undefined" && (img || (pdf && att.thumb)) ? `<button type="button" class="btn btn-ghost btn-sm" data-recadrer="${esc(m.id)}">${ico("crop")} Recadrer</button>` : "",
       staff && !c.readOnly && !m.from_staff ? `<button type="button" class="btn btn-ghost btn-sm danger" data-refuse="${esc(m.id)}">${ico("file-x")} Refuser</button>` : "",
       mineDoc && c.status === "ouvert" ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del="${esc(m.id)}">${ico("trash-2")} Supprimer</button>` : "",
       staff && Store.isGerant() && !mineDoc ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del-gerant="${esc(m.id)}">${ico("trash-2")} Effacer (gérant)</button>` : "",
@@ -344,6 +345,45 @@ const Chat = (() => {
       <a class="msg-doc" data-doc="${esc(att.path)}" target="_blank" rel="noopener" aria-label="Ouvrir le document">${thumb ? `<img data-thumb="${esc(thumb)}" alt="Aperçu du document" loading="lazy">` : `<span class="msg-pdf">${ico("file-text")} ${pdf ? "PDF" : "Word"}</span>`}</a>
       <span class="msg-file-name">${ico(img ? "image" : "file-text")} ${esc(att.name || "Document")}</span>
       <div class="msg-file-acts">${acts}</div></div>`;
+  }
+  const enregistrer = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  // Que faire de la version recadrée ? "garder" (cet appareil) | "envoyer" (dossier, le client la voit) | null
+  function choixRecadre(r, ouvert) {
+    return new Promise((resolve) => {
+      const url = URL.createObjectURL(r.thumb), d = document.createElement("dialog");
+      d.className = "pay-dialog file-dialog";
+      d.innerHTML = `<h3>Photo recadrée</h3>
+        <div class="file-preview"><img src="${url}" alt="Aperçu de la photo recadrée"></div>
+        <p class="small muted">La photo d'origine reste dans la conversation, elle n'est jamais modifiée.</p>
+        <div class="stack recadre-choix">
+          <button type="button" class="btn btn-primary" data-v="garder">${ico("download")} Enregistrer sur cet appareil</button>
+          ${ouvert ? `<button type="button" class="btn btn-ghost" data-v="envoyer">${ico("send")} Ajouter à la conversation (le client la verra)</button>` : ""}
+          <button type="button" class="btn btn-ghost" data-v="">Annuler</button></div>`;
+      document.body.appendChild(d); if (window.lucide) lucide.createIcons();
+      const done = (v) => { d.close(); d.remove(); URL.revokeObjectURL(url); resolve(v || null); };
+      d.querySelectorAll("[data-v]").forEach(b => b.onclick = () => done(b.dataset.v));
+      d.addEventListener("cancel", (e) => { e.preventDefault(); done(null); });
+      d.showModal();
+    });
+  }
+  // L'équipe recadre une photo reçue : une nouvelle version PDF, l'original n'est jamais touché
+  async function recadrer(m, c) {
+    const a = m.attachment;
+    const { data: blob, error } = await sb.storage.from("chat").download(a.path);
+    if (error || !blob) throw new Error("Photo introuvable, réessayez");
+    const photo = a.mime === "application/pdf" ? await Scan.photoDuScan(blob) : blob;
+    if (!photo) throw new Error("Ce PDF n'est pas une photo : il ne peut pas être recadré");
+    let r;
+    try { r = await Scan.open(new File([photo], "photo.jpg", { type: photo.type || "image/jpeg" }), { label: "Continuer", icon: "check" }); }
+    catch { throw new Error("Cette photo ne s'ouvre pas ici. L'original reste accessible en touchant l'aperçu."); }
+    if (!r) return false;
+    const nom = (a.name || "Document").replace(/\.[^.]*$/, "").replace(/ - recadré$/, "") + " - recadré.pdf";
+    const v = await choixRecadre(r, c.status === "ouvert");
+    if (v === "garder") { enregistrer(r.pdf, nom); toast("Photo recadrée enregistrée dans vos téléchargements"); }
+    if (v !== "envoyer") return false;
+    if (r.pdf.size > 10 * 1024 * 1024) throw new Error("Document trop lourd (10 Mo maximum)");
+    await sendDoc(c.id, r.pdf, nom, r.thumb); toast("Photo recadrée ajoutée à la conversation");
+    return true;
   }
   /* Boutons des documents : un seul branchement pour le client et l'équipe */
   function wireDocs(root, c, reload) {
@@ -431,6 +471,12 @@ const Chat = (() => {
       };
       paint();
     }
+    root.querySelectorAll("[data-recadrer]").forEach(b => b.onclick = async () => {
+      const m = find(b.dataset.recadrer); if (!m) return;
+      b.disabled = true;
+      try { if (await recadrer(m, c)) return reload(true); } catch (e) { toast(e.message); }
+      b.disabled = false;
+    });
     root.querySelectorAll("[data-refuse]").forEach(b => b.onclick = async () => {
       const m = find(b.dataset.refuse); if (!m) return;
       const note = prompt("Pourquoi refusez-vous ce document ? Le client verra ce motif.", "Photo floue ou illisible");

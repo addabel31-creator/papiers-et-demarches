@@ -508,6 +508,15 @@ const Scan = (() => {
       + "trailer" + NL + "<< /Size 6 /Root 1 0 R >>" + NL + "startxref" + NL + xref + NL + "%%EOF");
     return new Blob(parts, { type: "application/pdf" });
   }
+  /* La photo contenue dans un de nos scans (PDF d'une page fait par toPdf) ; null si ce PDF vient d'ailleurs */
+  async function photoDuScan(blob) {
+    const octets = new Uint8Array(await blob.arrayBuffer());
+    const debut = new TextDecoder("latin1").decode(octets.subarray(0, 2000));
+    const m = /\/Filter \/DCTDecode \/Length (\d+) >>\nstream\n/.exec(debut);
+    if (!m) return null;
+    const a = m.index + m[0].length, z = a + Number(m[1]);
+    return z <= octets.length && octets[a] === 0xff && octets[a + 1] === 0xd8 ? new Blob([octets.subarray(a, z)], { type: "image/jpeg" }) : null;
+  }
   function thumbOf(cv) { const k = 360 / cv.width, t = canvasOf(360, Math.round(cv.height * k)); t.getContext("2d").drawImage(cv, 0, 0, t.width, t.height); return jpegOf(t, .7); }
 
   /* ---- 2. Écran : ajuster les coins, choisir le rendu, envoyer ---- */
@@ -620,5 +629,5 @@ const Scan = (() => {
     return { ok: true, jpg: await jpegOf(out, .9), thumb: await thumbOf(out), width: out.width, height: out.height };
   }
 
-  return { open, autoCrop, detect, warp, enhance, toPdf, DBG };
+  return { open, photoDuScan, autoCrop, detect, warp, enhance, toPdf, DBG };
 })();
