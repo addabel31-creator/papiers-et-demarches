@@ -699,13 +699,13 @@ async function teamPane(pane) {
     const A = Sauvegarde.auto, st = await A.status();
     if (!st.supported) { autoBox.innerHTML = `<h4>${ico("calendar-clock")} Sauvegarde automatique</h4><p class="small muted">Disponible avec Chrome ou Edge sur un ordinateur.</p>`; return; }
     const last = st.last ? new Date(st.last).toLocaleString("fr-FR", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : null;
-    autoBox.innerHTML = `<h4>${ico("calendar-clock")} Sauvegarde automatique</h4>${st.dir
-      ? `<p class="small"><span class="badge ok">Activée</span> Chaque jour où l'espace conseiller est ouvert sur cet ordinateur, le classement <strong>« ${esc(st.dir)} › Sauvegardes Papiers et Démarches »</strong> est mis à jour : un dossier par client, avec ses conversations et ses documents. Rien n'y est jamais effacé.</p>
+    autoBox.innerHTML = `<h4>${ico("calendar-clock")} ${st.auto ? "Sauvegarde automatique" : "Copie sur cet ordinateur"}</h4>${st.dir
+      ? `<p class="small">${st.auto ? `<span class="badge ok">Activée</span> Chaque changement est recopié tout seul dans <strong>« ${esc(st.dir)} › Sauvegardes Papiers et Démarches »</strong>, environ une minute après, et quand vous vous déconnectez.` : `<span class="badge">À la main</span> Pour l'administrateur, la copie dans <strong>« ${esc(st.dir)} › Sauvegardes Papiers et Démarches »</strong> se fait avec le bouton ci-dessous. Seuls les gérants ont la copie automatique.`} Un dossier par client, sans doublon. Rien n'y est jamais effacé.</p>
          <p class="small muted">${last ? "Dernière sauvegarde : " + esc(last) + "." : "Pas encore de sauvegarde."}</p>
          <div class="btn-row"><button class="btn btn-ghost btn-sm" data-auto="now">${ico("refresh-cw")} Sauvegarder maintenant</button>
            <button class="btn btn-ghost btn-sm" data-auto="pick">${ico("folder-cog")} Changer de dossier</button>
            <button class="btn btn-ghost btn-sm" data-auto="off">${ico("x")} Arrêter</button></div>`
-      : `<p class="small muted">Choisissez un dossier de cet ordinateur (par exemple « Documents ») : un dossier « Sauvegardes Papiers et Démarches » y sera créé, avec un dossier par client (ses conversations et ses documents), mis à jour chaque jour où l'espace conseiller est ouvert sur cet ordinateur.</p>
+      : `<p class="small muted">Choisissez un dossier de cet ordinateur (par exemple « Documents ») : un dossier « Sauvegardes Papiers et Démarches » y sera créé, avec un dossier par client (ses conversations et ses documents)${st.auto ? ", mis à jour tout seul tant que l'espace conseiller est ouvert" : ""}. Choisissez un ordinateur protégé par un mot de passe : ces copies contiennent des pièces d'identité.</p>
          <button class="btn btn-primary btn-sm" data-auto="pick">${ico("folder-plus")} Choisir le dossier</button>`}`;
     autoBox.querySelectorAll("[data-auto]").forEach(b => b.onclick = async () => {
       const k = b.dataset.auto; b.disabled = true;

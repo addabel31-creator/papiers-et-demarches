@@ -203,6 +203,7 @@
   if (mo) mo.onclick = (e) => { e.preventDefault(); document.getElementById("mainNav").classList.remove("open"); document.getElementById("burger").setAttribute("aria-expanded", "false"); Support.montrer(); };
   document.getElementById("navLogout").onclick = async (e) => {
     e.preventDefault(); document.getElementById("mainNav").classList.remove("open");
+    if (typeof Sauvegarde !== "undefined" && !(await Sauvegarde.auto.avantDeQuitter())) return; // gérant : copie sur son ordinateur d'abord
     if (typeof Place !== "undefined") Place.oublier();
     try { await Store.logout(); } catch (err) { console.error(err); }
     toast("Vous êtes déconnecté"); location.hash = STAFF ? "#/admin" : "#/";

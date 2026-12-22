@@ -25,14 +25,23 @@ const Sauvegarde = (() => {
   const euros = (c) => ((c || 0) / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
   const STATUT = { demande: "en attente", ouvert: "en cours", "fermé": "clôturé" };
 
+  // Toutes les lignes, même au-delà de 1000 ; une erreur arrête tout (jamais de copie vide à la place d'une bonne)
+  async function lignes(req) {
+    const out = [];
+    for (let i = 0; ; i += 1000) {
+      const { data, error } = await req().range(i, i + 999);
+      if (error || !data) throw new Error("Les dossiers n'ont pas pu être lus. Vérifiez votre connexion.");
+      out.push(...data); if (data.length < 1000) return out;
+    }
+  }
   async function fetchChat(id) {
-    const [{ data: c, error }, { data: m }, { data: p }] = await Promise.all([
+    const [{ data: c, error }, messages, payments] = await Promise.all([
       sb.from("chats").select("*").eq("id", id).maybeSingle(),
-      sb.from("chat_messages").select("*").eq("chat_id", id).order("created_at"),
-      sb.from("payments").select("*").eq("chat_id", id).order("created_at"),
+      lignes(() => sb.from("chat_messages").select("*").eq("chat_id", id).order("created_at").order("id")),
+      lignes(() => sb.from("payments").select("*").eq("chat_id", id).order("created_at").order("id")),
     ]);
     if (error || !c) throw new Error("Ce dossier n'a pas pu être lu");
-    return { c, messages: m || [], payments: p || [] };
+    return { c, messages, payments };
   }
 
   const person = (uid) => (Store.s.users || []).find(u => u.id === uid);
@@ -138,27 +147,41 @@ ${missing.length ? `<p class="muted">Fichiers introuvables au moment de la sauve
     return blob;
   }
 
-  /* Parcourt tous les dossiers, client par client, et les range avec makeSink(chemin) :
-     « DUPONT Nadia/Fiche client.html » et « DUPONT Nadia/2026-12-01 Titre de séjour/… » */
-  async function eachClient(makeSink, onStep) {
-    const { data: chats, error } = await sb.from("chats").select("id, client, topic, status, created_at").order("created_at");
-    if (error) throw new Error("La liste des dossiers n'a pas pu être lue");
-    const all = chats || [], byClient = new Map();
+  /* Parcourt les dossiers, client par client, et les range avec makeSink(chemin) :
+     « DUPONT Nadia/Fiche client.html » et « DUPONT Nadia/2026-12-01 Titre de séjour/… »
+     idx (dossier de l'ordinateur) retient le dossier donné à chaque client et à chaque demande :
+     un nom corrigé ou un homonyme ne crée jamais de doublon. seulement : ne refaire que ce qui a changé. */
+  const listeChats = async () => (await lignes(() => sb.from("chats").select("id, client, topic, status, created_at, updated_at").order("created_at").order("id")))
+    .filter(c => !person(c.client)?.test); // jamais les clients de test
+  async function eachClient(makeSink, onStep, { idx = null, seulement = false, noter = null } = {}) {
+    const all = await listeChats(), byClient = new Map();
     all.forEach(c => { if (!byClient.has(c.client)) byClient.set(c.client, []); byClient.get(c.client).push(c); });
-    const names = clientNames([...byClient.keys()]);
-    let miss = 0, i = 0;
+    const neufs = clientNames([...byClient.keys()]), plan = [], pris = new Set(Object.values(idx?.clients || {}).map(n => n.toLowerCase()));
     for (const [uid, list] of byClient) {
-      const used = new Set(), entries = [];
-      for (const c of list) {
-        i++; onStep?.(i, all.length);
-        let dir = chatDir(c); for (let k = 2; used.has(dir.toLowerCase()); k++) dir = chatDir(c) + " (" + k + ")";
-        used.add(dir.toLowerCase());
-        miss += await addChat(makeSink(names[uid] + "/" + dir), await fetchChat(c.id));
-        entries.push({ c, dir });
-      }
-      await makeSink(names[uid]).put("Fiche client.html", clientPage(person(uid) || {}, entries));
+      let nom = idx?.clients[uid];
+      if (!nom) { nom = neufs[uid]; for (let k = 2; pris.has(nom.toLowerCase()); k++) nom = neufs[uid] + " (" + k + ")"; pris.add(nom.toLowerCase()); if (idx) idx.clients[uid] = nom; }
+      const used = new Set(Object.values(idx?.chats || {}).filter(x => x.client === uid).map(x => x.dir.toLowerCase()));
+      const entries = list.map(c => {
+        let dir = idx?.chats[c.id]?.dir;
+        if (!dir) { dir = chatDir(c); for (let k = 2; used.has(dir.toLowerCase()); k++) dir = chatDir(c) + " (" + k + ")"; used.add(dir.toLowerCase()); if (idx) idx.chats[c.id] = { client: uid, dir, at: null }; }
+        return { c, dir };
+      });
+      const faire = seulement ? entries.filter(x => idx.chats[x.c.id].at !== x.c.updated_at) : entries;
+      if (faire.length) plan.push({ uid, nom, entries, faire });
     }
-    return { count: all.length, clients: byClient.size, miss };
+    if (idx) idx.absents = Object.keys(idx.chats).filter(id => !all.some(c => c.id === id)).length; // supprimés du site : la copie reste
+    if (plan.length) await noter?.();
+    const total = plan.reduce((n, p) => n + p.faire.length, 0);
+    let miss = 0, i = 0;
+    for (const { uid, nom, entries, faire } of plan) {
+      for (const { c, dir } of faire) {
+        i++; onStep?.(i, total);
+        miss += await addChat(makeSink(nom + "/" + dir), await fetchChat(c.id));
+        if (idx) idx.chats[c.id].at = c.updated_at;
+      }
+      await makeSink(nom).put("Fiche client.html", clientPage(person(uid) || {}, entries));
+    }
+    return { count: all.length, faits: total, clients: byClient.size, miss };
   }
 
   // Tout dans un .zip (bouton « Tout sauvegarder »)
@@ -184,21 +207,26 @@ ${missing.length ? `<p class="muted">Fichiers introuvables au moment de la sauve
         try { const segs = parts(p), file = segs.pop(), d = await walk(segs, false); const f = await (await d.getFileHandle(file)).getFile(); return size == null || f.size === size; }
         catch { return false; }
       },
+      async lire(p) {
+        try { const segs = parts(p), file = segs.pop(), d = await walk(segs, false); return await (await (await d.getFileHandle(file)).getFile()).text(); }
+        catch (e) { if (e.name === "NotFoundError") return null; throw e; }
+      },
     };
   }
 
   /* ---------------------------------------------------------
      Sauvegarde automatique dans un dossier de l'ordinateur
-     (Chrome / Edge sur ordinateur). Le gérant choisit le dossier
-     une fois ; ensuite, chaque jour où l'espace conseiller est
-     ouvert, le classement par client y est mis à jour
-     (« Sauvegardes Papiers et Démarches/DUPONT Nadia/… »).
+     (Chrome / Edge sur ordinateur, gérants seulement). Le gérant
+     choisit le dossier une fois ; ensuite chaque changement y est
+     recopié environ une minute après, et avant la déconnexion.
+     Une vérification complète est faite une fois par jour.
      Rien n'est jamais effacé de ce dossier.
      --------------------------------------------------------- */
-  const EVERY = 20 * 3600 * 1000; // au plus une par jour (20 h d'écart)
+  const EVERY = 20 * 3600 * 1000; // vérification complète : une par jour (20 h d'écart)
   const COMMON = "Sauvegardes Papiers et Démarches"; // le dossier commun, toujours le même nom
-  const LAST = "pd_autosave_last";
-  const supported = () => "showDirectoryPicker" in window;
+  const INDEX = "index-sauvegarde.json"; // quel dossier pour quel client : évite les doublons
+  const LAST = "pd_autosave_last", FULL = "pd_autosave_full", PLUS_TARD = "pd_autosave_plus_tard";
+  const supported = () => "showDirectoryPicker" in window && !/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent); // ordinateur seulement
   // Petit coffre IndexedDB : le « dossier choisi » ne peut pas aller dans localStorage
   const idb = (mode, fn) => new Promise((ok, ko) => {
     const r = indexedDB.open("pd-sauvegarde", 1);
@@ -220,16 +248,30 @@ ${missing.length ? `<p class="muted">Fichiers introuvables au moment de la sauve
     if (await h.queryPermission(o) === "granted") return true;
     return ask ? (await h.requestPermission(o)) === "granted" : false;
   }
-  async function writeTo(h, onStep) {
-    const r = await eachClient((p) => dirSink(h, COMMON + "/" + p), onStep);
-    await dirSink(h, COMMON).put("LISEZ-MOI.txt", `Sauvegarde Papiers & Démarches, mise à jour le ${dt(new Date().toISOString())}\r\n${r.clients} client(s), ${r.count} dossier(s).\r\nUn dossier par client : ouvrez « Fiche client.html » (double-clic), puis chaque dossier et sa « Conversation.html ».\r\nLes documents sont rangés dans « ${DOCS_CLIENT} » et « ${DOCS_STAFF} ».\r\nCe classement est mis à jour chaque jour ; rien n'y est jamais effacé.\r\n`);
-    localStorage.setItem(LAST, Date.now());
-    return r;
+  async function ecrire(h, onStep, seulement) {
+    const racine = dirSink(h, COMMON), complet = !seulement;
+    let idx = null; const lu = await racine.lire(INDEX);
+    try { idx = lu && JSON.parse(lu); } catch { /* index abîmé : on le refait */ }
+    if (!idx?.clients || !idx?.chats) idx = { v: 1, clients: {}, chats: {}, absents: 0 };
+    const noter = () => racine.put(INDEX, JSON.stringify(idx, null, 1));
+    const r = await eachClient((p) => dirSink(h, COMMON + "/" + p), onStep, { idx, seulement, noter });
+    if (r.faits || complet) {
+      await noter();
+      await racine.put("LISEZ-MOI.txt", `Sauvegarde Papiers & Démarches, mise à jour le ${dt(new Date().toISOString())}\r\n${r.clients} client(s), ${r.count} dossier(s).\r\nUn dossier par client : ouvrez « Fiche client.html » (double-clic), puis chaque dossier et sa « Conversation.html ».\r\nLes documents sont rangés dans « ${DOCS_CLIENT} » et « ${DOCS_STAFF} ».\r\nCe classement se met à jour tout seul ; rien n'y est jamais effacé.\r\nNe supprimez pas « ${INDEX} » et ne renommez pas les dossiers : c'est ce qui évite les doublons.\r\n`);
+    }
+    localStorage.setItem(LAST, Date.now()); if (complet) localStorage.setItem(FULL, Date.now());
+    return { ...r, absents: idx.absents };
+  }
+  // Une seule sauvegarde à la fois, même avec deux onglets ouverts
+  let busy = false;
+  async function writeTo(h, onStep, seulement = false) {
+    const go = async () => { busy = true; try { return await ecrire(h, onStep, seulement); } finally { busy = false; } };
+    return navigator.locks ? navigator.locks.request("pd-sauvegarde", go) : go();
   }
   async function status() {
     if (!supported()) return { supported: false };
     const h = await getDir();
-    return { supported: true, dir: h?.name || null, last: lastAt() || null };
+    return { supported: true, dir: h?.name || null, last: lastAt() || null, auto: estGerant() };
   }
   async function runNow(ask, onStep) {
     const h = await getDir(); if (!h) throw new Error("Choisissez d'abord le dossier de sauvegarde");
@@ -237,41 +279,63 @@ ${missing.length ? `<p class="muted">Fichiers introuvables au moment de la sauve
     return writeTo(h, onStep);
   }
 
-  // Bandeau discret quand Chrome redemande l'autorisation (il faut un clic)
+  // Bandeau discret : Chrome redemande l'autorisation, ou aucun dossier n'est encore choisi (il faut un clic)
   function askBar(h) {
-    if (document.querySelector(".autosave-bar")) return;
+    if (document.querySelector(".autosave-bar, .install-bar")) return; // une seule proposition à la fois
     const bar = document.createElement("div");
     bar.className = "autosave-bar"; bar.setAttribute("role", "status");
-    bar.innerHTML = `${ico("hard-drive-download")}<span>Sauvegarde du jour dans « ${esc(h.name)} »</span>
-      <button type="button" class="btn btn-primary btn-sm">Sauvegarder</button>
+    bar.innerHTML = `${ico("hard-drive-download")}<span>${h ? `Sauvegarde dans « ${esc(h.name)} » : Chrome demande votre accord` : "Gardez une copie des dossiers sur cet ordinateur"}</span>
+      <button type="button" class="btn btn-primary btn-sm">${h ? "Sauvegarder" : "Choisir le dossier"}</button>
       <button type="button" class="install-later" aria-label="Plus tard">${ico("x")}</button>`;
     document.body.appendChild(bar);
+    if (window.lucide) lucide.createIcons();
     const [go, later] = bar.querySelectorAll("button");
-    later.onclick = () => bar.remove();
+    later.onclick = () => { localStorage.setItem(PLUS_TARD, Date.now() + (h ? 4 * 3600e3 : 7 * 86400e3)); bar.remove(); };
     go.onclick = async () => {
       go.disabled = true;
       try {
-        if (!(await allowed(h, true))) { toast("Accès au dossier refusé : sauvegarde non faite"); bar.remove(); return; }
-        const r = await writeTo(h, (i, n) => { bar.querySelector("span").textContent = `Sauvegarde : dossier ${i} sur ${n}…`; });
+        const d = h || await chooseDir();
+        if (!(await allowed(d, true))) { toast("Accès au dossier refusé : sauvegarde non faite"); bar.remove(); return; }
+        const r = await writeTo(d, (i, n) => { bar.querySelector("span").textContent = `Sauvegarde : dossier ${i} sur ${n}…`; });
         toast(`Sauvegarde faite : ${r.count} dossier${r.count > 1 ? "s" : ""}`);
-      } catch (e) { toast("Sauvegarde non faite : " + e.message); }
+      } catch (e) { if (e.name !== "AbortError") toast("Sauvegarde non faite : " + e.message); }
       bar.remove();
     };
   }
 
-  let busy = false;
+  // Les vrais gérants seulement : ni l'administrateur (même « à la place de »), ni un compte de test
+  const estGerant = () => { const m = Store.me(); return m?.role === "gerant" && !m.test && !(typeof Place !== "undefined" && Place.actif()) && !(typeof Essai !== "undefined" && Essai.actif()); };
   async function tick() {
-    if (busy || !supported() || Store.me()?.role !== "gerant" || Date.now() - lastAt() < EVERY) return;
-    const h = await getDir(); if (!h) return;
-    busy = true;
+    if (busy || !supported() || !estGerant()) return;
+    const h = await getDir(), attendre = Date.now() < (+localStorage.getItem(PLUS_TARD) || 0);
+    if (!h) { if (!attendre) askBar(null); return; }
     try {
-      if (await allowed(h, false)) { const r = await writeTo(h); toast(`Sauvegarde du jour faite : ${r.count} dossier${r.count > 1 ? "s" : ""}`); }
-      else askBar(h);
+      if (!(await allowed(h, false))) { if (!attendre) askBar(h); return; }
+      const complet = Date.now() - (+localStorage.getItem(FULL) || 0) >= EVERY;
+      const r = await writeTo(h, null, !complet);
+      if (complet) toast(`Sauvegarde du jour faite : ${r.count} dossier${r.count > 1 ? "s" : ""}`);
     } catch (e) { console.error("sauvegarde auto", e); }
-    busy = false;
   }
-  // Première vérification 30 s après l'ouverture, puis toutes les 30 minutes
-  if (typeof ESPACE !== "undefined" && ESPACE === "conseiller") { setTimeout(tick, 30000); setInterval(tick, 30 * 60000); }
 
-  return { dossier, tout, save, auto: { supported, status, chooseDir, runNow, off: () => setDir(null) } };
+  /* Avant « Me déconnecter » : on enregistre ce qui manque. Renvoie false si la personne préfère rester. */
+  async function avantDeQuitter() {
+    if (!supported() || !estGerant()) return true;
+    const h = await getDir(); if (!h) return true;
+    try {
+      if (!(await allowed(h, true))) throw new Error("l'accès au dossier de l'ordinateur n'est pas autorisé");
+      toast("Enregistrement sur votre ordinateur avant de quitter…");
+      await writeTo(h, (i, n) => toast(`Enregistrement avant de quitter : dossier ${i} sur ${n}…`), true);
+      return true;
+    } catch (e) { return confirm("La sauvegarde sur cet ordinateur n'a pas pu se faire : " + e.message + "\n\nVous déconnecter quand même ? Les dossiers restent sur le site."); }
+  }
+
+  if (typeof ESPACE !== "undefined" && ESPACE === "conseiller") {
+    // Une question légère au site chaque minute (« quoi de neuf ? ») : seuls les dossiers changés sont recopiés
+    setTimeout(tick, 30000); setInterval(tick, 60000);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) tick(); });
+    // Fermeture de la fenêtre pendant une copie : le navigateur demande de patienter
+    window.addEventListener("beforeunload", (e) => { if (busy) { e.preventDefault(); e.returnValue = ""; } });
+  }
+
+  return { dossier, tout, save, auto: { supported, status, chooseDir, runNow, avantDeQuitter, off: () => setDir(null), tick } };
 })();
