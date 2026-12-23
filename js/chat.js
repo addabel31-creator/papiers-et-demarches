@@ -1306,7 +1306,7 @@ const Chat = (() => {
       clearTimeout(t); t = setTimeout(() => { if (location.hash === here) draw(view === "conv" && (down || p.resume)); down = false; }, 350); });
   }
 
-  return { mount, admin, team, STATUS, files: { prepFile, confirmFile, fillDocs, ACCEPT_FICHIER } };
+  return { mount, admin, team, STATUS, enEnvoi: () => [...suivi.values()].some(v => !v.rate), files: { prepFile, confirmFile, fillDocs, ACCEPT_FICHIER } };
 })();
 
 Views.chat = (el, [id], query) => Chat.mount(el, id, { query });

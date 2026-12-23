@@ -342,5 +342,5 @@ ${missing.length ? `<p class="muted">Fichiers introuvables au moment de la sauve
     window.addEventListener("beforeunload", (e) => { if (busy) { e.preventDefault(); e.returnValue = ""; } });
   }
 
-  return { dossier, tout, save, auto: { supported, status, chooseDir, runNow, avantDeQuitter, off: () => setDir(null), tick } };
+  return { dossier, tout, save, enCours: () => busy, auto: { supported, status, chooseDir, runNow, avantDeQuitter, off: () => setDir(null), tick } };
 })();

@@ -166,7 +166,8 @@ const Guide = (() => {
       <nav class="segs gd-segs" aria-label="Mode d'emploi">${VUES.map(([k, i, l]) => `<a class="seg ${k === vue ? "on" : ""}" href="#/admin/aide/${k}"${k === vue ? ' aria-current="page"' : ""}>${ico(i)} ${l}</a>`).join("")}</nav>
       <div class="field gd-cherche"><label for="gdQ">Chercher</label><input id="gdQ" type="search" autocomplete="off" placeholder="Ex. : devis, transférer, mot de passe"></div>
       <div class="gd-liste">${corps}</div>
-      <p class="muted" data-gd-rien hidden>Rien trouvé ici. Essayez un autre mot${role === C ? ", ou demandez à votre gérant" : ""}.</p></div>`;
+      <p class="muted" data-gd-rien hidden>Rien trouvé ici. Essayez un autre mot${role === C ? ", ou demandez à votre gérant" : ""}.</p>
+      <p class="small muted" style="margin:18px 0 0">${version()}</p></div>`;
     if (window.lucide) lucide.createIcons();
     pane.querySelectorAll("[data-gd-role]").forEach(b => b.onclick = () => { lu = b.dataset.gdRole; mount(pane, sub); });
     pane.querySelector("#gdQ").oninput = (ev) => {
@@ -175,6 +176,11 @@ const Guide = (() => {
       pane.querySelectorAll("[data-gd-groupe]").forEach(g => { g.hidden = !g.querySelector("[data-gd]:not([hidden])"); });
       pane.querySelector("[data-gd-rien]").hidden = n > 0;
     };
+  }
+  // Pour savoir si un téléphone a bien la dernière version : « Version du 24/12/2026 à 00:31 »
+  function version() {
+    const m = (document.querySelector('meta[name="version"]')?.content || "").match(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)/);
+    return m ? `Version du ${m[3]}/${m[2]}/${m[1]} à ${m[4]}:${m[5]}` : "Version d'essai";
   }
   return { mount };
 })();

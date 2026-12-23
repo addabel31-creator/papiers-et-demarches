@@ -218,20 +218,34 @@
 
   // Nouvelle version publiée ? On recharge (téléphones et appli de l'écran d'accueil gardent l'ancienne en mémoire)
   const VERSION = document.querySelector('meta[name="version"]')?.content || "dev";
+  // Quelqu'un écrit ou une fenêtre est ouverte : on ne recharge pas, on réessaiera un peu plus tard
+  const occupe = () => !!document.querySelector("dialog[open], .scan-overlay, #saveAll:disabled")
+    || (typeof Chat !== "undefined" && Chat.enEnvoi()) || (typeof Sauvegarde !== "undefined" && Sauvegarde.enCours())
+    || [...document.querySelectorAll("textarea, input:not([type=hidden]):not([type=checkbox]):not([type=radio])")].some(i => i.value !== i.defaultValue && i.getClientRects().length);
+  let verif = 0;
   const checkVersion = () => {
-    if (VERSION === "dev" || document.hidden) return;
+    if (VERSION === "dev" || document.hidden || Date.now() - verif < 20000) return;
+    verif = Date.now();
     fetch(ROOT + "version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : null)
       .then(v => {
-        v = v && v.trim(); if (!v || v === VERSION) return;
-        // Une seule tentative par nouvelle version : si le serveur renvoie encore l'ancienne page
-        // (copie gardée quelques minutes après une publication), on ne recharge pas en boucle.
+        v = v && v.trim(); if (!/^\d{14}$/.test(v || "") || v === VERSION || occupe()) return;
+        // Le serveur peut renvoyer l'ancienne page quelques minutes après une publication :
+        // on réessaie, mais au plus 5 fois et jamais deux fois en moins de 2 minutes (pas de boucle).
         const k = "pd_maj_" + v;
-        try { if (sessionStorage.getItem(k)) return; sessionStorage.setItem(k, "1"); } catch { return; }
+        try {
+          const [n, t] = (sessionStorage.getItem(k) || "0:0").split(":").map(Number);
+          if (n >= 5 || Date.now() - (t || 0) < 120000) return;
+          sessionStorage.setItem(k, (n + 1) + ":" + Date.now());
+        } catch { return; }
         // Adresse nouvelle (?v=…) : oblige le serveur à donner la page à jour
-        const u = new URL(location.href); u.searchParams.set("v", v); location.replace(u.href);
+        const u = new URL(location.href); u.searchParams.set("v", v + "-" + Date.now()); location.replace(u.href);
       }).catch(() => {});
   };
   checkVersion();
+  // L'appli peut rester ouverte des jours sur un téléphone : on vérifie aussi en changeant d'écran et toutes les 5 minutes
+  addEventListener("pageshow", checkVersion);
+  addEventListener("hashchange", checkVersion);
+  setInterval(checkVersion, 300000);
   document.addEventListener("visibilitychange", checkVersion);
   // Conseiller : en revenant sur l'appli, on vérifie que le compte est toujours actif (sinon Store.load le déconnecte)
   document.addEventListener("visibilitychange", async () => {
