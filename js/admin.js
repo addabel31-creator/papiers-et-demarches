@@ -72,6 +72,10 @@ Views.admin = (el, [tab, sub], query) => {
       const btn = f.querySelector("button.btn-primary"); btn.disabled = true;
       let r; try { r = await Store.signIn(email, pw); } catch { r = { ok: false }; }
       btn.disabled = false;
+      if (r.reason === "reseau") { // mot de passe accepté, mais le serveur n'a pas renvoyé le compte
+        const m = el.querySelector("#staffMsg"); if (m) m.textContent = "Le serveur ne répond pas pour l'instant. Réessayez dans un moment.";
+        return;
+      }
       if (!r.ok) { // l'identifiant, le compte désactivé, ou le mot de passe
         let st = "";
         if (email.endsWith("@" + STAFF_DOMAIN)) // identifiant court seulement (jamais une adresse e-mail personnelle)

@@ -33,21 +33,22 @@ const Chat = (() => {
     return aLaPlace() ? (data || []).filter(c => Store.s.users.some(u => u.id === c.client)) : data || [];
   }
   async function get(id) {
-    const [{ data: c, error: e1 }, { data: m, error: e2 }, { data: pay }, { data: cvs }, { data: calls }] = await Promise.all([
-      sb.from("chats").select("*").eq("id", id).maybeSingle(),
+    // Tout est demandé en même temps : sur un téléphone, chaque aller-retour compte
+    let clientLang = null; // langue choisie par le client pour lire les réponses (vide = français)
+    const [{ data: c, error: e1 }, { data: m, error: e2 }, { data: pay }, { data: cvs }, { data: calls }, { data: dvs }, { data: dts }] = await Promise.all([
+      sb.from("chats").select("*").eq("id", id).maybeSingle().then(async (r) => {
+        if (r.data?.client) { const { data: pr } = await sb.from("profiles").select("lang").eq("id", r.data.client).maybeSingle(); clientLang = pr?.lang && pr.lang !== "FR" ? pr.lang : null; }
+        return r;
+      }),
       sb.from("chat_messages").select("*").eq("chat_id", id).order("created_at"),
       sb.from("payments").select("*").eq("chat_id", id),
       sb.from("cv_forms").select("*").eq("chat_id", id),
       sb.from("call_offers").select("*").eq("chat_id", id),
-    ]);
-    // Devis et demandes de tarif (la base ne renvoie que ce que chacun a le droit de voir)
-    const [{ data: dvs }, { data: dts }] = await Promise.all([
+      // Devis et demandes de tarif (la base ne renvoie que ce que chacun a le droit de voir)
       sb.from("devis_client").select("*").eq("chat_id", id),
       Store.isStaff() ? sb.from("demandes_tarif").select("*").eq("chat_id", id).order("created_at") : Promise.resolve({ data: [] }),
     ]);
     fail(e1 || e2, "Impossible de charger la conversation");
-    let clientLang = null; // langue choisie par le client pour lire les réponses (vide = français)
-    if (c?.client) { const { data: pr } = await sb.from("profiles").select("lang").eq("id", c.client).maybeSingle(); clientLang = pr?.lang && pr.lang !== "FR" ? pr.lang : null; }
     return c ? { clientLang, ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])), cvForms: Object.fromEntries((cvs || []).map(x => [x.id, x])), callOffers: Object.fromEntries((calls || []).map(x => [x.id, x])), devis: Object.fromEntries((dvs || []).map(x => [x.id, x])), demandesTarif: dts || [] } : null;
   }
   async function request(topic, question) {
@@ -1023,6 +1024,9 @@ const Chat = (() => {
     let opened = null; // { id, c, docs } : la fiche affichée
     const draw = async (scroll, refetch = true) => {
       let chats = ADM.chats, last = ADM.last;
+      // Le dossier ouvert est demandé en même temps que la liste
+      const avance = openId && (refetch || !chats || opened?.id !== openId) ? get(openId) : null;
+      avance?.catch(() => {}); // l'erreur est montrée plus bas
       if (refetch || !chats) {
         try { chats = await list();
           // Non-gérant : seuls mes dossiers et les sans-responsable (jamais ceux d'un collègue)
@@ -1100,7 +1104,7 @@ const Chat = (() => {
         if (refetch || opened?.id !== openId) {
           const owner = chats.find(x => x.id === openId)?.client;
           try {
-            const cc = await get(openId);
+            const cc = await (avance || get(openId));
             if (cc && cc.owner && cc.owner !== me && !gerant) {
               // Dossier pris en charge par un collègue : pas d'accès aux messages
               opened = { id: openId, c: null, blocked: true, docs: [], events: [] };

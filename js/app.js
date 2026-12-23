@@ -277,7 +277,8 @@
   icons();
 
   document.addEventListener("store:change", header);
-  window.addEventListener("hashchange", route);
+  // Retour ou changement d'écran : une fiche ou un devis resté ouvert ne doit pas recouvrir la nouvelle page
+  window.addEventListener("hashchange", () => { document.querySelector(".fiche-ov [data-x]")?.click(); route(); });
   // Premier affichage : on attend les données (session, tarifs, dossiers…)
   app.innerHTML = '<p class="muted" style="padding:40px 0">Chargement…</p>';
   // Client de test : l'administrateur a ouvert ce site depuis l'espace conseiller (jeton à usage unique)
@@ -332,10 +333,15 @@
     (d.querySelector("#nomF").value ? d.querySelector("#nomL") : d.querySelector("#nomF")).focus();
   }
   document.addEventListener("store:change", nomObligatoire);
-  entreeTest().then(consumeAuthReturn).then(() => Store.load()).catch(e => { console.error(e); toast("Connexion au serveur impossible, réessayez dans un instant"); })
+  let panne = false;
+  entreeTest().then(consumeAuthReturn).then(() => Store.load()).catch(e => { console.error(e); panne = !Store.s.ready; toast("Connexion au serveur impossible, réessayez dans un instant"); })
     .finally(() => {
       header();
       if (authReturn && !Store.me()) { toast("Ce lien a expiré ou a déjà servi. Demandez-en un nouveau avec « Mot de passe oublié ? »."); try { localStorage.removeItem("pd_magic_pending"); sessionStorage.removeItem("pd_staff_recovery"); } catch {} location.hash = STAFF ? "#/admin" : "#/compte"; }
+      else if (panne) { // le serveur n'a pas répondu : on le dit, au lieu d'afficher la page de connexion
+        app.innerHTML = `<div class="page-body"><div class="notice">${ico("triangle-alert")}<p>Le serveur ne répond pas pour l'instant. <button type="button" class="btn btn-primary btn-sm" id="reessayer">Réessayer</button></p></div></div>`;
+        document.getElementById("reessayer").onclick = () => location.reload();
+      }
       else if (!isAuthHash() && !authRedirectDone) route();
       if (!STAFF && typeof PointClient !== "undefined") PointClient.start();
       // Horaires, congés, maintenance : avis aux clients (revu toutes les 5 minutes)

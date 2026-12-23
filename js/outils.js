@@ -5,7 +5,8 @@
 const Outils = (() => {
   const LISTE = [
     { id: "pieces", label: "Pièces à fournir et formulaires", icon: "list-checks", desc: "Pour chaque démarche : la liste des pièces, les formulaires CERFA, le délai, le site officiel, et les liens ajoutés par l'équipe." },
-    { id: "contacts", label: "Avocats et traducteurs", icon: "scale", desc: "Toulouse et alentours : avocats par domaine, traducteurs assermentés arabe et espagnol." },
+    { id: "avocats", label: "Avocats", icon: "scale", desc: "Toulouse et alentours, classés par domaine : famille, pénal, travail, étrangers…" },
+    { id: "traducteurs", label: "Traducteurs assermentés", icon: "languages", desc: "Traducteurs agréés par la cour d'appel de Toulouse : arabe et espagnol." },
     { id: "courrier", label: "Écrire à l'administration", icon: "mail", desc: "Modèles de lettres pour la mairie, la CAF, la préfecture… avec l'adresse officielle, à imprimer." },
     { id: "annuaire", label: "Annuaire des administrations", icon: "map-pin", desc: "Adresse, téléphone et horaires d'une mairie, préfecture, CAF, CPAM…" },
     { id: "cerfa", label: "Formulaires CERFA", icon: "file-text", desc: "Trouver le bon formulaire et le télécharger." },
@@ -30,7 +31,9 @@ const Outils = (() => {
     if (t.id === "pieces") pieces(box, query);
     else if (t.id === "courrier") Views.courrier(box, [], query || new URLSearchParams());
     else if (t.id === "cv") toolCV(box, query);
-    else ({ contacts: toolContacts, annuaire: toolAnnuaire, cerfa: toolCerfa, delais: toolDelais })[t.id](box);
+    else if (t.id === "avocats") toolContacts(box, "avocat");
+    else if (t.id === "traducteurs") toolContacts(box, "traducteur");
+    else ({ annuaire: toolAnnuaire, cerfa: toolCerfa, delais: toolDelais })[t.id](box);
     // Les liens « Écrire à ce service » de l'annuaire restent dans l'espace conseiller
     box.querySelectorAll('a[href^="#/courrier"]').forEach(a => a.setAttribute("href", a.getAttribute("href").replace("#/courrier", "#/admin/outils/courrier")));
     if (window.lucide) lucide.createIcons();

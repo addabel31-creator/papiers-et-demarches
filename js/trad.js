@@ -743,6 +743,10 @@ const TRAD_MOTIFS = {
   ],
 };
 
+_TRAD.push(
+  ["Connexion lente, un instant…", "الاتصال بطيء، لحظة من فضلك…", "Slow connection, one moment…", "Conexión lenta, un momento…"],
+  ["Le serveur ne répond pas pour l'instant.", "الخادم لا يستجيب حاليًا.", "The server is not responding right now.", "El servidor no responde por ahora."],
+);
 const TRAD = { AR: {}, EN: {}, ES: {} };
 for (const [fr, ar, en, es] of _TRAD) {
   const k = fr.replace(/\s+/g, " ").trim();

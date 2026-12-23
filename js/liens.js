@@ -109,20 +109,25 @@ const Liens = (() => {
   return { SECTIONS, charger, ligne, ouvrir, adresse, deviner, site };
 })();
 
-/* Avocats et traducteurs assermentés : une fiche par personne, appel et e-mail en un geste */
-async function toolContacts(box) {
+/* Avocats, ou traducteurs assermentés (deux outils séparés) : une fiche par personne, appel et e-mail en un geste */
+async function toolContacts(box, type) {
   box.innerHTML = `<p class="muted">Chargement…</p>`;
-  const { data, error } = await sb.from("contacts_pro").select("*").order("type").order("rang");
-  if (error || !data) { box.innerHTML = `<div class="card empty">La liste n'a pas pu être chargée. Vérifiez votre connexion et réessayez.</div>`; return; }
+  const { data, error } = await sb.from("contacts_pro").select("*").eq("type", type).order("domaine").order("rang");
+  if (error || !data?.length) { box.innerHTML = `<div class="card empty">La liste n'a pas pu être chargée. Vérifiez votre connexion et réessayez.</div>`; return; }
   const tel = (t) => t.replace(/(\d{2})(?=\d)/g, "$1 ");
-  let type = "avocat", dom = "", q = "";
-  const releve = data[0] ? new Date(data[0].releve + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }) : "";
-  box.innerHTML = `<div class="segs ct-segs" role="group" aria-label="Type de contact">
-      <button type="button" class="seg on" data-t="avocat" aria-pressed="true">${ico("scale")} Avocats</button>
-      <button type="button" class="seg" data-t="traducteur" aria-pressed="false">${ico("languages")} Traducteurs</button></div>
-    <div class="ct-filtres"><div class="field"><label for="ctD" id="ctL"></label><select id="ctD"></select></div>
+  const avocat = type === "avocat";
+  let dom = "", q = "";
+  const releve = new Date(data[0].releve + "T12:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  // Domaines dans l'ordre de la liste (rang), langues par ordre alphabétique
+  if (avocat) data.sort((a, b) => a.rang - b.rang);
+  const choix = [...new Set(data.map(c => c.domaine))];
+  const info = (avocat
+    ? "Toulouse et villes voisines. Sources : Barreau de Toulouse et Conseil national des barreaux. « Spécialité officielle » : certificat de l'État. « Activité principale déclarée » : l'avocat l'indique lui-même. Ce ne sont pas des partenaires : vérifiez avant de les conseiller à un client."
+    : "Source : annuaire 2026 des experts de la cour d'appel de Toulouse. Demandez toujours le prix et le délai avant d'envoyer un document.")
+    + ` Relevé le ${releve}.`;
+  box.innerHTML = `<div class="ct-filtres"><div class="field"><label for="ctD">${avocat ? "Domaine" : "Langue"}</label><select id="ctD"><option value="">${avocat ? "Tous les domaines" : "Toutes les langues"}</option>${choix.map(n => `<option>${esc(n)}</option>`).join("")}</select></div>
       <div class="field"><label for="ctQ">Nom ou ville</label><input id="ctQ" type="search" autocomplete="off" placeholder="Ex. : Colomiers"></div></div>
-    <p class="small muted" id="ctI"></p><div id="ctR" aria-live="polite"></div>`;
+    <p class="small muted">${esc(info)}</p><div id="ctR" aria-live="polite"></div>`;
   const $ = (s) => box.querySelector(s);
   const carte = (c) => `<li class="card ct-carte"><strong>${esc(c.nom)}</strong>
       <span class="small muted">${esc([c.adresse, c.ville].filter(Boolean).join(", "))}</span>
@@ -131,24 +136,12 @@ async function toolContacts(box) {
       ${c.email ? `<a class="outil-src small" href="mailto:${esc(c.email)}">${ico("mail")} <span>${esc(c.email)}</span></a>` : ""}</span></li>`;
   const liste = () => {
     const nq = sansAccent(q.trim());
-    const vus = data.filter(c => c.type === type && (!dom || c.domaine === dom) && (!nq || sansAccent(c.nom + " " + c.ville + " " + c.domaine).includes(nq)));
-    $("#ctR").innerHTML = [...new Set(vus.map(c => c.domaine))].map(n => `<section class="dem-group"><h3>${esc(type === "traducteur" ? "Français – " + n.toLowerCase() : n)}</h3>
+    const vus = data.filter(c => (!dom || c.domaine === dom) && (!nq || sansAccent(c.nom + " " + c.ville + " " + c.domaine).includes(nq)));
+    $("#ctR").innerHTML = [...new Set(vus.map(c => c.domaine))].map(n => `<section class="dem-group"><h3>${esc(avocat ? n : "Français – " + n.toLowerCase())}</h3>
       <ul class="ct-liste">${vus.filter(c => c.domaine === n).map(carte).join("")}</ul></section>`).join("") || `<p class="muted">Aucun contact ne correspond.</p>`;
     if (window.lucide) lucide.createIcons();
   };
-  const choisir = (t) => {
-    type = t; dom = "";
-    box.querySelectorAll("[data-t]").forEach(b => { const on = b.dataset.t === t; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
-    $("#ctL").textContent = t === "avocat" ? "Domaine" : "Langue";
-    $("#ctD").innerHTML = `<option value="">${t === "avocat" ? "Tous les domaines" : "Toutes les langues"}</option>` + [...new Set(data.filter(c => c.type === t).map(c => c.domaine))].map(n => `<option>${esc(n)}</option>`).join("");
-    $("#ctI").textContent = (t === "avocat"
-      ? "Toulouse et villes voisines. Sources : Barreau de Toulouse et Conseil national des barreaux. « Spécialité officielle » : certificat de l'État. « Activité principale déclarée » : l'avocat l'indique lui-même."
-      : "Source : annuaire 2026 des experts de la cour d'appel de Toulouse. Demandez toujours le prix et le délai avant d'envoyer un document.")
-      + ` Relevé le ${releve}. Ce ne sont pas des partenaires : vérifiez avant de les conseiller à un client.`;
-    liste();
-  };
-  box.querySelectorAll("[data-t]").forEach(b => b.onclick = () => choisir(b.dataset.t));
   $("#ctD").onchange = (e) => { dom = e.target.value; liste(); };
   $("#ctQ").oninput = (e) => { q = e.target.value; liste(); };
-  choisir("avocat");
+  liste();
 }

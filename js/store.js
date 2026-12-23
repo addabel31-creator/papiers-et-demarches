@@ -30,6 +30,7 @@ try {
   localStorage.removeItem(old);
 } catch {}
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  global: { fetch: Reseau.demande },
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: "implicit", storageKey: AUTH_KEY, ...(enEssai() ? { storage: sessionStorage } : {}) },
 });
 
@@ -73,19 +74,30 @@ const Store = (() => {
   }
 
   let channel = null;
-  async function load() {
-    const { data: pr } = await sb.from("prices").select("key,value");
-    applyPrices(pr);
-    const { data: { session } } = await sb.auth.getSession();
-    Object.assign(state, blank());
+  /* Un seul chargement à la fois ; s'il en faut un autre pendant ce temps, il suit une seule fois */
+  let actuel = null, suivant = null;
+  function load() {
+    if (!actuel) return actuel = charger().finally(() => { actuel = null; });
+    const apres = () => { suivant = null; return load(); };
+    return suivant || (suivant = actuel.then(apres, apres));
+  }
+  /* Tout est préparé à part, puis posé d'un coup : pendant l'attente, l'appli garde ce qu'elle affiche
+     (avant, elle « oubliait » qui est connecté et ne répondait plus). Serveur muet : on garde l'existant. */
+  async function charger() {
+    const [{ data: pr }, { data: { session }, error: panne }] = await Promise.all([sb.from("prices").select("key,value"), sb.auth.getSession()]);
+    if (pr) applyPrices(pr);
+    if (panne && !session && state.user) return;
+    const neuf = blank();
     if (session) {
       let uidAuth = session.user.id;
-      let { data: prof } = await sb.from("profiles").select("*").eq("id", uidAuth).maybeSingle();
+      let { data: prof, error: sansReponse } = await sb.from("profiles").select("*").eq("id", uidAuth).maybeSingle();
+      if (sansReponse) { if (state.user && (state.user === uidAuth || aLaPlace())) return; throw new Error(sansReponse.message); }
       // Conseiller désactivé par le gérant : on le déconnecte tout de suite, même si l'appli était déjà ouverte
       if (prof && ["conseiller", "gerant", "admin"].includes(prof.role) && prof.active === false) {
         try { await sb.auth.signOut({ scope: "local" }); } catch { /* déjà déconnecté */ }
         if (typeof toast === "function") toast("Ce compte a été désactivé : contactez l'administrateur");
         if (channel) { sb.removeChannel(channel); channel = null; } // plus aucune alerte en direct
+        Object.assign(state, blank());
         emit();
         return;
       }
@@ -95,20 +107,11 @@ const Store = (() => {
         if (autre && ["conseiller", "gerant"].includes(autre.role)) { prof = autre; uidAuth = autre.id; }
         else { Place.oublier(); if (typeof toast === "function") toast("Ce compte n'est plus disponible : retour à votre compte"); }
       }
-      state.user = uidAuth;
-      state.me = prof ? mapProfile(prof) : { id: uidAuth, email: session.user.email, name: session.user.email, role: "client", address: {}, verified: true };
-      // Client déjà enregistré sur cet appareil : on garde son e-mail (et son prénom)
-      // pour une reconnexion simple, e-mail seul, même après déconnexion.
-      if (ESPACE === "client" && state.me.role === "client" && state.me.email) {
-        try { localStorage.setItem("pd_known_client", JSON.stringify({ email: state.me.email, first: state.me.first || "" })); } catch {}
-        // Téléphone reconnu : la prochaine fois, l'e-mail suffira (sans lien à ouvrir)
-        const ap = Store.appareil();
-        if (!ap || ap.email !== state.me.email.toLowerCase()) Store.enregistrerAppareil(state.me.email);
-      }
-      if (typeof I18n !== "undefined") I18n.syncCompte(state.me, prof?.lang ?? null); // même langue sur le téléphone et dans le compte
-      const staff = ["conseiller", "gerant", "admin"].includes(state.me.role);
+      neuf.user = uidAuth;
+      neuf.me = prof ? mapProfile(prof) : { id: uidAuth, email: session.user.email, name: session.user.email, role: "client", address: {}, verified: true };
+      const staff = ["conseiller", "gerant", "admin"].includes(neuf.me.role);
       // Gérant ou administrateur : voit tout. L'administrateur n'est pas conseiller : jamais de sonnerie.
-      const gerant = ["gerant", "admin"].includes(state.me.role), admin = state.me.role === "admin";
+      const gerant = ["gerant", "admin"].includes(neuf.me.role), admin = neuf.me.role === "admin";
       const [ds, fs, os, rs, ls, us, ns, chs] = await Promise.all([
         sb.from("dossiers").select("*").order("created_at"),
         sb.from("dossier_files").select("*"),
@@ -132,16 +135,21 @@ const Store = (() => {
         && (!owners[chatOf(n)] || owners[chatOf(n)] === uidAuth));
       const audible = (n) => !admin && !aLaPlace() && visible(n) && (n.recipient === uidAuth || n.taken_by === uidAuth
         || (!n.recipient && (!owners[chatOf(n)] || owners[chatOf(n)] === uidAuth)));
+      // Une liste restée sans réponse garde son contenu d'avant (même compte)
+      const meme = state.user === uidAuth;
+      const pose = (cle, r, faire) => { neuf[cle] = r.error && meme ? state[cle] : faire(r.data || []); };
       const files = (fs.data || []).map(mapFile);
-      state.dossiers = (ds.data || []).map(d => mapDossier(d, files));
-      state.orders = (os.data || []).map(mapOrder);
-      state.rdvs = (rs.data || []).map(mapRdv);
-      state.letters = (ls.data || []).map(mapLetter);
+      pose("dossiers", ds.error ? ds : { data: ds.data, error: fs.error }, x => x.map(d => mapDossier(d, files)));
+      pose("orders", os, x => x.map(mapOrder));
+      pose("rdvs", rs, x => x.map(mapRdv));
+      pose("letters", ls, x => x.map(mapLetter));
       // Les comptes de test n'apparaissent que chez l'administrateur et entre eux
-      state.users = (us.data || []).map(mapProfile).filter(u => admin || u.test === !!state.me.test);
+      pose("users", us, x => x.map(mapProfile).filter(u => admin || u.test === !!neuf.me.test));
       // Pas d'alerte à la création du compte : seule la première demande
       // (premier message envoyé) signale l'ouverture au conseiller.
-      state.notifications = (ns.data || []).filter(n => n.kind !== "client" && !/nouveau client/i.test(n.title || "") && visible(n));
+      pose("notifications", ns.error ? ns : { data: ns.data, error: chs.error }, x => x.filter(n => n.kind !== "client" && !/nouveau client/i.test(n.title || "") && visible(n)));
+      Object.assign(state, neuf);
+      apresChargement(prof);
       if (staff && !channel) {
         // Back-office ouvert : chaque nouvelle notification arrive en direct
         channel = sb.channel("notifs").on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications" }, async (p) => {
@@ -156,9 +164,20 @@ const Store = (() => {
           await load();
         }).subscribe();
       }
-    } else if (channel) { sb.removeChannel(channel); channel = null; }
+    } else { Object.assign(state, neuf); if (channel) { sb.removeChannel(channel); channel = null; } }
     state.ready = true;
     emit();
+  }
+  function apresChargement(prof) {
+    // Client déjà enregistré sur cet appareil : on garde son e-mail (et son prénom)
+    // pour une reconnexion simple, e-mail seul, même après déconnexion.
+    if (ESPACE === "client" && state.me.role === "client" && state.me.email) {
+      try { localStorage.setItem("pd_known_client", JSON.stringify({ email: state.me.email, first: state.me.first || "" })); } catch {}
+      // Téléphone reconnu : la prochaine fois, l'e-mail suffira (sans lien à ouvrir)
+      const ap = Store.appareil();
+      if (!ap || ap.email !== state.me.email.toLowerCase()) Store.enregistrerAppareil(state.me.email);
+    }
+    if (typeof I18n !== "undefined") I18n.syncCompte(state.me, prof?.lang ?? null); // même langue sur le téléphone et dans le compte
   }
 
   return {
@@ -193,7 +212,8 @@ const Store = (() => {
     async signIn(email, pw) {
       const { error } = await sb.auth.signInWithPassword({ email, password: pw });
       if (error) return { ok: false, reason: /confirm/i.test(error.message) ? "unverified" : "bad", error };
-      await load(); return { ok: true, user: state.me };
+      try { await load(); } catch (e) { return { ok: false, reason: "reseau", error: e }; }
+      return { ok: true, user: state.me };
     },
     /* Mot de passe oublié (équipe) : e-mail de réinitialisation Supabase.
        Retour sur CETTE page (espace conseiller) pour choisir le nouveau mot de passe. */
