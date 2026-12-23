@@ -4,7 +4,8 @@
    Ces outils ne sont plus sur le site client. */
 const Outils = (() => {
   const LISTE = [
-    { id: "pieces", label: "Pièces à fournir et formulaires", icon: "list-checks", desc: "Pour chaque démarche : la liste des pièces, les formulaires CERFA, le délai et le site officiel." },
+    { id: "pieces", label: "Pièces à fournir et formulaires", icon: "list-checks", desc: "Pour chaque démarche : la liste des pièces, les formulaires CERFA, le délai, le site officiel, et les liens ajoutés par l'équipe." },
+    { id: "contacts", label: "Avocats et traducteurs", icon: "scale", desc: "Toulouse et alentours : avocats par domaine, traducteurs assermentés arabe et espagnol." },
     { id: "courrier", label: "Écrire à l'administration", icon: "mail", desc: "Modèles de lettres pour la mairie, la CAF, la préfecture… avec l'adresse officielle, à imprimer." },
     { id: "annuaire", label: "Annuaire des administrations", icon: "map-pin", desc: "Adresse, téléphone et horaires d'une mairie, préfecture, CAF, CPAM…" },
     { id: "cerfa", label: "Formulaires CERFA", icon: "file-text", desc: "Trouver le bon formulaire et le télécharger." },
@@ -15,8 +16,11 @@ const Outils = (() => {
   function mount(pane, sub, query) {
     const t = LISTE.find(x => x.id === sub);
     if (!t) {
-      pane.innerHTML = `<div class="card-head" style="margin-bottom:12px"><h2 style="margin:0">Outils</h2></div>
+      pane.innerHTML = `<div class="card-head" style="margin-bottom:12px"><h2 style="margin:0">Outils</h2>
+          <button type="button" class="btn btn-primary btn-sm" id="lienPlus">${ico("plus")} Ajouter un lien</button></div>
         <div class="tool-list">${LISTE.map(x => `<a class="card" href="#/admin/outils/${x.id}">${ico(x.icon)}<span><h3>${x.label}</h3><span class="muted small">${x.desc}</span></span></a>`).join("")}</div>`;
+      // Le lien ajouté est montré tout de suite, à sa place
+      pane.querySelector("#lienPlus").onclick = () => Liens.ouvrir(null, () => { location.hash = "#/admin/outils/pieces"; });
       if (window.lucide) lucide.createIcons();
       return;
     }
@@ -26,7 +30,7 @@ const Outils = (() => {
     if (t.id === "pieces") pieces(box, query);
     else if (t.id === "courrier") Views.courrier(box, [], query || new URLSearchParams());
     else if (t.id === "cv") toolCV(box, query);
-    else ({ annuaire: toolAnnuaire, cerfa: toolCerfa, delais: toolDelais })[t.id](box);
+    else ({ contacts: toolContacts, annuaire: toolAnnuaire, cerfa: toolCerfa, delais: toolDelais })[t.id](box);
     // Les liens « Écrire à ce service » de l'annuaire restent dans l'espace conseiller
     box.querySelectorAll('a[href^="#/courrier"]').forEach(a => a.setAttribute("href", a.getAttribute("href").replace("#/courrier", "#/admin/outils/courrier")));
     if (window.lucide) lucide.createIcons();
@@ -38,18 +42,27 @@ const Outils = (() => {
     let q = "", cur = query?.get("d") || null;
     box.innerHTML = `<div class="search-box" style="margin:0 0 12px">${ico("search")}<label for="pq" class="sr-only">Rechercher une démarche</label>
         <input id="pq" placeholder="Rechercher : RSA, NEPH, CERFA 13750…" autocomplete="off"></div>
+      <button type="button" class="btn btn-ghost btn-sm" id="pLien">${ico("plus")} Ajouter un lien</button>
       <div id="pRes"></div>`;
     const res = box.querySelector("#pRes");
     // Les démarches du site, plus les fiches réservées à l'équipe (pieces.js)
     const TOUTES = [...DEMARCHES, ...DEMARCHES_EQUIPE];
+    // Liens ajoutés par l'équipe : rangés dans leur section, sous les démarches
+    let liens = [], echec = false;
+    const relire = async () => {
+      try { liens = await Liens.charger(); echec = false; } catch { echec = true; }
+      if (box.isConnected && !cur) liste();
+    };
     const liste = () => {
       const nq = norm(q.trim());
       const found = TOUTES.filter(d => !nq || norm(d.title + " " + d.summary + " " + (d.mots || "") + " " + [...(d.cerfa || []), ...piecesOf(d).cerfa].map(f => f.num + " " + f.label).join(" ")).includes(nq));
-      res.innerHTML = CATEGORIES.map(c => {
-        const ds = found.filter(d => d.cat === c.id); if (!ds.length) return "";
+      const ls = liens.filter(l => !nq || norm(l.titre + " " + l.note + " " + l.url).includes(nq));
+      res.innerHTML = (echec ? `<p class="small muted">Les liens ajoutés par l'équipe n'ont pas pu être chargés.</p>` : "") + Liens.SECTIONS().map(c => {
+        const ds = found.filter(d => d.cat === c.id), sl = ls.filter(l => l.cat === c.id); if (!ds.length && !sl.length) return "";
         return `<section class="dem-group"><h3>${ico(c.icon)} ${esc(c.label)}</h3><ul class="outil-dems">${ds.map(d =>
-          `<li><button type="button" class="linklike" data-d="${d.id}">${esc(d.title)}</button></li>`).join("")}</ul></section>`;
-      }).join("") || `<p class="muted">Aucune démarche ne correspond.</p>`;
+          `<li><button type="button" class="linklike" data-d="${d.id}">${esc(d.title)}</button></li>`).join("")}</ul>${sl.length ? `<h4 class="outil-lt">Liens ajoutés par l'équipe</h4><ul class="outil-liens">${sl.map(Liens.ligne).join("")}</ul>` : ""}</section>`;
+      }).join("") || `<p class="muted">Aucune démarche ni aucun lien ne correspond.</p>`;
+      res.querySelectorAll("[data-lien]").forEach(b => b.onclick = () => Liens.ouvrir(liens.find(l => l.id === b.dataset.lien), relire));
       res.querySelectorAll("[data-d]").forEach(b => b.onclick = () => { cur = b.dataset.d; fiche(); });
       if (window.lucide) lucide.createIcons();
     };
@@ -85,7 +98,9 @@ const Outils = (() => {
       if (window.lucide) lucide.createIcons();
     };
     box.querySelector("#pq").oninput = (e) => { q = e.target.value; cur = null; liste(); };
+    box.querySelector("#pLien").onclick = () => Liens.ouvrir(null, () => { q = ""; box.querySelector("#pq").value = ""; cur = null; relire(); });
     cur ? fiche() : liste();
+    relire();
   }
 
   return { mount };

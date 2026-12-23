@@ -39,6 +39,8 @@ const Guide = (() => {
     ["L'agence", [
       ["Traiter les dépôts en boutique", "store", [C, G], ["Ouvrez « Boutique » : les documents envoyés avec le QR code y arrivent.", "Ouvrez, enregistrez ou imprimez les documents.", "Touchez « Marquer comme traité » quand c'est fini."], "depots", "Boutique"],
       ["Trouver un formulaire ou écrire un courrier", "wrench", [C, G], ["Ouvrez « Outils ».", "Vous y trouvez les pièces à fournir, les lettres types, l'annuaire, les formulaires CERFA et le générateur de CV."], "outils", "Outils"],
+      ["Trouver un avocat ou un traducteur", "scale", [C, G], ["Ouvrez « Outils », puis « Avocats et traducteurs ».", "Choisissez le domaine ou la langue, puis touchez le numéro ou l'e-mail.", "Ce ne sont pas des partenaires : vérifiez avant de les conseiller à un client."], "outils/contacts", "Avocats et traducteurs"],
+      ["Ajouter un lien utile pour l'équipe", "link", [C, G], ["Ouvrez « Outils », puis touchez « Ajouter un lien ».", "Collez l'adresse https, écrivez un titre et choisissez la section.", "Toute l'équipe le voit tout de suite. Les clients ne le voient jamais."], "outils", "Outils"],
       ["Régler les horaires et les congés", "calendar-clock", [G], ["Ouvrez « Ouverture ».", "Indiquez les horaires de chaque jour et les périodes de congés.", "Les clients sont prévenus sur le site. Les alertes ne sonnent pas pendant la fermeture."], "ouverture", "Ouverture"],
       ["Sauvegarder les dossiers sur mon ordinateur", "hard-drive-download", [G], ["Sur un ordinateur, avec Chrome ou Edge, ouvrez « Équipe », puis « Membres ».", "Touchez « Choisir le dossier ».", "Les changements sont ensuite recopiés tout seuls, tant que l'espace est ouvert."], "equipe", "Membres"],
       ["Effacer un document, une demande ou un client", "trash-2", [G], ["Ouvrez le dossier, puis « Supprimer… », ou « Effacer » sous un document.", "Attention : l'effacement est définitif."], "chat", "Demandes"],
@@ -69,6 +71,8 @@ const Guide = (() => {
       ["Choisir ses sonneries", true, true],
     ]],
     ["Équipe et agence", [
+      ["Ajouter un lien dans les Outils", true, true],
+      ["Modifier ou supprimer un lien", "Seulement les siens", "Tous"],
       ["Écrire à un collègue", true, true],
       ["Écrire à l'administrateur", "Non, il passe par son gérant", true],
       ["Ajouter ou modifier un compte conseiller", false, true],

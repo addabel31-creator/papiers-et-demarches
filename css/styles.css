@@ -1800,3 +1800,33 @@ body { overflow-wrap: break-word; }
 .msg, .chat-main, .chat-side { min-width: 0; }
 @media (max-width: 900px) { .chat-admin { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 400px) { .segs:not(.equipe-segs):not(.gd-segs) .seg { padding-inline: 4px; font-size: .82rem; } }
+/* Équipe, membres : les boutons passent sous le nom, au lieu de l'écraser sur le côté (téléphone et ordinateur) */
+.team-row { grid-template-columns: auto minmax(0, 1fr); }
+.adm-layout .grid-2 > * { min-width: 0; }
+.team-row .team-ecrire, .team-row .team-acts { grid-column: 2; justify-content: flex-start; }
+@media (max-width: 760px) { .team-row .team-ecrire, .team-row .team-acts { grid-column: 1 / -1; } }
+/* Tablette : la colonne de droite ne dépasse jamais de l'écran */
+@media (min-width: 761px) { .with-side.adm-layout { grid-template-columns: 240px minmax(0, 1fr); } }
+/* Horaires d'ouverture, téléphone et tablette : un jour par bloc, au lieu d'un tableau coupé à droite */
+@media (max-width: 1100px) {
+  .ouv-table thead { display: none; }
+  .ouv-table, .ouv-table tbody { display: block; }
+  .ouv-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+  .ouv-table th, .ouv-table td { display: block; border: 0; padding: 4px 0; background: none; }
+  .ouv-table th { font-size: 1rem; color: var(--ink); }
+  .ouv-table .ouv-pl { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .ouv-table input[type=time] { flex: 1 1 100px; min-width: 0; max-width: 150px; }
+}
+/* Outils : liens de l'équipe, avocats et traducteurs */
+.outil-lt { margin: 6px 0 4px; font-size: .88rem; color: var(--muted, #555); }
+.outil-liens, .ct-liste { list-style: none; margin: 0; padding: 0; }
+.outil-lien { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
+.outil-lien > div { min-width: 0; overflow-wrap: anywhere; }
+.outil-lien > .btn { flex: none; }
+.lien-dialog { width: min(460px, calc(100vw - 32px)); }
+.lien-suppr { margin-inline-end: auto; color: var(--danger, #b42318); }
+.ct-segs { margin-bottom: 14px; }
+.ct-filtres { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 0 16px; max-width: 720px; }
+.ct-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.ct-carte { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; }
+.ct-liens { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: auto; padding-top: 6px; max-width: 100%; }
