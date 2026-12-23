@@ -31,6 +31,7 @@ const PIECES = {
       "Engagement à respecter les principes de la République, signé au dépôt",
       "Première carte pluriannuelle : attestation de français niveau A2 et attestation de réussite à l'examen civique (sauf plus de 65 ans)",
     ],
+    voir: ["cir-volontaire"],
   },
   "cr-10ans": {
     source: { label: "Service-public : carte de résident de 10 ans", url: SP + "F2208" },
@@ -419,6 +420,74 @@ const PIECES = {
 };
 
 /* Fiche de pièces pour une démarche : précise si possible, sinon indicative */
+/* ---------- Fiches réservées à l'équipe ----------
+   Demandées par les conseillers. Elles n'existent que dans « Outils » : pas de prix,
+   rien côté client (ce fichier n'est chargé que dans l'espace conseiller).
+   avant = à vérifier avant de commencer ; envoi = où envoyer ; voir = fiches liées ;
+   mots = mots de recherche en plus ; message = texte à copier pour le client. */
+const DEMARCHES_EQUIPE = [
+  { id: "neph", cat: "identite", title: "Retrouver ou réactiver son numéro de permis (NEPH)",
+    summary: "Le NEPH est le numéro de dossier du permis. Il faut l'avoir pour passer le code et la conduite.",
+    delay: "de 1 à 5 jours, jusqu'à un mois si le dossier est incomplet", mots: "code de la route conduite auto-école examen ANTS numéro perdu" },
+  { id: "rdv-empreintes-31", cat: "sejour", title: "Rendez-vous d'empreintes pour le titre de séjour (Haute-Garonne)",
+    summary: "Après la pré-demande de titre de séjour, la préfecture envoie un e-mail : il faut prendre rendez-vous pour l'enregistrement biométrique. L'étude du dossier commence après.",
+    delay: "selon les rendez-vous disponibles", mots: "biométrie biométrique préfecture Toulouse 31 pré-demande rdv convocation photo" },
+  { id: "cir-volontaire", cat: "sejour", title: "Demander à signer le contrat d'intégration (CIR)",
+    summary: "Pour une personne en règle qui n'a pas signé le contrat d'intégration républicaine à son arrivée et veut le faire maintenant.",
+    delay: "non indiqué par l'OFII", mots: "OFII volontaire intégration républicaine formulaire" },
+];
+Object.assign(PIECES, {
+  // Page officielle lue le 24/12/2026
+  "neph": {
+    titre: "Faire la demande en ligne",
+    source: { label: "Ministère de l'Intérieur : communication ou réactivation du NEPH", url: "https://demarche.numerique.gouv.fr/commencer/https-www-demarches-simplifiees-fr-communication-r" },
+    avant: [
+      "Chercher d'abord le numéro sur le permis, l'attestation d'inscription de l'ANTS ou le livret numérique",
+      "La personne doit s'être inscrite au permis il y a moins de 5 ans",
+      "Jamais inscrite, ou permis annulé ou invalidé : ce n'est pas cette démarche, il faut une nouvelle inscription sur le site de l'ANTS",
+    ],
+    docs: ["Pièce d'identité, recto et verso", "Facultatif : un mandat, si quelqu'un fait la demande à la place de la personne", "Facultatif : tout document utile au dossier"],
+    extra: [{ label: "ANTS : s'inscrire au permis de conduire", url: "https://ants.gouv.fr/" }],
+    message: "Bonjour,\n\nPour retrouver votre numéro de permis (NEPH), j'ai besoin de votre pièce d'identité, recto et verso.\n\nVous pouvez la prendre en photo ici, dans la conversation.",
+  },
+  // E-mail type de la préfecture de la Haute-Garonne, liens vérifiés le 24/12/2026
+  "rdv-empreintes-31": {
+    titre: "Prendre le rendez-vous",
+    source: { label: "Préfecture de la Haute-Garonne : rendez-vous d'enregistrement biométrique", url: "https://www.rdv-prefecture.interieur.gouv.fr/rdvpref/reservation/demarche/4347/" },
+    avant: [
+      "Seulement pour la Haute-Garonne : chaque préfecture a son propre lien",
+      "La personne doit avoir reçu l'e-mail de la préfecture après sa pré-demande",
+      "Un rendez-vous par personne, et chacun doit venir lui-même",
+    ],
+    docs: [
+      "Passeport original (sinon : carte d'identité, carte consulaire, ou certificat consulaire de nationalité avec photo)",
+      "Acte de naissance original, et le jugement supplétif s'il y en a un",
+      "Deux photos d'identité de moins de 6 mois, sans lunettes, tête nue, sur fond gris clair ou bleu clair (le fond blanc est interdit)",
+    ],
+    note: "Il faut apporter les originaux, pas des copies.",
+    extra: [{ label: "Service-public : règles de la photo d'identité", url: SP + "F10619" }],
+    message: "Bonjour,\n\nLa préfecture de la Haute-Garonne vous demande de prendre rendez-vous pour vos empreintes. Chaque personne doit avoir son rendez-vous et venir elle-même.\n\nLe rendez-vous se prend ici : https://www.rdv-prefecture.interieur.gouv.fr/rdvpref/reservation/demarche/4347/\n\nÀ apporter, en original :\n- Votre passeport (sinon : carte d'identité, carte consulaire, ou certificat consulaire de nationalité avec photo)\n- Votre acte de naissance, et le jugement supplétif si vous en avez un\n- Deux photos d'identité de moins de 6 mois, sans lunettes, tête nue, sur fond gris clair ou bleu clair (pas de fond blanc)",
+  },
+  // Page et formulaire de l'OFII lus le 24/12/2026 ; adresse : annuaire service-public.gouv.fr
+  "cir-volontaire": {
+    titre: "Formulaire et page officielle",
+    source: { label: "OFII : formulaire de demande de signature du CIR (PDF)", url: "https://www.ofii.fr/wp-content/uploads/2020/07/Formulaire_CIR_volontaire.pdf" },
+    extra: [{ label: "OFII : conditions (partie « Vous souhaitez signer un CIR ? »)", url: "https://www.ofii.fr/procedure/accueil-integration/" }],
+    avant: [
+      "La personne n'a jamais été convoquée par l'OFII pour son premier titre de séjour",
+      "Pas possible si le titre porte la mention visiteur, étudiant, stagiaire ou travailleur temporaire (CDD ou détachement)",
+      "Pas possible non plus pour certains jeunes nés en France, avec une carte « vie privée et familiale » : voir la page de l'OFII",
+    ],
+    docs: ["Formulaire rempli, daté et signé par la personne", "Copie du titre de séjour, recto et verso"],
+    envoi: {
+      texte: "À l'OFII du lieu de résidence, pas à la préfecture. Pour la Haute-Garonne et les départements 09, 12, 32, 46, 65, 81 et 82 :",
+      lignes: ["OFII – Direction territoriale de Toulouse", "Bureau de l'accueil et de l'intégration", "7 rue Arthur-Rimbaud, CS 40310", "31203 Toulouse Cedex 2"],
+    },
+    voir: ["cs-pluri"],
+    message: "Bonjour,\n\nPour demander à signer le contrat d'intégration républicaine (CIR), j'ai besoin de votre titre de séjour, recto et verso.\n\nVous pouvez le prendre en photo ici, dans la conversation. Il y aura ensuite un formulaire à signer.",
+  },
+});
+
 function piecesOf(d) {
   const p = PIECES[d.id] || {};
   const precise = (p.docs || []).length > 0;
@@ -429,5 +498,6 @@ function piecesOf(d) {
     extra: p.extra || [],
     cerfa: p.cerfa || d.cerfa || [],
     note: p.note || "",
+    titre: p.titre || "", avant: p.avant || [], envoi: p.envoi || null, voir: p.voir || [], message: p.message || "",
   };
 }

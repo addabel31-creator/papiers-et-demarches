@@ -37,12 +37,14 @@ const Outils = (() => {
     const norm = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
     let q = "", cur = query?.get("d") || null;
     box.innerHTML = `<div class="search-box" style="margin:0 0 12px">${ico("search")}<label for="pq" class="sr-only">Rechercher une démarche</label>
-        <input id="pq" placeholder="Rechercher : RSA, carte grise, CERFA 15186…" autocomplete="off"></div>
+        <input id="pq" placeholder="Rechercher : RSA, NEPH, CERFA 13750…" autocomplete="off"></div>
       <div id="pRes"></div>`;
     const res = box.querySelector("#pRes");
+    // Les démarches du site, plus les fiches réservées à l'équipe (pieces.js)
+    const TOUTES = [...DEMARCHES, ...DEMARCHES_EQUIPE];
     const liste = () => {
       const nq = norm(q.trim());
-      const found = DEMARCHES.filter(d => !nq || norm(d.title + " " + d.summary + " " + d.cerfa.map(f => f.num + " " + f.label).join(" ")).includes(nq));
+      const found = TOUTES.filter(d => !nq || norm(d.title + " " + d.summary + " " + (d.mots || "") + " " + [...(d.cerfa || []), ...piecesOf(d).cerfa].map(f => f.num + " " + f.label).join(" ")).includes(nq));
       res.innerHTML = CATEGORIES.map(c => {
         const ds = found.filter(d => d.cat === c.id); if (!ds.length) return "";
         return `<section class="dem-group"><h3>${ico(c.icon)} ${esc(c.label)}</h3><ul class="outil-dems">${ds.map(d =>
@@ -52,8 +54,8 @@ const Outils = (() => {
       if (window.lucide) lucide.createIcons();
     };
     const fiche = () => {
-      const d = DEMARCHES.find(x => x.id === cur); if (!d) { cur = null; return liste(); }
-      const p = typeof piecesOf === "function" ? piecesOf(d) : { precise: false, docs: d.docs, source: d.official, extra: [], cerfa: d.cerfa, note: "" };
+      const d = TOUTES.find(x => x.id === cur); if (!d) { cur = null; return liste(); }
+      const p = piecesOf(d);
       const lien = (l) => `<a class="outil-src" href="${esc(l.url)}" target="_blank" rel="noopener">${ico("external-link")} ${esc(l.label)}</a>`;
       res.innerHTML = `<button type="button" class="btn btn-ghost btn-sm" data-retour style="margin-bottom:12px">${ico("arrow-left")} Toutes les démarches</button>
         <section class="card printable outil-fiche">
@@ -61,19 +63,23 @@ const Outils = (() => {
             <button type="button" class="btn btn-ghost btn-sm" data-print>${ico("printer")} Imprimer</button></div>
           <p class="muted small" style="margin:4px 0 12px">${esc(d.summary)}</p>
           <p class="small" style="margin:0 0 12px">${ico("clock")} Délai indicatif : <strong>${esc(d.delay)}</strong>${d.feeNote ? ` · ${ico("receipt")} ${esc(d.feeNote)}` : ""}</p>
-          ${p.source ? `<div class="outil-off"><strong>${ico("landmark")} Liste officielle des pièces</strong>${lien(p.source)}${p.extra.map(lien).join("")}</div>` : ""}
+          ${p.source ? `<div class="outil-off"><strong>${ico("landmark")} ${esc(p.titre || "Liste officielle des pièces")}</strong>${lien(p.source)}${p.extra.map(lien).join("")}</div>` : ""}
+          ${p.avant.length ? `<h4>À vérifier avant</h4><ul class="outil-docs">${p.avant.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
           <h4>Pièces à fournir${p.precise ? "" : ` <span class="outil-warn">indicatif, à vérifier sur le site officiel</span>`}</h4>
           ${p.docs.length ? `<ul class="outil-docs">${p.docs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
           ${p.note ? `<p class="small outil-note">${ico("info")} ${esc(p.note)}</p>` : ""}
-          ${p.docs.length ? `<button type="button" class="btn btn-sm" data-copy>${ico("copy")} Copier la liste pour le client</button>` : ""}
+          ${p.envoi ? `<h4>Où l'envoyer</h4><p class="small" style="margin:0 0 6px">${esc(p.envoi.texte)}</p><address class="outil-adresse">${p.envoi.lignes.map(esc).join("<br>")}</address>` : ""}
+          ${p.docs.length ? `<button type="button" class="btn btn-sm" data-copy>${ico("copy")} ${p.message ? "Copier le message" : "Copier la liste"} pour le client</button>` : ""}
+          ${p.voir.length ? `<p class="outil-voir">Voir aussi : ${p.voir.map(id => TOUTES.find(x => x.id === id)).filter(Boolean).map(x => `<button type="button" class="linklike" data-voir="${x.id}">${esc(x.title)}</button>`).join(", ")}</p>` : ""}
           ${p.cerfa.length ? `<h4>Formulaires CERFA</h4>${p.cerfa.map(f => `<div class="cerfa-row"><div><strong>CERFA n° ${esc(f.num)}</strong><br><span class="muted small">${esc(f.label)}</span></div>
             ${cerfaBoutons(f.num)}</div>`).join("")}` : ""}
         </section>`;
       res.querySelector("[data-retour]").onclick = () => { cur = null; liste(); };
+      res.querySelectorAll("[data-voir]").forEach(b => b.onclick = () => { cur = b.dataset.voir; fiche(); box.scrollIntoView({ block: "start" }); });
       res.querySelector("[data-print]").onclick = () => window.print();
       res.querySelector("[data-copy]")?.addEventListener("click", async () => {
-        const txt = `Bonjour,\n\nPour votre démarche « ${d.title} », j'ai besoin des documents suivants :\n${p.docs.map(x => "- " + x).join("\n")}\n\n${p.source ? `La liste officielle est ici : ${p.source.url}\n\n` : ""}Vous pouvez les prendre en photo ici, dans la conversation.`;
-        try { await navigator.clipboard.writeText(txt); toast("Liste copiée : collez-la dans la conversation du client"); }
+        const txt = p.message || `Bonjour,\n\nPour votre démarche « ${d.title} », j'ai besoin des documents suivants :\n${p.docs.map(x => "- " + x).join("\n")}\n\n${p.source ? `La liste officielle est ici : ${p.source.url}\n\n` : ""}Vous pouvez les prendre en photo ici, dans la conversation.`;
+        try { await navigator.clipboard.writeText(txt); toast(`${p.message ? "Message copié : collez-le" : "Liste copiée : collez-la"} dans la conversation du client`); }
         catch { toast("Copie impossible sur cet appareil"); }
       });
       if (window.lucide) lucide.createIcons();

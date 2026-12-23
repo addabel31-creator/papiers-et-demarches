@@ -1346,7 +1346,9 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .outil-warn { display: inline-block; margin-inline-start: 6px; padding: 1px 8px; border-radius: 99px; font-size: .78rem; font-weight: 600; background: #fff4d6; color: #7a5200; vertical-align: middle; }
 .outil-note { margin: 10px 0; color: var(--muted, #555); }
 .outil-fiche [data-copy] { margin-top: 10px; }
-@media print { .outil-fiche [data-copy] { display: none; } }
+.outil-adresse { font-style: normal; font-weight: 600; line-height: 1.5; }
+.outil-voir { margin: 14px 0 0; }
+@media print { .outil-fiche [data-copy], .outil-voir { display: none; } }
 /* Catalogue CERFA (Outils conseiller) */
 .cerfa-cat { display: flex; align-items: center; gap: 8px; margin: 22px 0 8px; font-size: 1.05rem; }
 .cerfa-cat svg { width: 18px; height: 18px; color: var(--accent); }
@@ -1789,3 +1791,12 @@ body { padding-left: var(--gauche); padding-right: var(--droite); }
 .fiche-pan { padding-top: var(--haut); padding-right: var(--droite); }
 .fiche-pan > :last-child { padding-bottom: calc(12px + var(--bas)); }
 @media (max-width: 760px) { .tabbar { padding-left: calc(4px + var(--gauche)); padding-right: calc(4px + var(--droite)); } }
+
+/* Messages jamais plus larges que l'écran : un lien ou un mot très long passe à la ligne
+   (avant, il étirait la page et il fallait tourner le téléphone pour tout lire) */
+body { overflow-wrap: break-word; }
+.sup-fil, .inbox-list, .inbox-text, .chat-past ul, .chat-list { grid-template-columns: minmax(0, 1fr); }
+.sup-fil li, .sup-detail h3, .dem-sel-titre, .dem-sel-titre *, .inbox-topic, .chat-head > div, .montre-dos, .inbox-top strong, .team-link, .msg-file-name, .msg-meta, .chat-head strong { min-width: 0; overflow-wrap: anywhere; }
+.msg, .chat-main, .chat-side { min-width: 0; }
+@media (max-width: 900px) { .chat-admin { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 400px) { .segs:not(.equipe-segs):not(.gd-segs) .seg { padding-inline: 4px; font-size: .82rem; } }
