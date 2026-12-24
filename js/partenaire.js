@@ -40,7 +40,7 @@ const Partenaire = (() => {
       corps.innerHTML = `<section class="fiche-sec"><h3>${ico("handshake")} Partenariat</h3>
           ${p ? "" : `<p class="small muted" style="margin:0 0 8px">Il reçoit un e-mail qui présente l'agence, explique le partenariat et lui donne accès à son espace. Pas besoin de l'appeler.</p>`}${Traduction.etat(p, c)}</section>
         <section class="fiche-sec"><h3>${ico("messages-square")} Discussion</h3><div data-disc></div></section>
-        ${p?.statut === "partenaire" ? `<section class="fiche-sec"><h3>${ico("tag")} Ses tarifs habituels</h3>${tarifs(p)}</section>` : ""}
+        ${p?.statut === "partenaire" ? `<section class="fiche-sec"><h3>${ico("tag")} Prix habituels pour le client</h3>${tarifs(p)}</section>` : ""}
         <section class="fiche-sec" data-trads hidden></section>
         <section class="fiche-sec"><h3>${ico("contact")} Coordonnées</h3><dl class="fiche-dl">
           ${tel ? `<dt>Téléphone</dt><dd><a href="tel:${esc(c.tel)}">${esc(tel)}</a></dd>` : ""}
@@ -116,10 +116,12 @@ const Partenaire = (() => {
     }
     dessiner(); ov.querySelector(".fiche-pan-head [data-x]").focus();
   }
+  // Prix pour le client ; les gérants voient aussi celui du traducteur
+  const prix = (p, id) => `<strong>${euros(p.tarifs[id])}</strong>${p.tarifsTrad ? ` <span class="small muted">(traducteur : ${euros(p.tarifsTrad[id])})</span>` : ""}`;
   function tarifs(p) {
     const l = TARIFS_TRAD.filter(t => p.tarifs?.[t.id]);
-    return l.length ? `<ul class="dv-liste">${l.map(t => `<li><span>${esc(t.label)} <span class="small muted">(${esc(t.unite)})</span></span><strong>${euros(p.tarifs[t.id])}</strong></li>`).join("")}</ul>
-      <p class="small muted" style="margin:8px 0 0">${p.delai_habituel ? "Délai habituel : " + esc(p.delai_habituel) + ". " : ""}Il confirme son prix pour chaque document.</p>`
+    return l.length ? `<ul class="dv-liste">${l.map(t => `<li><span>${esc(t.label)} <span class="small muted">(${esc(t.unite)})</span></span><span>${prix(p, t.id)}</span></li>`).join("")}</ul>
+      <p class="small muted" style="margin:8px 0 0">Prix à annoncer au client. ${p.delai_habituel ? "Délai habituel : " + esc(p.delai_habituel) + ". " : ""}Il confirme son prix pour chaque document.</p>`
       : `<p class="small muted" style="margin:0">Il ne les a pas encore indiqués.</p>`;
   }
 
@@ -172,7 +174,7 @@ const Partenaire = (() => {
     const tous = comparables(ps), langues = [...new Set(tous.map(p => p.langue))].sort();
     const f = fenetre(`<div class="stack"><h3>Comparer les tarifs</h3>
       <div class="field"><label for="cpL">Langue</label><select id="cpL">${langues.map(l => `<option>${esc(l)}</option>`).join("")}</select></div><div data-cp aria-live="polite"></div>
-      <p class="small muted">Prix du traducteur, sans la commission. Il confirme son prix pour chaque document.</p>
+      <p class="small muted">Prix à annoncer au client, tout compris. Le prix exact est confirmé pour chaque document.</p>
       <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Fermer</button></div></div>`);
     f.d.classList.add("cp-dialog");
     const voirLangue = () => {
@@ -181,7 +183,7 @@ const Partenaire = (() => {
         const l = qui.filter(p => p.tarifs[t.id]).sort((a, z) => a.tarifs[t.id] - z.tarifs[t.id]); if (!l.length) return "";
         const min = l[0].tarifs[t.id], compare = l.length > 1 && l.at(-1).tarifs[t.id] > min;
         if (compare) l.forEach(p => { if (p.tarifs[t.id] === min) gagne[p.id] = (gagne[p.id] || 0) + 1; });
-        return `<section class="cp-doc"><h4>${esc(t.label)} <span class="small muted">(${esc(t.unite)})</span></h4><ul>${l.map(p => `<li class="${compare && p.tarifs[t.id] === min ? "mieux" : ""}"><span>${esc(p.nom)}${p.test ? " (essai)" : ""}${compare && p.tarifs[t.id] === min ? ` <span class="small">${ico("check")} le moins cher</span>` : ""}</span><strong>${euros(p.tarifs[t.id])}</strong></li>`).join("")}</ul></section>`;
+        return `<section class="cp-doc"><h4>${esc(t.label)} <span class="small muted">(${esc(t.unite)})</span></h4><ul>${l.map(p => `<li class="${compare && p.tarifs[t.id] === min ? "mieux" : ""}"><span>${esc(p.nom)}${p.test ? " (essai)" : ""}${compare && p.tarifs[t.id] === min ? ` <span class="small">${ico("check")} le moins cher</span>` : ""}</span><span>${prix(p, t.id)}</span></li>`).join("")}</ul></section>`;
       }).join("");
       f.$("[data-cp]").innerHTML = `<ul class="cp-qui">${qui.sort((a, z) => (gagne[z.id] || 0) - (gagne[a.id] || 0)).map(p => { const n = gagne[p.id] || 0; return `<li><button type="button" class="linklike" data-voir="${esc(p.id)}">${esc(p.nom)}${p.test ? " (essai)" : ""}</button><span class="small muted">${n ? `Le moins cher sur ${n} document${n > 1 ? "s" : ""}. ` : ""}${p.delai_habituel ? "Délai habituel : " + esc(p.delai_habituel) : "Délai non indiqué"}</span></li>`; }).join("")}</ul>
         ${qui.length < 2 ? `<p class="small muted">Un seul traducteur a donné ses tarifs dans cette langue.</p>` : ""}${lignes}`;

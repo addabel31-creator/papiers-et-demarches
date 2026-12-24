@@ -25,9 +25,17 @@ const Traduction = (() => {
   const agir = (b, f) => async () => { if (b.disabled) return; b.disabled = true; try { await f(); } catch (e) { toast(e.message); } finally { if (b.isConnected) b.disabled = false; } };
 
   /* ---------- Données d'un dossier ---------- */
+  // Le prix du traducteur et la commission ne sont pas lisibles dans la table : gérants et administrateur les reçoivent à part
+  const COLS_DOSSIER = "id, chat_id, partenaire_id, demandeur, langue, precisions, documents, statut, consent_at, delai, client_cents, devis_id, commande_at, resultat, faite_at, terminee_at, paye_at, test, created_at, updated_at";
+  async function equipe(chat) {
+    const [r, d] = await Promise.all([sb.from("traductions").select(COLS_DOSSIER + ", partenaires(nom), traduction_messages(*)").eq("chat_id", chat).order("created_at"),
+      Store.isGerant() ? sb.rpc("traductions_prix", { p_chat: chat }) : { data: [] }]);
+    const prix = Object.fromEntries((d.data || []).map(x => [x.id, x]));
+    return { ...r, data: r.data?.map(t => ({ ...t, ...prix[t.id] })) };
+  }
   function charger(chat) {
     return Store.isStaff()
-      ? sb.from("traductions").select("*, partenaires(nom), traduction_messages(*)").eq("chat_id", chat).order("created_at")
+      ? equipe(chat)
       : sb.rpc("traductions_client", { p_chat: chat });
   }
 
@@ -60,7 +68,9 @@ const Traduction = (() => {
     return `<div class="dt-bloc">${ts.map(t => {
       const id = esc(t.id), dv = c.devis?.[t.devis_id], devisVif = dv && dv.statut !== "annulé";
       const b = (quoi, icone, texte, cls = "btn-ghost") => ecrit ? `<button type="button" class="btn ${cls} btn-sm" data-tr="${quoi}" data-id="${id}">${ico(icone)} ${texte}</button>` : "";
-      const prix = t.prix_cents ? `<p class="trad-prix"><span>Traducteur : <strong>${euros(t.prix_cents)}</strong></span><span>Client : <strong>${euros(t.client_cents)}</strong></span><span class="muted">commission ${String(+t.commission_pct).replace(".", ",")} % · délai : ${esc(t.delai || "")}</span></p>` : "";
+      // Prix du traducteur et commission : gérants et administrateur ; le conseiller voit le prix du client
+      const prix = !t.client_cents ? "" : !Store.isGerant() || !t.prix_cents ? `<p class="trad-prix"><span>Prix du client : <strong>${euros(t.client_cents)}</strong></span><span class="muted">délai : ${esc(t.delai || "")}</span></p>`
+        : `<p class="trad-prix"><span>Traducteur : <strong>${euros(t.prix_cents)}</strong></span><span>Client : <strong>${euros(t.client_cents)}</strong></span><span class="muted">commission ${String(+t.commission_pct).replace(".", ",")} % · délai : ${esc(t.delai || "")}</span></p>`;
       const [icone, etat] = ({
         "consentement": ["hourglass", "En attente de l'accord du client pour montrer son document."],
         "à chiffrer": ["hourglass", "En attente du prix du traducteur. Il est prévenu par e-mail."],
@@ -171,8 +181,13 @@ const Traduction = (() => {
   }
 
   /* ---------- Outils › Traducteurs : partenariats ---------- */
-  const COLS = "id, contact_id, nom, langue, email, statut, propose_par, invite_at, accepte_at, test, created_at, tarifs, delai_habituel";
-  const partenaires = async () => (await sb.from("partenaires").select(COLS).order("nom")).data || [];
+  const COLS = "id, contact_id, nom, langue, email, statut, propose_par, invite_at, accepte_at, test, created_at, delai_habituel";
+  // tarifs : prix à annoncer au client, commission comprise ; tarifsTrad : prix du traducteur, gérants et administrateur
+  const partenaires = async () => {
+    const [{ data: ps }, { data: ts }] = await Promise.all([sb.from("partenaires").select(COLS).order("nom"), sb.rpc("partenaires_tarifs")]);
+    const par = Object.fromEntries((ts || []).map(t => [t.id, t]));
+    return (ps || []).map(p => ({ ...p, tarifs: par[p.id]?.client || {}, tarifsTrad: par[p.id]?.traducteur || null }));
+  };
   const nomDe = (uid) => { const u = Store.s.users.find(x => x.id === uid); return uid === Store.s.user ? "vous" : u?.first || "un conseiller"; };
   // Partie « partenariat » d'une fiche. p : partenaire ou undefined ; c : contact de l'annuaire
   function etat(p, c) {
@@ -232,10 +247,11 @@ const Traduction = (() => {
   // Haut de la page des traducteurs : partenaires hors annuaire, et ce que l'agence doit (gérants)
   async function entete(box, ps, refaire, fiche) {
     const g = Store.isGerant(), hors = ps.filter(p => !p.contact_id);
-    const { data: dus } = g ? await sb.from("traductions").select("id, chat_id, langue, prix_cents, statut, faite_at, partenaires(nom)").in("statut", ["faite", "terminée"]).is("paye_at", null).order("faite_at") : { data: [] };
+    const [{ data: lus }, { data: sommes }] = g ? await Promise.all([sb.from("traductions").select("id, chat_id, langue, statut, faite_at, partenaires(nom)").in("statut", ["faite", "terminée"]).is("paye_at", null).order("faite_at"), sb.rpc("traductions_dues")]) : [{ data: [] }, { data: [] }];
+    const du = Object.fromEntries((sommes || []).map(x => [x.id, x.prix_cents])), dus = (lus || []).filter(t => du[t.id]).map(t => ({ ...t, prix_cents: du[t.id] }));
     box.innerHTML = `${dus?.length ? `<section class="card trad-dus"><h3>${ico("wallet")} Traducteurs à payer</h3><p class="small muted">Payez par virement, à la réception de la facture, puis notez-le ici.</p><ul class="dv-liste">${dus.map(t => `<li><span>${esc(t.partenaires?.nom || "Traducteur")}<br><span class="small muted">n° ${esc(t.id.slice(0, 6).toUpperCase())} · rendue le ${esc(jour(t.faite_at))}</span></span><span class="dv-ta-acts"><strong>${euros(t.prix_cents)}</strong><button type="button" class="btn btn-ghost btn-sm" data-du="${esc(t.id)}">${ico("check")} Noter payé</button></span></li>`).join("")}</ul></section>` : ""}
       ${hors.length ? `<section class="dem-group"><h3>Partenaires hors annuaire</h3><ul class="ct-liste">${hors.map(p => `<li class="card ct-carte"><button type="button" class="linklike ct-nom" data-trfiche="${esc(p.id)}">${esc(p.nom)}</button><span class="small muted">Français – ${esc(p.langue.toLowerCase())}</span><span class="small trad-mail">${esc(p.email)}</span>${resume(p)}<button type="button" class="btn btn-ghost btn-sm" data-trfiche="${esc(p.id)}">${ico("id-card")} Voir la fiche</button></li>`).join("")}</ul></section>` : ""}
-      <div class="btn-row">${Partenaire.comparables(ps).length ? `<button type="button" class="btn btn-ghost btn-sm" data-comparer>${ico("scale")} Comparer les tarifs</button>` : ""}${g ? `<button type="button" class="btn btn-ghost btn-sm" data-ajout>${ico("plus")} Ajouter un traducteur hors annuaire</button>` : ""}</div>`;
+      <div class="btn-row">${Partenaire.comparables(ps).length ? `<button type="button" class="btn btn-ghost btn-sm" data-comparer>${ico("scale")} Comparer les tarifs</button>` : ""}${g ? `<button type="button" class="btn btn-ghost btn-sm" data-ajout>${ico("plus")} Ajouter un traducteur hors annuaire</button>` : ""}<a class="btn btn-ghost btn-sm" href="traducteurs.html">${ico("circle-help")} Comment ça marche ?</a></div>`;
     icones();
     box.querySelector("[data-ajout]")?.addEventListener("click", () => proposer(null, refaire));
     box.querySelectorAll("[data-du]").forEach(b => b.onclick = agir(b, async () => {
@@ -246,14 +262,15 @@ const Traduction = (() => {
     box.querySelector("[data-comparer]")?.addEventListener("click", () => Partenaire.comparer(ps, fiche));
   }
 
-  /* ---------- Page Tarifs (gérants) : la commission ---------- */
+  /* ---------- Page Tarifs (gérants et administrateur) : la commission ---------- */
   async function reglage(el) {
+    if (!Store.isGerant()) return;
     const s = document.createElement("div"); s.className = "card"; s.style.marginTop = "20px"; el.appendChild(s);
-    const { data } = await sb.from("site_reglages").select("commission_traduction").eq("id", 1).maybeSingle();
-    if (!data) { s.remove(); return; }
+    const { data } = await sb.rpc("commission_lire");
+    if (data == null) { s.remove(); return; }
     s.innerHTML = `<h3 style="margin-top:0">${ico("languages")} Commission sur les traductions</h3>
       <p class="small muted">Ajoutée au prix du traducteur. Le client voit seulement le prix final. Un changement vaut pour les prochains prix, pas pour ceux déjà donnés.</p>
-      <form class="trad-com" novalidate><div class="field"><label for="trC">Commission (%)</label><input id="trC" inputmode="decimal" value="${String(+data.commission_traduction).replace(".", ",")}"></div><button class="btn btn-primary">${ico("save")} Enregistrer</button></form><p class="small" data-ex></p>`;
+      <form class="trad-com" novalidate><div class="field"><label for="trC">Commission (%)</label><input id="trC" inputmode="decimal" value="${String(+data).replace(".", ",")}"></div><button class="btn btn-primary">${ico("save")} Enregistrer</button></form><p class="small" data-ex></p>`;
     icones();
     const z = s.querySelector("#trC"), lire = () => /^\d+([.,]\d)?$/.test(z.value.trim()) ? parseFloat(z.value.replace(",", ".")) : NaN;
     const ex = () => { const v = lire(); s.querySelector("[data-ex]").textContent = v >= 0 && v <= 100 ? `Exemple : le traducteur demande 40 €, le client paie ${euros(Math.round(4000 * (1 + v / 100)))}.` : "Écrivez un nombre entre 0 et 100."; };
