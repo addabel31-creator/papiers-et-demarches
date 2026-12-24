@@ -129,11 +129,12 @@
         ${ferme ? "" : `<form class="trad-ecrire" data-ecrire novalidate><label class="sr-only" for="m-${id}">Votre message</label><textarea id="m-${id}" rows="2" maxlength="2000" placeholder="Écrire à l'agence…"></textarea><button class="btn btn-ghost btn-sm">${ico("send")} Envoyer</button></form>`}</details>`}</article>`;
   }
   /* ---------- Discussion, tarifs, mode d'emploi ---------- */
-  function discussion(ms) {
+  let pourQui = ""; // personne choisie, gardée quand la page se redessine
+  function discussion(ms, a = []) {
     return `<section class="card tr-dem" id="discussion"><h2 style="margin:0">Discussion avec l'agence</h2>
-      <ul class="trad-msgs">${ms.map(m => `<li class="${m.moi ? "moi" : ""}"><span class="small muted">${esc(m.qui)} · ${esc(quand(m.at))}</span>${m.body ? `<span dir="auto">${esc(m.body).replace(/\n/g, "<br>")}</span>` : ""}
+      <ul class="trad-msgs">${ms.map(m => `<li class="${m.moi ? "moi" : ""}"><span class="small muted">${esc(m.qui)}${m.pour ? " à " + esc(m.pour) : ""} · ${esc(quand(m.at))}</span>${m.body ? `<span dir="auto">${esc(m.body).replace(/\n/g, "<br>")}</span>` : ""}
         ${m.fichier ? `<span class="part-doc">${ico("file-text")} ${esc(m.fichier.name)}${m.fichier.apercu ? " (aperçu)" : ""}</span><span class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-piece="${esc(m.id)}">${ico("eye")} Voir</button><button type="button" class="btn btn-ghost btn-sm" data-piecetel="${esc(m.id)}">${ico("download")} Télécharger</button></span>` : ""}</li>`).join("") || `<li class="small muted">Aucun message. Une question ? Écrivez-nous ici.</li>`}</ul>
-      <form class="trad-ecrire" novalidate><label class="sr-only" for="dm">Votre message</label><textarea id="dm" rows="2" maxlength="2000" placeholder="Écrire à l'agence…"></textarea>${ERR}
+      <form class="trad-ecrire" novalidate>${a.length > 1 ? `<div class="field" style="margin:0"><label for="da">Pour</label><select id="da"><option value="">Choisir la personne…</option>${a.map(x => `<option value="${esc(x.id)}" ${x.id === pourQui ? "selected" : ""}>${esc(x.nom)}</option>`).join("")}</select></div>` : ""}<label class="sr-only" for="dm">Votre message</label><textarea id="dm" rows="2" maxlength="2000" placeholder="Écrire à l'agence…"></textarea>${ERR}
         <div class="btn-row"><button class="btn btn-primary btn-sm">${ico("send")} Envoyer</button><label class="btn btn-ghost btn-sm" for="df">${ico("paperclip")} Joindre un fichier</label></div><input type="file" id="df" accept="application/pdf,image/jpeg,image/png" hidden></form></section>`;
   }
   const montant = (c) => (c / 100).toFixed(2).replace(".", ",").replace(/,00$/, "");
@@ -165,17 +166,20 @@
       ouverts.delete("tarifs"); await espace(true); annoncer("Vos tarifs sont enregistrés.");
     });
     const r = $("#discussion"), fd = $("form", r), fi = $("#df", r), ul = $(".trad-msgs", r); ul.scrollTop = ul.scrollHeight;
-    fd.onsubmit = envoi(fd, async () => { const body = $("#dm", fd).value.trim(); if (!body) throw new Error("Écrivez votre message."); await appel("discuter", { body }); await espace(true); });
+    const da = $("#da", fd); if (da) da.onchange = () => { pourQui = da.value; };
+    const dest = () => { if (da && !da.value) { da.focus(); throw new Error("Choisissez à qui vous écrivez."); } return da?.value || charge && JSON.parse(charge).a_qui?.[0]?.id || null; };
+    fd.onsubmit = envoi(fd, async () => { const body = $("#dm", fd).value.trim(); if (!body) throw new Error("Écrivez votre message."); await appel("discuter", { body, a: dest() }); await espace(true); });
     fi.onchange = envoi(fd, async () => {
       const f = fi.files[0]; fi.value = ""; if (!f) return;
       const ext = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" }[f.type];
       if (!ext) throw new Error("Choisissez un PDF ou une image (JPG, PNG).");
       if (f.size > MAX) throw new Error("Ce fichier est trop lourd : 10 Mo au maximum.");
+      const a = dest();
       if (!confirm(`Envoyer « ${f.name} » à l'agence ?`)) return;
       const u = await appel("place_piece", { ext });
       const { error } = await sb.storage.from("partenaires").uploadToSignedUrl(u.path, u.token, f, { contentType: f.type });
       if (error) throw new Error("Le fichier n'est pas parti : vérifiez votre réseau, puis réessayez.");
-      const garde = $("#dm", fd).value; await appel("joindre", { path: u.path, name: f.name }); await espace(true);
+      const garde = $("#dm", fd).value; await appel("joindre", { path: u.path, name: f.name, a }); await espace(true);
       if (garde) $("#dm").value = garde; // le message commencé n'est pas perdu
     });
     $$("[data-piece]", r).forEach(b => b.onclick = () => voirDoc(fd, () => appel("piece", { id: b.dataset.piece })));
@@ -191,7 +195,7 @@
     mettre(`<div class="tr-tete"><h1>Bonjour ${esc(d.nom)}</h1><button type="button" class="btn btn-ghost btn-sm" data-sortir>${ico("log-out")} Se déconnecter</button></div><p class="dv-msg ok" role="status" data-info hidden></p>
       ${Object.keys(d.tarifs || {}).length ? "" : `<div class="card tr-nudge"><p style="margin:0"><strong>Indiquez vos tarifs habituels.</strong> Nous saurons plus vite quelles traductions vous confier.</p><button type="button" class="btn btn-primary btn-sm" data-vers-tarifs>${ico("tag")} Donner mes tarifs</button></div>`}
       ${d.demandes.length ? partie("À faire", g(0)) + partie("En attente", g(1)) + partie("Terminées", g(2)) : `<div class="depot-card"><p style="margin:0"><strong>Aucune demande pour l'instant.</strong><br>Vous recevrez un e-mail dès qu'un document vous attend.</p></div>`}
-      <div class="tr-liste" style="margin-top:22px">${discussion(d.discussion || [])}${tarifs(d)}${aide()}</div>`);
+      <div class="tr-liste" style="margin-top:22px">${discussion(d.discussion || [], d.a_qui)}${tarifs(d)}${aide()}</div>`);
     brancherPlus();
     $("[data-sortir]").onclick = async () => { await sb.auth.signOut({ scope: "local" }); charge = null; connexion(); };
     $$(".tr-dem[data-id]").forEach(brancher);
