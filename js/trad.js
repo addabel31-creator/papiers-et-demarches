@@ -745,6 +745,23 @@ const TRAD_MOTIFS = {
 
 _TRAD.push(
   ["Connexion lente, un instant…", "الاتصال بطيء، لحظة من فضلك…", "Slow connection, one moment…", "Conexión lenta, un momento…"],
+  // Traduction assermentée : accord du client
+  ["Traduction assermentée", "ترجمة محلّفة", "Certified translation", "Traducción jurada"],
+  ["Langue :", "اللغة:", "Language:", "Idioma:"],
+  ["Arabe", "العربية", "Arabic", "Árabe"],
+  ["Espagnol", "الإسبانية", "Spanish", "Español"],
+  ["Traduction assermentée (arabe)", "ترجمة محلّفة (العربية)", "Certified translation (Arabic)", "Traducción jurada (árabe)"],
+  ["Traduction assermentée (espagnol)", "ترجمة محلّفة (الإسبانية)", "Certified translation (Spanish)", "Traducción jurada (español)"],
+  ["Pour connaître le prix, votre conseiller doit montrer ce document à un traducteur assermenté. Il ne verra rien d'autre de votre dossier.", "لمعرفة السعر، يحتاج مستشارك إلى إطلاع مترجم محلّف على هذه الوثيقة. لن يرى أي شيء آخر من ملفك.", "To get a price, your adviser needs to show this document to a certified translator. They will not see anything else in your file.", "Para saber el precio, su asesor debe mostrar este documento a un traductor jurado. No verá nada más de su expediente."],
+  ["Vous ne payez rien maintenant : vous recevrez un devis avant de décider.", "لا تدفع شيئًا الآن: ستتلقى عرض سعر قبل أن تقرر.", "You pay nothing now: you will receive a quote before deciding.", "No paga nada ahora: recibirá un presupuesto antes de decidir."],
+  ["J'accepte de montrer ce document", "أوافق على عرض هذه الوثيقة", "I agree to show this document", "Acepto mostrar este documento"],
+  ["Je refuse", "أرفض", "I refuse", "No acepto"],
+  ["Accord donné, traduction suivie par votre conseiller", "تمت الموافقة، ومستشارك يتابع الترجمة", "Agreed. Your adviser is following the translation", "Aceptado. Su asesor sigue la traducción"],
+  ["Traduction terminée", "اكتملت الترجمة", "Translation finished", "Traducción terminada"],
+  ["Traduction arrêtée", "توقفت الترجمة", "Translation stopped", "Traducción detenida"],
+  ["Merci : vous recevrez un devis", "شكرًا: ستتلقى عرض سعر", "Thank you: you will receive a quote", "Gracias: recibirá un presupuesto"],
+  ["Votre document ne sera pas montré", "لن تُعرض وثيقتك", "Your document will not be shown", "Su documento no se mostrará"],
+  ["Votre traduction assermentée est prête.", "ترجمتك المحلّفة جاهزة.", "Your certified translation is ready.", "Su traducción jurada está lista."],
   ["Le serveur ne répond pas pour l'instant.", "الخادم لا يستجيب حاليًا.", "The server is not responding right now.", "El servidor no responde por ahora."],
 );
 const TRAD = { AR: {}, EN: {}, ES: {} };

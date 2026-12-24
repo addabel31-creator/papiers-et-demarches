@@ -6,7 +6,7 @@ const Outils = (() => {
   const LISTE = [
     { id: "pieces", label: "Pièces à fournir et formulaires", icon: "list-checks", desc: "Pour chaque démarche : la liste des pièces, les formulaires CERFA, le délai, le site officiel, et les liens ajoutés par l'équipe." },
     { id: "avocats", label: "Avocats", icon: "scale", desc: "Toulouse et alentours, classés par domaine : famille, pénal, travail, étrangers…" },
-    { id: "traducteurs", label: "Traducteurs assermentés", icon: "languages", desc: "Traducteurs agréés par la cour d'appel de Toulouse : arabe et espagnol." },
+    { id: "traducteurs", label: "Traducteurs assermentés", icon: "languages", desc: "Traducteurs agréés par la cour d'appel de Toulouse, et partenaires de l'agence." },
     { id: "courrier", label: "Écrire à l'administration", icon: "mail", desc: "Modèles de lettres pour la mairie, la CAF, la préfecture… avec l'adresse officielle, à imprimer." },
     { id: "annuaire", label: "Annuaire des administrations", icon: "map-pin", desc: "Adresse, téléphone et horaires d'une mairie, préfecture, CAF, CPAM…" },
     { id: "cerfa", label: "Formulaires CERFA", icon: "file-text", desc: "Trouver le bon formulaire et le télécharger." },

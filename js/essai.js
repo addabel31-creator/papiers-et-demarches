@@ -21,7 +21,7 @@ const Essai = (() => {
   if (role && typeof Place !== "undefined") Place.oublier();
 
   const PERMIS = /^\/auth\/v1\/(token|logout|verify)$|^\/storage\/v1\/|^\/rest\/v1\/(chat_messages|team_messages|notifications|admin_sujet_messages)$|^\/functions\/v1\/(traduire|paiement)$/;
-  const RPC_NON = /^\/rest\/v1\/rpc\/(set_|alertes_vider|profil_nommer|couleur_choisir|save_push|remove_push)/;
+  const RPC_NON = /^\/rest\/v1\/rpc\/(set_|commission_|partenaire_|alertes_vider|profil_nommer|couleur_choisir|save_push|remove_push)/;
   const permis = (u) => PERMIS.test(u.pathname) || (/^\/rest\/v1\/rpc\//.test(u.pathname) && !RPC_NON.test(u.pathname));
   if (role) {
     const vrai = window.fetch.bind(window), hote = new URL(SUPABASE_URL).host;

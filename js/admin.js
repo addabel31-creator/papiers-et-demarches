@@ -532,6 +532,7 @@ Views.admin = (el, [tab, sub], query) => {
     pane.querySelectorAll("[data-l]").forEach(i => i.onchange = () => save(`letter:${i.dataset.l}`, i.value.trim() === "" ? null : v(i)));
     pane.querySelectorAll("[data-r]").forEach(i => i.onchange = () => save(`rdv:${i.dataset.r}`, v(i)));
     if (typeof Devis !== "undefined") Devis.tarifsPane(pane);
+    if (typeof Traduction !== "undefined") Traduction.reglage(pane);
   }
 };
 

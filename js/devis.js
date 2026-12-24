@@ -122,7 +122,7 @@ const Devis = (() => {
   let ov = null;
   const fermer = () => { if (!ov) return; ov.remove(); ov = null; document.body.classList.remove("no-scroll"); };
 
-  async function ouvrir(c, reload, dem) {
+  async function ouvrir(c, reload, dem, traduction) {
     fermer();
     const moi = ov = document.createElement("div");
     ov.className = "fiche-ov";
@@ -142,13 +142,18 @@ const Devis = (() => {
     const cat = catDuChat(c);
     const accords = (c.demandesTarif || []).filter(d => d.statut === "accordé" && d.portee === "client");
     // Toutes les lignes possibles : démarches (prix des gérants), autres prestations, accords pour ce client
+    // Traduction : prix du traducteur + commission, déjà calculé par la base
+    const devisVif = (t) => ["envoyé", "accepté"].includes(c.devis?.[t.devis_id]?.statut);
+    const trads = (c.traductions || []).filter(t => t.statut === "chiffrée" && !devisVif(t));
     const items = [
+      ...trads.map(t => ({ t: "trad", id: t.id, libelle: `Traduction assermentée (${t.langue.toLowerCase()})`, cents: t.client_cents, cat: "__accord", note: `prix du traducteur, délai : ${t.delai}` })),
       ...accords.map(d => ({ t: "accord", id: d.id, libelle: d.libelle, cents: d.prix_cents, cat: "__accord", note: `accord de ${prenom(d.repondu_par)}` })),
       ...DEMARCHES.map(d => ({ t: "dem", id: d.id, libelle: d.title, cents: Math.round((Store.demPrice(d, "complet") || 0) * 100), cat: d.cat })).filter(x => x.cents >= 100),
       ...liste.filter(a => a.actif).map(a => ({ t: "autre", id: a.id, libelle: a.libelle, cents: a.prix_cents, cat: a.cat })),
     ];
     const cle = (x) => x.t + ":" + x.id;
     const coches = new Set(dem && items.some(x => x.t === "dem" && x.id === dem.id) ? ["dem:" + dem.id] : []);
+    if (traduction && trads.some(t => t.id === traduction)) coches.add("trad:" + traduction);
     const body = moi.querySelector(".fiche-pan-body");
     const enAttente = Object.values(c.devis || {}).filter(v => v.statut === "envoyé");
     body.innerHTML = `<div data-stripe-test></div>

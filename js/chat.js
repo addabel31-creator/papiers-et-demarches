@@ -35,7 +35,7 @@ const Chat = (() => {
   async function get(id) {
     // Tout est demandé en même temps : sur un téléphone, chaque aller-retour compte
     let clientLang = null; // langue choisie par le client pour lire les réponses (vide = français)
-    const [{ data: c, error: e1 }, { data: m, error: e2 }, { data: pay }, { data: cvs }, { data: calls }, { data: dvs }, { data: dts }] = await Promise.all([
+    const [{ data: c, error: e1 }, { data: m, error: e2 }, { data: pay }, { data: cvs }, { data: calls }, { data: dvs }, { data: dts }, { data: trs }] = await Promise.all([
       sb.from("chats").select("*").eq("id", id).maybeSingle().then(async (r) => {
         if (r.data?.client) { const { data: pr } = await sb.from("profiles").select("lang").eq("id", r.data.client).maybeSingle(); clientLang = pr?.lang && pr.lang !== "FR" ? pr.lang : null; }
         return r;
@@ -47,9 +47,10 @@ const Chat = (() => {
       // Devis et demandes de tarif (la base ne renvoie que ce que chacun a le droit de voir)
       sb.from("devis_client").select("*").eq("chat_id", id),
       Store.isStaff() ? sb.from("demandes_tarif").select("*").eq("chat_id", id).order("created_at") : Promise.resolve({ data: [] }),
+      typeof Traduction !== "undefined" ? Traduction.charger(id) : Promise.resolve({ data: [] }),
     ]);
     fail(e1 || e2, "Impossible de charger la conversation");
-    return c ? { clientLang, ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])), cvForms: Object.fromEntries((cvs || []).map(x => [x.id, x])), callOffers: Object.fromEntries((calls || []).map(x => [x.id, x])), devis: Object.fromEntries((dvs || []).map(x => [x.id, x])), demandesTarif: dts || [] } : null;
+    return c ? { clientLang, ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])), cvForms: Object.fromEntries((cvs || []).map(x => [x.id, x])), callOffers: Object.fromEntries((calls || []).map(x => [x.id, x])), devis: Object.fromEntries((dvs || []).map(x => [x.id, x])), demandesTarif: dts || [], traductions: trs || [] } : null;
   }
   async function request(topic, question) {
     const { data, error } = await sb.from("chats").insert({ client: Store.s.user, topic, question }).select().single();
@@ -338,8 +339,10 @@ const Chat = (() => {
       channel = sb.channel("chat-live")
         .on("postgres_changes", { event: "*", schema: "public", table: "chats" }, ping)
         .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, ping)
-        .on("postgres_changes", { event: "*", schema: "public", table: "payments" }, ping)
-        .subscribe();
+        .on("postgres_changes", { event: "*", schema: "public", table: "payments" }, ping);
+      // Suivi des traductions : le client, lui, est prévenu par les messages de la conversation
+      if (Store.isStaff()) channel.on("postgres_changes", { event: "*", schema: "public", table: "traductions" }, ping);
+      channel.subscribe();
     }
   }
   // En revenant sur l'onglet (téléphone en veille), on recharge
@@ -361,6 +364,7 @@ const Chat = (() => {
       `<button type="button" class="btn btn-ghost btn-sm" data-save="${esc(m.id)}">${ico("download")} Enregistrer</button>`,
       staff && originalDe(m) ? `<a class="btn btn-ghost btn-sm" data-doc="${esc(originalDe(m))}" target="_blank" rel="noopener">${ico("image")} Photo d'origine</a>` : "",
       staff && !c.readOnly && typeof Scan !== "undefined" && (img || (pdf && att.thumb && !att.pages)) ? `<button type="button" class="btn btn-ghost btn-sm" data-recadrer="${esc(m.id)}">${ico("crop")} Recadrer</button>` : "",
+      staff && !c.readOnly && c.status === "ouvert" && typeof Traduction !== "undefined" ? `<button type="button" class="btn btn-ghost btn-sm" data-traduire="${esc(m.id)}">${ico("languages")} Faire traduire</button>` : "",
       staff && !c.readOnly && !m.from_staff ? `<button type="button" class="btn btn-ghost btn-sm danger" data-refuse="${esc(m.id)}">${ico("file-x")} Refuser</button>` : "",
       mineDoc && c.status === "ouvert" ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del="${esc(m.id)}">${ico("trash-2")} Supprimer</button>` : "",
       staff && Store.isGerant() && !mineDoc ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del-gerant="${esc(m.id)}">${ico("trash-2")} Effacer (gérant)</button>` : "",
@@ -420,6 +424,7 @@ const Chat = (() => {
       Devis.brancher(root, c, reload);
       const db = root.querySelector("[data-devis]"); if (db) db.onclick = () => Devis.ouvrir(c, reload, demDuChat(c));
     }
+    if (typeof Traduction !== "undefined") Traduction.brancher(root, c, reload);
     const find = (id) => c.messages.find(x => x.id === id);
     root.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
       const m = find(b.dataset.save); if (!m) return;
@@ -574,6 +579,7 @@ const Chat = (() => {
         if (n) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}"><div class="msg-bubble">${ico("phone")} ${esc(n)}</div>${meta}</li>`;
       }
       if (m.devis_id && typeof Devis !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Devis.carte(m, staff, c)}${meta}</li>`;
+      if (m.traduction_id && typeof Traduction !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Traduction.carte(m, staff, c)}${meta}</li>`;
       if (m.payment_id) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${payCard(m, staff, c)}${meta}</li>`;
       const rp = m.receipt_payment && c.payments?.[m.receipt_payment];
       const rec = rp?.receipt_url ? `<a class="btn btn-ghost btn-sm msg-receipt" href="${esc(rp.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} Ouvrir le reçu</a>` : "";
@@ -605,7 +611,7 @@ const Chat = (() => {
   function composer(c, staff) {
     const lc = staff ? c.clientLang : null;
     const trBar = lc && c.status === "ouvert" ? `<p class="chat-tr-bar">${ico("languages")}<span>Ce client lit en <strong>${esc(LANGUE(lc))}</strong> : écrivez en français, vos messages sont traduits automatiquement.</span></p>` : "";
-    const dvBloc = staff && typeof Devis !== "undefined" ? Devis.bloc(c) : "";
+    const dvBloc = staff && typeof Devis !== "undefined" ? Devis.bloc(c) + (typeof Traduction !== "undefined" ? Traduction.bloc(c) : "") : "";
     if (c.status === "ouvert") return `${trBar}${dvBloc}<form class="chat-compose" data-compose>
         <label class="sr-only" for="chatInput">Votre message</label>
         ${staff ? `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un fichier au client (PDF ou photo)" title="Envoyer un fichier au client">${ico("paperclip")}</button>

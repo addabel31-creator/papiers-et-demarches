@@ -127,21 +127,25 @@ async function toolContacts(box, type) {
     + ` Relevé le ${releve}.`;
   box.innerHTML = `<div class="ct-filtres"><div class="field"><label for="ctD">${avocat ? "Domaine" : "Langue"}</label><select id="ctD"><option value="">${avocat ? "Tous les domaines" : "Toutes les langues"}</option>${choix.map(n => `<option>${esc(n)}</option>`).join("")}</select></div>
       <div class="field"><label for="ctQ">Nom ou ville</label><input id="ctQ" type="search" autocomplete="off" placeholder="Ex. : Colomiers"></div></div>
-    <p class="small muted">${esc(info)}</p><div id="ctR" aria-live="polite"></div>`;
+    <p class="small muted">${esc(info)}</p>${avocat ? "" : `<div id="ctP" class="trad-tete"></div>`}<div id="ctR" aria-live="polite"></div>`;
   const $ = (s) => box.querySelector(s);
   const carte = (c) => `<li class="card ct-carte"><strong>${esc(c.nom)}</strong>
       <span class="small muted">${esc([c.adresse, c.ville].filter(Boolean).join(", "))}</span>
       <span class="small">${c.type === "traducteur" ? `Assermenté jusqu'en ${esc(c.valable)}` : esc(c.info)}</span>
       <span class="ct-liens">${c.tel ? `<a class="btn btn-ghost btn-sm" href="tel:${esc(c.tel)}">${ico("phone")} ${esc(tel(c.tel))}</a>` : ""}
-      ${c.email ? `<a class="outil-src small" href="mailto:${esc(c.email)}">${ico("mail")} <span>${esc(c.email)}</span></a>` : ""}</span></li>`;
+      ${c.email ? `<a class="outil-src small" href="mailto:${esc(c.email)}">${ico("mail")} <span>${esc(c.email)}</span></a>` : ""}</span>${avocat ? "" : Traduction.etat(parts.find(p => p.contact_id === c.id), c)}</li>`;
+  let parts = [];
   const liste = () => {
     const nq = sansAccent(q.trim());
     const vus = data.filter(c => (!dom || c.domaine === dom) && (!nq || sansAccent(c.nom + " " + c.ville + " " + c.domaine).includes(nq)));
     $("#ctR").innerHTML = [...new Set(vus.map(c => c.domaine))].map(n => `<section class="dem-group"><h3>${esc(avocat ? n : "Français – " + n.toLowerCase())}</h3>
       <ul class="ct-liste">${vus.filter(c => c.domaine === n).map(carte).join("")}</ul></section>`).join("") || `<p class="muted">Aucun contact ne correspond.</p>`;
+    if (!avocat) Traduction.brancherFiches($("#ctR"), data, refaire);
     if (window.lucide) lucide.createIcons();
   };
+  const refaire = async () => { parts = await Traduction.partenaires(); if (!box.isConnected) return; liste(); await Traduction.entete($("#ctP"), parts, refaire); };
   $("#ctD").onchange = (e) => { dom = e.target.value; liste(); };
   $("#ctQ").oninput = (e) => { q = e.target.value; liste(); };
   liste();
+  if (!avocat) await refaire();
 }
