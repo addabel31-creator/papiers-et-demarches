@@ -601,7 +601,9 @@ async function administrationPane(pane) {
         <button class="btn btn-primary btn-sm" data-test="gerant">${ico("shield-check")} Gérant de test</button></div>
       <h4 style="margin:18px 0 4px">Qui a été prévenu ?</h4>
       <p class="small muted" style="margin:0 0 8px">Ce que chaque action du test a déclenché. La liste se met à jour toute seule.</p>
-      <div id="testJournal" aria-live="polite"><p class="small muted">Chargement…</p></div></div>`;
+      <div id="testJournal" aria-live="polite"><p class="small muted">Chargement…</p></div></div>
+    <div id="controleTrad"></div>`;
+  ControleTrad.afficher(pane.querySelector("#controleTrad"));
   pane.querySelectorAll("[data-test]").forEach(b => b.onclick = () => ouvrirTest(b));
   const journal = async () => {
     const box = pane.querySelector("#testJournal"); if (!box) return false;

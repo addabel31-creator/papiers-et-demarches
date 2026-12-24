@@ -1200,7 +1200,7 @@ input::-ms-reveal, input::-ms-clear { display: none; }
 .staff-who-txt strong { font-size: .92rem; }
 .staff-who-txt span { font-size: .75rem; color: var(--bandeau-clair); }
 @media (max-width: 760px) { .staff-who { padding-inline-end: 10px; min-width: 0; } .staff-who-txt { min-width: 0; } .staff-who-txt strong { overflow: hidden; text-overflow: ellipsis; max-width: 110px; } body.staff-in .staff-header .staff-tag { display: none; } }
-@media (max-width: 360px) { .staff-who-ava { display: none; } .staff-who { padding-inline: 10px; } }
+@media (max-width: 460px) { .staff-who-ava { display: none; } .staff-who { padding-inline: 10px; } }
 
 /* Supprimer un dossier clôturé (gérant) */
 .btn-danger-ghost, .del-pick .owner-pick-list .btn { color: #a3271a; }
@@ -1922,3 +1922,15 @@ body { overflow-wrap: break-word; }
 .tr-euro { white-space: nowrap; }
 .tr-euro input { width: 6em; text-align: end; }
 .tr-nudge { display: grid; gap: 10px; justify-items: start; padding: 16px; background: var(--accent-soft); margin-bottom: 14px; }
+
+/* Administration : contrôle des traducteurs */
+.ctl { border-top: 1px solid var(--rule); }
+.ctl > summary { display: flex; align-items: center; gap: 10px; min-height: 52px; cursor: pointer; list-style: none; }
+.ctl > summary::-webkit-details-marker { display: none; }
+.ctl > summary strong { flex: 1; }
+.ctl .pay-state { margin: 0; font-size: .88rem; }
+.ctl .pay-state.err { color: var(--danger); }
+.ctl-liste { list-style: none; margin: 0 0 12px; padding: 0; }
+.ctl-liste li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 12px; padding: 10px 0; border-top: 1px dashed var(--rule); }
+.ctl-liste li > a, .ctl-liste li > span:first-child { overflow-wrap: anywhere; min-width: 0; }
+.ctl-liste li > .muted { flex-basis: 100%; overflow-wrap: anywhere; }

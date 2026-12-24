@@ -3,7 +3,9 @@
    qui ne rend que les demandes de la personne connectée (jamais le prix du client). */
 (() => {
   const box = document.querySelector("#tr"), MAX = 10 * 1024 * 1024;
-  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storageKey: "pd-auth-traducteur" } });
+  // ?test=1 : traducteur de test de l'administrateur, connexion gardée dans cet onglet seulement
+  const TEST = new URLSearchParams(location.search).has("test");
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: TEST ? { storageKey: "pd-auth-traducteur-test", storage: sessionStorage } : { storageKey: "pd-auth-traducteur" } });
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const ico = (n) => `<i data-lucide="${n}" aria-hidden="true"></i>`;
   const euros = (c) => (c / 100).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
@@ -36,7 +38,7 @@
 
   /* ---------- Qui nous sommes, comment ça marche ---------- */
   const QUI = `<p>Papiers &amp; Démarches est une agence de Toulouse. Nous aidons les particuliers dans leurs démarches administratives : titre de séjour, état civil, permis, dossier à la CAF ou à la préfecture.</p>
-    <p>Il leur manque souvent une traduction assermentée. Nous cherchons des traducteurs avec qui travailler régulièrement.</p>`;
+    <p>Il leur manque souvent une traduction assermentée. Nous recherchons des traducteurs vers qui orienter nos clients.</p>`;
   const ETAPES = [
     ["Vous recevez une demande", "Un e-mail vous prévient. Vous ouvrez le document dans votre espace, avec l'accord du client."],
     ["Vous donnez votre prix et votre délai", "C'est vous qui fixez votre tarif. Vous pouvez aussi refuser."],
@@ -264,6 +266,11 @@
   async function demarrer() {
     const j = location.hash.match(/^#jeton=([0-9a-f]{64})$/);
     if (j) return lien(j[1]);
+    if (TEST) {
+      document.querySelector(".depot-top").insertAdjacentHTML("afterend", `<div class="place-bar" role="status"><span>${ico("flask-conical")} Test : vous êtes le <strong>traducteur</strong></span></div>`);
+      const th = localStorage.getItem("pd_test_tr"); localStorage.removeItem("pd_test_tr");
+      if (th) await sb.auth.verifyOtp({ token_hash: th, type: "email" });
+    }
     const { data } = await sb.auth.getSession();
     if (data?.session) await espace(); else connexion();
   }
