@@ -2070,3 +2070,25 @@ html[data-test] .retour-conseiller { display: none; } /* cachait la zone d ecrit
 .sim-essais li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
 .sim-essais li > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .sim-essais .btn { flex: none; }
+
+/* Fiche d'un traducteur : factures et paiements */
+.paie-tot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 12px; }
+.paie-tot div { padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); min-width: 0; }
+.paie-tot dt { font-size: .85rem; color: var(--muted); }
+.paie-tot dd { margin: 0; font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; }
+.paie { list-style: none; margin: 0; padding: 0; }
+.paie li { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--rule); min-width: 0; overflow-wrap: anywhere; }
+.paie-t { display: flex; justify-content: space-between; gap: 12px; }
+.paie-t strong + strong { white-space: nowrap; }
+.paie-plus > summary { min-height: 44px; padding: 10px 0; cursor: pointer; font-weight: 700; }
+
+/* Menu ouvert : il défile lui-même et s'arrête au-dessus de la bannière du bas ; la page derrière ne bouge plus */
+.main-nav.open { max-height: calc(100vh - 80px - var(--haut)); max-height: calc(100dvh - 80px - var(--haut)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.main-nav.open::-webkit-scrollbar { display: none; }
+.main-nav.open > a { flex: none; }
+body:has(.main-nav.open) .install-bar { display: none; }
+@media (max-width: 760px) {
+  .main-nav.open { max-height: calc(100vh - 139px - var(--haut) - var(--bas)); max-height: calc(100dvh - 139px - var(--haut) - var(--bas)); }
+  .staff-header .main-nav.open > a { padding: 11px 10px; }
+  html:has(.main-nav.open) { overflow: hidden; }
+}

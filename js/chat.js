@@ -1042,6 +1042,65 @@ const Chat = (() => {
     return `<section class="calls-today" aria-label="Mes appels prévus aujourd'hui"><h3>${ico("phone")} Appels prévus aujourd'hui</h3><ul>${calls.map(o => `<li><a href="#/admin/chat/${esc(o.chat_id)}"><strong>${esc(Appel.libQuand(o.call_at).heure)}</strong><span>${esc(nom(o.client))}</span></a></li>`).join("")}</ul></section>`;
   }
 
+  /* Supprimer une demande, ou tout un client : une seule fenêtre, et « supprimé » n'est annoncé qu'après relecture de la base */
+  async function supprimer(c, tout, qui) {
+    const lot = (ADM.chats || []).filter(x => tout ? x.client === c.client : x.id === c.id), ids = lot.length ? lot.map(x => x.id) : [c.id];
+    const ouverts = lot.filter(x => x.status !== "fermé").length, n = ids.length;
+    const f = Traduction.outils.fenetre(`<form class="stack" novalidate><h3>${ico("trash-2")} ${tout ? "Supprimer ce client ?" : "Supprimer cette demande ?"}</h3>
+      <p style="margin:0"><strong>${esc(qui)}</strong>${tout ? `<br>Son compte et ${n > 1 ? `ses ${n} dossiers` : "son dossier"} : conversations, documents, demandes de paiement.` : `<br>${esc(c.topic)} : la conversation, les documents et les demandes de paiement. Le compte du client reste.`}</p>
+      ${ouverts ? `<p class="notice" style="margin:0">${ico("triangle-alert")}<span>${ouverts > 1 ? ouverts + " dossiers sont encore en cours." : "Ce dossier est encore en cours."}</span></p>` : ""}<p class="notice" style="margin:0" data-paie hidden></p>
+      <p class="small muted" style="margin:0">Rien ne pourra être récupéré. Pour garder une copie, utilisez d'abord « Télécharger le dossier ».</p>
+      <div class="field"><label for="supMot">Écrivez « supprimer » pour confirmer</label><input id="supMot" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+      <p class="dv-msg err" role="alert" data-err hidden></p>
+      <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Annuler</button><button class="btn btn-danger">Supprimer définitivement</button></div></form>`);
+    let force = false;
+    const pret = sb.from("payments").select("id").in("chat_id", ids).eq("status", "en attente").then(({ data, error }) => {
+      if (error) return; // le serveur préviendra lui-même
+      force = true;
+      const p = f.$("[data-paie]"); if (!data.length || !p) return;
+      p.hidden = false; p.innerHTML = `${ico("triangle-alert")}<span>${data.length > 1 ? data.length + " paiements sont encore en attente." : "Un paiement est encore en attente."}</span>`; window.lucide && lucide.createIcons();
+    });
+    // true : plus rien dans la base ; false : encore là ; null : impossible à vérifier
+    const parti = async () => {
+      const r = await Promise.all([sb.from("chats").select("id").in("id", ids), ...(tout ? [sb.from("profiles").select("id").eq("id", c.client)] : [])]);
+      return r.some(x => x.error) ? null : r.every(x => !x.data.length);
+    };
+    f.$("form").onsubmit = async (e) => {
+      e.preventDefault(); f.dire("");
+      const go = f.$("button.btn-danger"), non = f.$("[data-x]"); if (go.disabled) return;
+      if (f.$("#supMot").value.trim().toLowerCase() !== "supprimer") { f.dire("Rien n'est supprimé pour l'instant : écrivez le mot « supprimer » dans la case."); return f.$("#supMot").focus(); }
+      go.disabled = non.disabled = true; go.textContent = "Suppression en cours…";
+      let erreur = "", ok = null;
+      try {
+        await pret;
+        const { data, error } = await sb.functions.invoke("equipe", { body: { action: tout ? "delete_client" : "delete_chat", id: tout ? c.client : c.id, force } });
+        if (error || !data?.ok) {
+          let j = data || {}; try { j = await error.context.json() || j; } catch {}
+          erreur = j.erreur || ""; if (j.bloque) { force = true; erreur += " Pour supprimer quand même, appuyez encore une fois."; }
+        }
+        ok = await parti();
+      } catch { /* réseau coupé : ok reste inconnu */ }
+      if (!ok) {
+        go.disabled = non.disabled = false; go.textContent = "Supprimer définitivement";
+        const t = erreur || (ok === null ? "Pas de réponse du serveur : vérifiez votre connexion, puis réessayez." : "La suppression n'a pas abouti. Réessayez.");
+        return f.d.isConnected ? f.dire(t) : toast(t);
+      }
+      // L'ancienne copie de la liste ne doit plus montrer ce qui vient d'être supprimé
+      const S = Store.s, liens = new Set(ids.map(i => "#/admin/chat/" + i));
+      if (ADM.chats) ADM.chats = ADM.chats.filter(x => !ids.includes(x.id));
+      S.notifications = S.notifications.filter(x => !liens.has(x.link));
+      if (tout) S.users = S.users.filter(u => u.id !== c.client);
+      if (typeof Pastilles !== "undefined") Pastilles.refresh({ silent: true });
+      const titre = tout ? "Client supprimé" : "Demande supprimée";
+      if (!f.d.isConnected) toast(titre);
+      else {
+        f.d.innerHTML = `<div class="stack" role="status"><h3>${ico("circle-check")} ${titre}</h3><p style="margin:0">${tout ? `Le compte de ${esc(qui)} et ${n > 1 ? "ses dossiers" : "son dossier"} n'existent plus.` : `La demande de ${esc(qui)} n'existe plus.`}</p><div class="btn-row"><button type="button" class="btn btn-primary" data-fini>Fermer</button></div></div>`;
+        window.lucide && lucide.createIcons(); f.$("[data-fini]").onclick = f.fermer; f.$("[data-fini]").focus();
+      }
+      if (liens.has(location.hash.split("?")[0])) location.hash = "#/admin/chat";
+    };
+  }
+
   async function admin(pane, openId) {
     const S = Store.s;
     const person = (uid) => S.users.find(u => u.id === uid);
@@ -1323,31 +1382,9 @@ const Chat = (() => {
         try { await Sauvegarde.dossier(c.id); } catch (e) { toast(e.message); }
         sv.disabled = false;
       };
-      pane.querySelectorAll("[data-wipe]").forEach(b => b.onclick = async () => {
-        const all = b.dataset.wipe === "client", who = name(c.client);
-        const msg = all
-          ? `ATTENTION : suppression DÉFINITIVE de tout le client « ${who} ».\n\n• Son compte : il ne pourra plus se connecter.\n• TOUS ses dossiers : conversations, documents, demandes de paiement.\n\nRien ne pourra être récupéré. Pensez d'abord à « Télécharger le dossier » si vous voulez en garder une copie.\n(Les paiements déjà faits restent visibles dans votre compte Stripe.)`
-          : `ATTENTION : suppression DÉFINITIVE de cette demande de « ${who} ».\n\n• La conversation, les documents envoyés et les demandes de paiement de cette demande sont effacés.\n• Le compte du client reste : il pourra faire une nouvelle demande.\n\nRien ne pourra être récupéré. Pensez d'abord à « Télécharger le dossier » si vous voulez en garder une copie.\n(Les paiements déjà faits restent visibles dans votre compte Stripe.)`;
-        if (!confirm(msg)) return;
-        const word = prompt('Pour confirmer, tapez le mot SUPPRIMER en majuscules :');
-        if ((word || "").trim() !== "SUPPRIMER") return toast("Suppression annulée");
-        b.disabled = true;
-        const envoi = async (force) => {
-          const { data, error } = await sb.functions.invoke("equipe", { body: { action: all ? "delete_client" : "delete_chat", id: all ? c.client : c.id, force } });
-          if (!error && data?.ok) return { ok: true };
-          let j = data || {};
-          try { const k = await error?.context?.json(); if (k) j = k; } catch {}
-          return { erreur: j.erreur || "La suppression n'a pas abouti, réessayez", bloque: !!j.bloque };
-        };
-        let r = await envoi(false);
-        // Quelque chose est encore en cours : on avertit, et le gérant peut supprimer quand même
-        if (r.bloque) {
-          if (!confirm(`Attention : ${r.erreur}\n\nSupprimer quand même ? Tout sera effacé définitivement, y compris ce qui est encore en cours.`)) { b.disabled = false; return toast("Suppression annulée"); }
-          r = await envoi(true);
-        }
-        if (!r.ok) { b.disabled = false; return toast(r.erreur); }
-        toast(all ? "Client supprimé définitivement" : "Demande supprimée définitivement");
-        location.hash = "#/admin/chat";
+      pane.querySelectorAll("[data-wipe]").forEach(b => b.onclick = () => {
+        b.closest("details")?.removeAttribute("open");
+        supprimer(c, b.dataset.wipe === "client", name(c.client));
       });
       pane.querySelectorAll("[data-st]").forEach(b => b.onclick = async () => {
         const st = b.dataset.st;

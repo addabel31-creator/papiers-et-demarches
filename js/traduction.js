@@ -104,15 +104,16 @@ const Traduction = (() => {
       const ms = [...(t.traduction_messages || [])].sort((a, z) => a.created_at < z.created_at ? -1 : 1);
       const parle = !["consentement", "annulée", "refusée"].includes(t.statut);
       const discussion = parle || ms.length ? `<details class="trad-disc" data-disc="${id}" ${ouverts.has(t.id) ? "open" : ""}><summary>${ico("messages-square")} Discussion avec le traducteur${ms.length ? ` (${ms.length})` : ""}</summary>
-          <ul class="trad-msgs">${ms.map(x => `<li class="${x.du_traducteur ? "" : "moi"}"><span class="small muted">${x.du_traducteur ? esc(t.partenaires?.nom || "Traducteur") : x.auteur === Store.s.user ? "Vous" : esc(c.names?.[x.auteur] || "Équipe")} · ${esc(Retour.quand(x.created_at))}</span><span dir="auto">${esc(x.body).replace(/\n/g, "<br>")}</span></li>`).join("") || `<li class="small muted">Aucun message. Le client ne voit pas cette discussion.</li>`}</ul>
+          <ul class="trad-msgs">${ms.map(x => `<li class="${x.du_traducteur ? "" : "moi"}"><span class="small muted">${x.du_traducteur ? esc(t.partenaires?.nom || "Traducteur") : x.auteur === Store.s.user ? "Vous" : esc(c.names?.[x.auteur] || "Équipe")} · ${esc(Retour.quand(x.created_at))}</span><span dir="auto">${FactureTrad.message(x.body, t.adresse_envoi)}</span></li>`).join("") || `<li class="small muted">Aucun message. Le client ne voit pas cette discussion.</li>`}</ul>
           ${parle && ecrit ? `<form class="trad-ecrire" data-tr-form="${id}"><label class="sr-only" for="trM${id}">Message au traducteur</label><textarea id="trM${id}" rows="2" maxlength="2000" placeholder="Écrire au traducteur…">${esc(brouillons.get(t.id) || "")}</textarea><button class="btn btn-primary btn-sm">${ico("send")} Envoyer au traducteur</button></form>` : ""}</details>` : "";
+      const original = t.adresse_envoi ? `<span class="small muted">${ico("mail")} Original demandé à : ${esc(t.adresse_envoi).replace(/\n/g, ", ")}</span>` : "";
       // Plus rien à faire : une seule ligne
       const range = ["annulée", "refusée"].includes(t.statut) || (t.statut === "terminée" && (t.merci_at || t.paye_at));
-      if (range) return `<details class="etape-faite${t.statut === "terminée" ? "" : " non"}" data-etape="t-${id}"><summary>${ico(t.statut === "terminée" ? "circle-check" : "circle-x")} <span><strong>${t.statut === "terminée" ? "Traduction envoyée au client" : "Traduction arrêtée"}</strong> <span class="etape-plus">${esc(t.langue)}</span></span><span class="etape-voir">Voir</span></summary><section class="dt-item trad-item" aria-label="Traduction"><span class="trad-etat">${ico(icone)} <span>${esc(etat)}</span></span>${prix}${acts ? `<div class="btn-row">${acts}</div>` : ""}${discussion}</section></details>`;
+      if (range) return `<details class="etape-faite${t.statut === "terminée" ? "" : " non"}" data-etape="t-${id}"><summary>${ico(t.statut === "terminée" ? "circle-check" : "circle-x")} <span><strong>${t.statut === "terminée" ? "Traduction envoyée au client" : "Traduction arrêtée"}</strong> <span class="etape-plus">${esc(t.langue)}</span></span><span class="etape-voir">Voir</span></summary><section class="dt-item trad-item" aria-label="Traduction"><span class="trad-etat">${ico(icone)} <span>${esc(etat)}</span></span>${prix}${original}${acts ? `<div class="btn-row">${acts}</div>` : ""}${discussion}</section></details>`;
       return `<section class="dt-item trad-item ${["commandée", "en cours", "faite", "terminée"].includes(t.statut) ? "ok" : ""}" aria-label="Traduction">
         ${etape(t, devisVif)}<div><strong>${ico("languages")} Traduction (${esc(t.langue.toLowerCase())})</strong> <span class="small muted">${esc(t.partenaires?.nom || "")}</span></div>
         <span class="small muted">${t.lignes?.length ? `<strong>${esc(FactureTrad.detail(t.lignes))}</strong><br>` : ""}${t.documents.map(d => esc(d.name)).join(", ")}</span>
-        <span class="trad-etat">${ico(icone)} <span>${esc(etat)}</span></span>${prix}${t.adresse_envoi ? `<span class="small muted">${ico("mail")} Original demandé à : ${esc(t.adresse_envoi)}</span>` : ""}
+        <span class="trad-etat">${ico(icone)} <span>${esc(etat)}</span></span>${prix}${original}
         ${acts ? `<div class="btn-row">${acts}</div>` : ""}${discussion}</section>`;
     }).join("")}</div>`;
   }
@@ -135,7 +136,7 @@ const Traduction = (() => {
       const id = b.dataset.id, t = c.traductions.find(x => x.id === id); if (!t) return;
       if (b.dataset.tr === "devis") return Devis.ouvrir(c, reload, null, id);
       if (b.dataset.tr === "original") {
-        const a = await rpc("agence_lire").catch(() => ({})), v = await saisir("Original papier", "Adresse où le traducteur envoie l'original", "Nom, rue, code postal, ville", t.adresse_envoi || (a?.adresse ? `${a.nom}\n${a.adresse}` : "")); if (!v) return;
+        const a = await rpc("agence_lire").catch(() => ({})), v = await adressePostale(t.adresse_envoi || (a?.adresse ? `${a.nom}\n${a.adresse}` : t.test ? "Papiers & Démarches (essai)\n1 rue de l'Exemple\n31000 Toulouse" : "")); if (!v) return;
         await rpc("traduction_original", { p_id: id, p_adresse: v }); toast("Adresse envoyée au traducteur");
       }
       if (b.dataset.tr === "annuler") {
@@ -172,6 +173,27 @@ const Traduction = (() => {
     f.d.addEventListener("ferme", () => fin(null));
     f.$("[data-non]").onclick = () => { f.fermer(); fin(null); };
     f.$("form").onsubmit = (e) => { e.preventDefault(); const v = f.$("#trS").value.trim(); if (!v) return f.dire("Remplissez d'abord cette case."); f.fermer(); fin(v); };
+  });
+
+  // Adresse de l'original papier : une case par information, pour qu'elle soit toujours complète
+  const adressePostale = (valeur) => new Promise((fin) => {
+    const [, avant = "", cp = "", ville = ""] = String(valeur || "").trim().match(/^([\s\S]*?)[\s,]+(\d{4,5})\s+([^\n]+)$/) || [];
+    const l = avant.split("\n").map(x => x.trim()).filter(Boolean), nom = l.length > 1 ? l.shift() : "";
+    const champ = (id, label, v, plus) => `<div class="field"><label for="${id}">${label}</label><input id="${id}" value="${esc(v)}" autocomplete="off" ${plus}></div>`;
+    const f = fenetre(`<form class="stack" novalidate><h3>Où envoyer l'original papier ?</h3><p class="small muted">Le traducteur verra cette adresse en entier dans sa demande et l'écrira sur l'enveloppe.</p>
+      ${champ("orN", "Nom sur l'enveloppe", nom, 'maxlength="100" placeholder="Ex. : Papiers &amp; Démarches"')}${champ("orR", "Numéro et rue", l.join(", "), 'maxlength="160" placeholder="Ex. : 12 rue des Lilas"')}
+      ${champ("orC", "Code postal", cp, 'inputmode="numeric" maxlength="5"')}${champ("orV", "Ville", ville, 'maxlength="80"')}${ERR}
+      <div class="btn-row"><button type="button" class="btn btn-ghost" data-non>Annuler</button><button class="btn btn-primary">${ico("send")} Envoyer l'adresse</button></div></form>`);
+    const v = (id) => f.$("#" + id).value.trim().replace(/\s+/g, " ");
+    if (typeof Adresse !== "undefined") Adresse.brancher(f.$("#orR"), (a) => { f.$("#orR").value = a.rue; f.$("#orC").value = a.cp; f.$("#orV").value = a.ville; });
+    f.d.addEventListener("ferme", () => fin(null));
+    f.$("[data-non]").onclick = () => { f.fermer(); fin(null); };
+    f.$("form").onsubmit = (e) => {
+      e.preventDefault(); f.dire("");
+      const manque = [["orN", "Écrivez le nom à mettre sur l'enveloppe.", v("orN").length > 1], ["orR", "Écrivez le numéro et la rue.", v("orR").length > 3], ["orC", "Écrivez le code postal, en chiffres.", /^\d{4,5}$/.test(v("orC"))], ["orV", "Écrivez la ville.", v("orV").length > 1]].find(x => !x[2]);
+      if (manque) { f.dire(manque[1]); return f.$("#" + manque[0]).focus(); }
+      const a = `${v("orN")}\n${v("orR")}\n${v("orC")} ${v("orV")}`; f.fermer(); fin(a);
+    };
   });
 
   /* ---------- « Faire traduire » ---------- */

@@ -41,6 +41,7 @@ const Partenaire = (() => {
           ${p ? "" : `<p class="small muted" style="margin:0 0 8px">Il reçoit un e-mail qui présente l'agence, explique le partenariat et lui donne accès à son espace. Pas besoin de l'appeler.</p>`}${Traduction.etat(p, c)}</section>
         <section class="fiche-sec"><h3>${ico("messages-square")} Discussion</h3><div data-disc></div></section>
         ${p?.statut === "partenaire" ? `<section class="fiche-sec"><h3>${ico("tag")} Prix habituels pour le client</h3>${tarifs(p)}</section>` : ""}
+        <section class="fiche-sec" data-paie hidden></section>
         <section class="fiche-sec" data-trads hidden></section>
         <section class="fiche-sec"><h3>${ico("contact")} Coordonnées</h3><dl class="fiche-dl">
           ${tel ? `<dt>Téléphone</dt><dd><a href="tel:${esc(c.tel)}">${esc(tel)}</a></dd>` : ""}
@@ -49,7 +50,7 @@ const Partenaire = (() => {
           ${c?.valable ? `<dt>Assermenté</dt><dd>jusqu'en ${esc(c.valable)}</dd>` : ""}</dl></section>`;
       Traduction.brancherFiches(corps, c ? [c] : [], refaire);
       const d = corps.querySelector("[data-disc]");
-      if (p && (ouverte || p.statut === "arrêté")) { discussion(d, ouverte); traductions(); suivre(d); }
+      if (p && (ouverte || p.statut === "arrêté")) { discussion(d, ouverte); traductions(); paiements(); suivre(d); }
       else d.innerHTML = `<p class="small muted" style="margin:0">Elle s'ouvre dès que l'invitation est partie. Vous pourrez lui écrire et lui envoyer des fichiers.</p>`;
       icones();
     }
@@ -106,6 +107,36 @@ const Partenaire = (() => {
     function suivre(d) {
       if (direct) sb.removeChannel(direct);
       direct = sb.channel("partenaire-" + p.id).on("postgres_changes", { event: "INSERT", schema: "public", table: "partenaire_messages", filter: "partenaire_id=eq." + p.id }, () => lister(d)).subscribe();
+    }
+    /* Factures et paiements : montants et factures pour les gérants ; un conseiller voit seulement si c'est payé, pour ses dossiers */
+    async function paiements() {
+      const g = Store.isGerant(), rien = { data: [] };
+      const [ts, fs, ds, eq] = await Promise.all([
+        sb.from("traductions").select("id, chat_id, statut, lignes, faite_at, paye_at, paye_par").eq("partenaire_id", p.id).in("statut", ["faite", "terminée"]).order("faite_at", { ascending: false }).limit(200),
+        g ? sb.rpc("traducteur_factures_lire") : rien, g ? sb.rpc("traductions_dues") : rien, Chat.team()]);
+      const s = corps.querySelector("[data-paie]"); if (!s) return;
+      const titre = `<h3>${ico("wallet")} Factures et paiements</h3>`;
+      if (ts.error || fs.error || ds.error) { s.hidden = false; s.innerHTML = titre + `<p class="small muted" style="margin:0">Les paiements n'ont pas pu être chargés. Fermez la fiche et réessayez.</p>`; icones(); return; }
+      if (!ts.data.length) return;
+      const fac = Object.fromEntries(fs.data.map(f => [f.traduction_id, f])), du = Object.fromEntries((ds.data || []).map(x => [x.id, x.prix_cents])), noms = Object.fromEntries(eq.map(t => [t.id, t.first_name]));
+      const jour = (d) => new Date(d).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+      const montant = (t) => fac[t.id]?.contenu.ttc ?? du[t.id], somme = (l) => euros(l.reduce((n, t) => n + (montant(t) || 0), 0));
+      const payes = ts.data.filter(t => t.paye_at), dus = ts.data.filter(t => !t.paye_at);
+      const ligne = (t) => {
+        const f = fac[t.id];
+        return `<li><span class="paie-t"><strong>${f ? "Facture " + esc(f.numero) : "Demande n° " + esc(t.id.slice(0, 6).toUpperCase())}</strong>${g && montant(t) ? `<strong>${euros(montant(t))}</strong>` : ""}</span>
+          <span class="small muted">${esc(FactureTrad.detail(t.lignes) || "Traduction")} · rendue le ${esc(jour(t.faite_at))}</span>
+          <span class="pay-state ${t.paye_at ? "ok" : "warn"}">${ico(t.paye_at ? "circle-check" : "clock")} ${t.paye_at ? `Payée le ${esc(jour(t.paye_at))}${noms[t.paye_par] ? " par " + esc(noms[t.paye_par]) : ""}` : g ? (f ? "À payer" : "À payer, facture pas encore reçue") : "Pas encore payée"}</span>
+          ${f || t.chat_id ? `<span class="btn-row">${f ? `<button type="button" class="btn btn-ghost btn-sm" data-pf="${esc(t.id)}">${ico("file-text")} Facture</button>${t.paye_at ? `<button type="button" class="btn btn-ghost btn-sm" data-pr="${esc(t.id)}">${ico("receipt-text")} Reçu de paiement</button>` : ""}` : ""}${t.chat_id ? `<a class="btn btn-ghost btn-sm" href="#/admin/chat/${esc(t.chat_id)}">${ico("folder-open")} Dossier</a>` : ""}</span>` : ""}</li>`;
+      };
+      s.hidden = false;
+      s.innerHTML = `${titre}<dl class="paie-tot"><div><dt>À payer</dt><dd>${g ? somme(dus) : dus.length}</dd></div><div><dt>${g ? "Déjà payé" : "Payées"}</dt><dd>${g ? somme(payes) : payes.length}</dd></div></dl>
+        ${g ? "" : `<p class="small muted" style="margin:0 0 8px">Pour vos dossiers. Le paiement est fait par un gérant.</p>`}
+        ${dus.length ? `<ul class="paie">${dus.map(ligne).join("")}</ul>${g ? `<p class="small muted" style="margin:8px 0 0">Pour payer : « Traducteurs à payer », en haut de la page des traducteurs.</p>` : ""}` : ""}
+        ${payes.length ? `<details class="paie-plus" ${dus.length ? "" : "open"}><summary>Déjà payées (${payes.length})</summary><ul class="paie">${payes.map(ligne).join("")}</ul></details>` : ""}`;
+      s.querySelectorAll("[data-pf]").forEach(b => b.onclick = () => FactureTrad.ouvrir(fac[b.dataset.pf]));
+      s.querySelectorAll("[data-pr]").forEach(b => b.onclick = () => FactureTrad.ouvrir(fac[b.dataset.pr], payes.find(t => t.id === b.dataset.pr).paye_at));
+      icones();
     }
     async function traductions() {
       const { data } = await sb.from("traductions").select("id, chat_id, statut, documents, created_at").eq("partenaire_id", p.id).order("created_at", { ascending: false }).limit(20);

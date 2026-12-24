@@ -58,7 +58,7 @@
     "Nous vous payons par virement, sur votre facture, une fois la traduction rendue et vérifiée.",
     "Les documents sont confidentiels. Vous les utilisez uniquement pour la traduction, vous ne les transmettez à personne et vous supprimez vos copies une fois le travail terminé, sauf obligation légale de les conserver.",
     "Tous les échanges passent par l'agence. Vous n'avez pas à contacter le client.",
-    "Si l'original tamponné est demandé, vous l'envoyez à l'adresse postale indiquée dans la demande.",
+    "Si l'original tamponné est demandé, l'adresse complète est écrite dans la demande, sous « Original tamponné à envoyer à ».",
     "Notre collaboration est sans engagement de durée : vous comme nous pouvons y mettre fin à tout moment. Si une traduction est déjà payée par le client, vous la terminez et nous vous la réglons.",
   ];
   async function lien(jeton) {
@@ -144,14 +144,14 @@
       ${t.precisions ? `<p style="margin:0"><strong>Précisions :</strong> ${esc(t.precisions)}</p>` : ""}
       ${t.prix_cents ? `<p style="margin:0">Votre tarif : <strong>${euros(t.prix_cents)}</strong> · délai : ${esc(t.delai)}${t.paye_at ? ` · <strong>réglé le ${esc(quand(t.paye_at))}</strong>` : ""}</p>` : ""}
       ${t.documents.length ? `<ul class="tr-docs">${t.documents.map((d, n) => `<li><span>${ico("file-text")} ${esc(d.name)}${d.pages ? ` <span class="small muted">(${esc(d.pages)} page${d.pages > 1 ? "s" : ""})</span>` : ""}</span><span class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-doc="${n}">${ico("eye")} Voir</button>${travail || t.statut === "faite" ? `<button type="button" class="btn btn-ghost btn-sm" data-tel="${n}">${ico("download")} Télécharger</button>` : ""}</span></li>`).join("")}</ul>` : ""}
-      ${t.adresse_envoi ? `<p class="tr-adresse"><strong>${ico("mail")} Original tamponné à envoyer à :</strong><br>${esc(t.adresse_envoi).replace(/\n/g, "<br>")}</p>` : ""}
+      ${t.adresse_envoi ? `<p class="tr-adresse"><strong>${ico("mail")} Original tamponné à envoyer à&nbsp;:</strong><br>${esc(t.adresse_envoi).replace(/\n/g, "<br>")}</p>` : ""}
       ${t.statut === "à chiffrer" ? devis(t, id) : ""}
-      ${t.facture ? `<button type="button" class="btn btn-ghost" data-facture>${ico("file-text")} Voir ma facture ${esc(t.facture.numero)}</button><button type="button" class="btn btn-primary" data-facpdf>${ico("download")} Télécharger ma facture (PDF)</button>` : t.statut === "terminée" ? aFacturer(t) : ""}
+      ${t.facture ? `<button type="button" class="btn btn-ghost" data-facture>${ico("file-text")} Voir ma facture ${esc(t.facture.numero)}</button><button type="button" class="btn btn-primary" data-facpdf>${ico("download")} Télécharger ma facture (PDF)</button>${t.paye_at ? `<button type="button" class="btn btn-ghost" data-recu>${ico("receipt-text")} Voir le reçu de paiement</button>` : ""}` : t.statut === "terminée" ? aFacturer(t) : ""}
       ${t.statut === "commandée" ? `<button type="button" class="btn btn-ghost" data-commencer>${ico("pen-line")} Je commence</button>` : ""}
       ${travail ? `<label class="btn btn-primary" for="f-${id}">${ico("upload")} Déposer la traduction (PDF)</label><input type="file" id="f-${id}" accept="application/pdf,.pdf" data-fichier hidden>` : ""}
       ${ERR}
       ${ferme && !t.messages.length ? "" : `<details class="trad-disc" ${ouverts.has(t.id) ? "open" : ""}><summary>${ico("messages-square")} Discussion avec l'agence${t.messages.length ? ` (${t.messages.length})` : ""}</summary>
-        <ul class="trad-msgs">${t.messages.map(m => `<li class="${m.moi ? "moi" : ""}"><span class="small muted">${esc(m.qui)} · ${esc(quand(m.at))}</span><span dir="auto">${esc(m.body).replace(/\n/g, "<br>")}</span></li>`).join("") || `<li class="small muted">Aucun message.</li>`}</ul>
+        <ul class="trad-msgs">${t.messages.map(m => `<li class="${m.moi ? "moi" : ""}"><span class="small muted">${esc(m.qui)} · ${esc(quand(m.at))}</span><span dir="auto">${FactureTrad.message(m.body, t.adresse_envoi)}</span></li>`).join("") || `<li class="small muted">Aucun message.</li>`}</ul>
         ${ferme ? "" : `<form class="trad-ecrire" data-ecrire novalidate><label class="sr-only" for="m-${id}">Votre message</label><textarea id="m-${id}" rows="2" maxlength="2000" placeholder="Écrire à l'agence…"></textarea><button class="btn btn-ghost btn-sm">${ico("send")} Envoyer</button></form>`}</details>`}</article>`;
   }
   /* ---------- Discussion, tarifs, mode d'emploi ---------- */
@@ -302,6 +302,7 @@
     const dem = () => compte.demandes.find(t => t.id === id);
     const vf = $("[data-facture]", r); if (vf) vf.onclick = () => { if (!FactureTrad.ouvrir(dem().facture)) dire(r, "Votre navigateur bloque la fenêtre : autorisez-la, puis réessayez."); };
     const fp2 = $("[data-facpdf]", r); if (fp2) fp2.onclick = () => { if (!FactureTrad.telecharger(dem().facture)) dire(r, "Votre navigateur bloque la fenêtre : autorisez-la, puis réessayez."); };
+    const re = $("[data-recu]", r); if (re) re.onclick = () => FactureTrad.ouvrir({ ...dem().facture }, dem().paye_at);
     const fa = $("[data-facturer]", r);
     if (fa) fa.onclick = envoi(r, async () => {
       if (!compte.facturation?.iban) await appel("facturation", { facturation: EXEMPLE }); // test seulement : le bouton n'existe pas sans coordonnées
