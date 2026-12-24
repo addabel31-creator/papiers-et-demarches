@@ -33,12 +33,16 @@ const Simulation = (() => {
   }
   function html(d) {
     const es = etapes(d), ici = es.findIndex(e => !e.fait), finis = es.filter(e => e.fait).length;
+    const ligne = (e, i) => { const [icone, role] = ROLES[e.qui]; return `<li class="${e.fait ? "fait" : i === ici ? "ici" : ""}"${i === ici ? ' aria-current="step"' : ""}>
+        <span class="sim-n" aria-hidden="true">${e.fait ? ico("check") : i + 1}</span><div><p class="sim-t"><span class="sim-role ${e.qui}">${ico(icone)} ${role}</span> <strong>${e.titre}</strong>${e.fait ? `<span class="sr-only"> (fait)</span>` : ""}</p>
+        ${i === ici ? `<p>${e.quoi}</p><p class="small muted">Prévenu : ${e.prevenu}</p><div class="btn-row"><button type="button" class="btn btn-primary btn-sm" data-sim="${i}">${ico("external-link")} Ouvrir comme ${role.toLowerCase()}</button>${e.papier ? `<button type="button" class="btn btn-ghost btn-sm" data-papier="${i}">${ico("download")} ${e.papier[0]}</button>` : ""}</div>` : ""}</div></li>`; };
+    // Seule l'étape en cours est ouverte ; le reste est rangé
+    const range = (cle, titre, garde) => { const l = es.map((e, i) => garde(e, i) ? ligne(e, i) : "").join(""); return l ? `<details class="sim-plus" data-range="${cle}"><summary>${titre}</summary><ol class="sim">${l}</ol></details>` : ""; };
     return `<p class="sim-etat" role="status"><strong>${ici < 0 ? "Simulation terminée." : `Étape ${ici + 1} sur ${es.length}`}</strong> ${ici < 0 ? "Vous avez vu tout le chemin." : `<span class="muted">${finis} faite${finis > 1 ? "s" : ""}</span>`}</p>
       ${["annulée", "refusée"].includes(d.trad_statut) ? `<p class="small">La demande a été arrêtée. Le conseiller peut choisir de nouveau un traducteur, ou touchez « Recommencer ».</p>` : ""}
       ${d.prix ? `<p class="small sim-prix">Traducteur : <strong>${euros(d.prix)}</strong> · Client : <strong>${euros(d.client)}</strong> · Pour l'agence : <strong>${euros(d.client - d.prix)}</strong></p>` : ""}
-      <ol class="sim">${es.map((e, i) => { const [icone, role] = ROLES[e.qui]; return `<li class="${e.fait ? "fait" : i === ici ? "ici" : ""}"${i === ici ? ' aria-current="step"' : ""}>
-        <span class="sim-n" aria-hidden="true">${e.fait ? ico("check") : i + 1}</span><div><p class="sim-t"><span class="sim-role ${e.qui}">${ico(icone)} ${role}</span> <strong>${e.titre}</strong>${e.fait ? `<span class="sr-only"> (fait)</span>` : ""}</p>
-        ${i === ici ? `<p>${e.quoi}</p><p class="small muted">Prévenu : ${e.prevenu}</p><div class="btn-row"><button type="button" class="btn btn-primary btn-sm" data-sim="${i}">${ico("external-link")} Ouvrir comme ${role.toLowerCase()}</button>${e.papier ? `<button type="button" class="btn btn-ghost btn-sm" data-papier="${i}">${ico("download")} ${e.papier[0]}</button>` : ""}</div>` : ""}</div></li>`; }).join("")}</ol>
+      ${ici < 0 ? "" : `<ol class="sim">${ligne(es[ici], ici)}</ol>`}
+      ${range("faites", `Voir ce qui est fait (${finis})`, e => e.fait)}${range("suite", "Voir la suite", (e, i) => !e.fait && i !== ici)}
       ${d.chat ? `<div class="btn-row"><a class="btn btn-ghost btn-sm" href="#/admin/chat/${esc(d.chat)}">${ico("eye")} Regarder le dossier comme administrateur</a></div>` : ""}
       ${d.chat && d.statut === "ouvert" && d.suivi ? `<div class="sim-24"><p><strong>Et si le conseiller ne répond pas ?</strong> Le dossier est suivi par ${esc(d.suivi)}. ${d.relais ? "Un collègue peut maintenant prendre le relais : ouvrez le gérant de test, la liste « À reprendre » est en haut de ses demandes." : "Faites comme si 24 heures étaient passées : toute l'équipe de test est prévenue, avec le nom de celui qui suivait le dossier."}</p>
         ${d.relais ? `<button type="button" class="btn btn-ghost btn-sm" data-gerant>${ico("shield-check")} Ouvrir comme gérant</button>` : `<button type="button" class="btn btn-ghost btn-sm" data-24h>${ico("alarm-clock")} Passer 24 heures</button>`}</div>` : ""}`;
@@ -62,7 +66,8 @@ const Simulation = (() => {
     const lire = async () => {
       const d = await rpc("test_simulation"), s = JSON.stringify(d);
       if (!vue.isConnected || s === vu) return; // rien de neuf : on ne redessine pas sous le doigt
-      vu = s; vue.innerHTML = html(d); if (window.lucide) lucide.createIcons();
+      const ouv = [...vue.querySelectorAll("[data-range][open]")].map(x => x.dataset.range);
+      vu = s; vue.innerHTML = html(d); ouv.forEach(k => vue.querySelector(`[data-range="${k}"]`)?.setAttribute("open", "")); if (window.lucide) lucide.createIcons();
       const es = etapes(d);
       vue.querySelectorAll("[data-sim]").forEach(b => b.onclick = () => ouvrir(b, es[b.dataset.sim]));
       vue.querySelectorAll("[data-papier]").forEach(b => b.onclick = () => es[b.dataset.papier].papier[1]());

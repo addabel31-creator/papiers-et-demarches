@@ -360,6 +360,17 @@ const Chat = (() => {
   document.addEventListener("visibilitychange", () => { if (!document.hidden && onLive) onLive({ resume: true }); });
 
   /* ---- Fil de messages (client et équipe) ---- */
+  /* Étape terminée : une seule ligne dans le fil, la carte entière s'ouvre en la touchant */
+  const deplies = new Set(); // lignes ouvertes : gardées quand l'écran se redessine
+  const plie = (m, r, carte) => !r ? carte : `<details class="etape-faite${r.non ? " non" : ""}" data-etape="${esc(m.id)}" ${deplies.has(m.id) ? "open" : ""}><summary>${ico(r.non ? "circle-x" : "circle-check")} <span><strong>${esc(r.t)}</strong>${r.d ? ` <span class="etape-plus">${esc(r.d)}</span>` : ""}</span><span class="etape-voir">Voir</span></summary>${carte}</details>`;
+  // Paiement : rangé seulement quand plus personne n'a rien à y faire
+  function payResume(p, staff) {
+    if (!p) return null;
+    const d = euros(p.amount_cents);
+    if (p.status === "annulé") return { t: "Demande de paiement annulée", d, non: true };
+    if (p.status !== "payé" || p.refund_status === "demandé" || (staff && !p.work_started_at && !p.refund_status)) return null;
+    return p.refund_status === "remboursé" ? { t: "Paiement remboursé", d } : { t: "Paiement reçu", d };
+  }
   /* Un document : aperçu + boutons (ouvrir/imprimer, enregistrer, supprimer ou refuser) */
   function docCard(m, staff, c) {
     const att = m.attachment;
@@ -370,21 +381,26 @@ const Chat = (() => {
     }
     const pdf = att.mime === "application/pdf", img = /^image\//.test(att.mime || "image/"), thumb = att.thumb || (img ? att.path : "");
     const mineDoc = m.author === Store.s.user;
+    // Ce qui s'est passé avec ce document, écrit en toutes lettres
+    const chezTrad = staff && (c.traductions || []).some(t => !["consentement", "annulée", "refusée"].includes(t.statut) && (t.documents || []).some(d => d.path && d.path === att.path));
+    const etat = `<span class="doc-etat">${ico("circle-check")} <span>${staff ? (m.from_staff ? "Envoyé au client" : "Reçu du client") : (m.from_staff ? "Reçu de votre conseiller" : "Envoyé à votre conseiller")}</span></span>${chezTrad ? `<span class="doc-etat">${ico("circle-check")} <span>Envoyé au traducteur</span></span>` : ""}`;
     const acts = [
       `<a class="btn btn-ghost btn-sm" data-doc="${esc(att.path)}" target="_blank" rel="noopener">${ico(staff ? "printer" : "eye")} ${staff ? "Ouvrir · imprimer" : "Ouvrir"}</a>`,
       `<button type="button" class="btn btn-ghost btn-sm" data-save="${esc(m.id)}">${ico("download")} Enregistrer</button>`,
       staff && originalDe(m) ? `<a class="btn btn-ghost btn-sm" data-doc="${esc(originalDe(m))}" target="_blank" rel="noopener">${ico("image")} Photo d'origine</a>` : "",
       staff && !c.readOnly && typeof Scan !== "undefined" && (img || (pdf && att.thumb && !att.pages)) ? `<button type="button" class="btn btn-ghost btn-sm" data-recadrer="${esc(m.id)}">${ico("crop")} Recadrer</button>` : "",
-      staff && !c.readOnly && c.status === "ouvert" && typeof Traduction !== "undefined" ? `<button type="button" class="btn btn-ghost btn-sm" data-traduire="${esc(m.id)}">${ico("languages")} Faire traduire</button>` : "",
+      staff && !c.readOnly && c.status === "ouvert" && !chezTrad && typeof Traduction !== "undefined" ? `<button type="button" class="btn btn-ghost btn-sm" data-traduire="${esc(m.id)}">${ico("languages")} Faire traduire</button>` : "",
       staff && !c.readOnly && !m.from_staff ? `<button type="button" class="btn btn-ghost btn-sm danger" data-refuse="${esc(m.id)}">${ico("file-x")} Refuser</button>` : "",
       mineDoc && c.status === "ouvert" ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del="${esc(m.id)}">${ico("trash-2")} Supprimer</button>` : "",
       staff && Store.isGerant() && !mineDoc ? `<button type="button" class="btn btn-ghost btn-sm danger" data-del-gerant="${esc(m.id)}">${ico("trash-2")} Effacer (gérant)</button>` : "",
       staff && Store.isGerant() ? `<label class="sel-check"><input type="checkbox" data-sel-doc="${esc(m.id)}"> Cocher</label>` : "",
-    ].join("");
+    ];
+    // Document déjà envoyé au client : seulement l'aperçu, le reste est rangé
+    const [vues, reste] = staff && m.from_staff ? [acts.slice(0, 2), acts.slice(2).join("")] : [acts, ""];
     return `<div class="msg-file">
       <a class="msg-doc" data-doc="${esc(att.path)}" target="_blank" rel="noopener" aria-label="Ouvrir le document">${thumb ? `<img data-thumb="${esc(thumb)}" alt="Aperçu du document" loading="lazy">` : `<span class="msg-pdf">${ico("file-text")} ${pdf ? "PDF" : "Word"}</span>`}</a>
       <span class="msg-file-name">${ico(img ? "image" : "file-text")} ${esc(att.name || "Document")}</span>
-      <div class="msg-file-acts">${acts}</div></div>`;
+      ${etat}<div class="msg-file-acts">${vues.join("")}</div>${reste ? `<details class="doc-autres" data-etape="doc-${esc(m.id)}" ${deplies.has("doc-" + m.id) ? "open" : ""}><summary>Autres actions</summary><div class="msg-file-acts">${reste}</div></details>` : ""}</div>`;
   }
   const enregistrer = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
   // Que faire de la version recadrée ? "garder" (cet appareil) | "envoyer" (dossier, le client la voit) | null
@@ -424,11 +440,12 @@ const Chat = (() => {
     if (v === "garder") { enregistrer(r.pdf, nom); toast("Photo recadrée enregistrée dans vos téléchargements"); }
     if (v !== "envoyer") return false;
     if (r.pdf.size > 10 * 1024 * 1024) throw new Error("Document trop lourd (10 Mo maximum)");
-    await sendDoc(c.id, r.pdf, nom, r.thumb); toast("Photo recadrée ajoutée à la conversation");
+    await sendDoc(c.id, r.pdf, nom, r.thumb); toast("Photo recadrée envoyée au client");
     return true;
   }
   /* Boutons des documents : un seul branchement pour le client et l'équipe */
   function wireDocs(root, c, reload) {
+    root.querySelectorAll("[data-etape]").forEach(d => d.addEventListener("toggle", (e) => { if (e.target === d) d.open ? deplies.add(d.dataset.etape) : deplies.delete(d.dataset.etape); }));
     if (typeof Appel !== "undefined") Appel.wire(root, c, reload);
     wirePay(root, c, reload);
     if (typeof Devis !== "undefined") {
@@ -445,7 +462,7 @@ const Chat = (() => {
         const blob = await (await fetch(url)).blob(), a = document.createElement("a");
         a.href = URL.createObjectURL(blob); a.download = m.attachment.name || "document.pdf";
         document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        toast("Document enregistré dans vos téléchargements");
+        toast("Téléchargement réussi : le document est dans vos téléchargements");
       } catch { toast("Enregistrement impossible, réessayez"); }
       b.disabled = false;
     });
@@ -581,7 +598,7 @@ const Chat = (() => {
       const d = day(m.created_at), sep = d !== lastDay ? `<li class="chat-day">${esc(d)}</li>` : "";
       lastDay = d;
       const who = m.from_staff ? (staff && m.author === me ? "Vous" : (staff && c.names?.[m.author]) ? esc(c.names[m.author]) : "Conseiller") : (staff ? esc(clientName || "Client") : "Vous");
-      const meta = `<span class="msg-meta">${who} · ${hour(m.created_at)}${mine ? Retour.etat() : ""}</span>`;
+      const meta = `<span class="msg-meta">${who} · ${hour(m.created_at)}${mine && !m.attachment ? Retour.etat(staff) : ""}</span>`;
       const doc = m.attachment ? docCard(m, staff, c) : "";
       if (m.cv_form_id && c.cvForms?.[m.cv_form_id] && typeof CvForm !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${CvForm.card(c.cvForms[m.cv_form_id], staff)}${meta}</li>`;
       if (m.call_offer_id && c.callOffers?.[m.call_offer_id] && typeof Appel !== "undefined") {
@@ -590,10 +607,10 @@ const Chat = (() => {
         if (n) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}"><div class="msg-bubble">${ico("phone")} ${esc(n)}</div>${meta}</li>`;
       }
       const so = m.souhait_id && c.souhaits?.find(x => x.id === m.souhait_id);
-      if (so) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Souhait.carte(so, staff, c)}${meta}</li>`;
-      if (m.devis_id && typeof Devis !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Devis.carte(m, staff, c)}${meta}</li>`;
-      if (m.traduction_id && typeof Traduction !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Traduction.carte(m, staff, c)}${meta}</li>`;
-      if (m.payment_id) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${payCard(m, staff, c)}${meta}</li>`;
+      if (so) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${plie(m, Souhait.resume(so, staff), Souhait.carte(so, staff, c))}${meta}</li>`;
+      if (m.devis_id && typeof Devis !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${plie(m, Devis.resume(m, c), Devis.carte(m, staff, c))}${meta}</li>`;
+      if (m.traduction_id && typeof Traduction !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${plie(m, Traduction.resumeFil(m, c), Traduction.carte(m, staff, c))}${meta}</li>`;
+      if (m.payment_id) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${plie(m, payResume(c.payments?.[m.payment_id], staff), payCard(m, staff, c))}${meta}</li>`;
       const rp = m.receipt_payment && c.payments?.[m.receipt_payment];
       const rec = rp?.receipt_url ? `<a class="btn btn-ghost btn-sm msg-receipt" href="${esc(rp.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} Ouvrir le reçu</a>` : "";
       const tr = staff && m.body_fr && m.lang && m.lang !== "FR";
@@ -757,7 +774,7 @@ const Chat = (() => {
         if (enCours(c.id)) return toast("Un envoi est déjà en cours, patientez");
         suivre(root, c.id, { doc: "Envoi du document…" });
         const entiere = scan ? await Scan.photoEntiere(file).catch(() => null) : null;
-        await sendDoc(c.id, blob, name, thumb, entiere); suivre(root, c.id, null); toast("Document envoyé"); await reload(true);
+        await sendDoc(c.id, blob, name, thumb, entiere); suivre(root, c.id, null); toast(staff ? "Document envoyé au client" : "Document envoyé à votre conseiller"); await reload(true);
       } catch (err) { if (enCours(c.id)) suivre(root, c.id, { rate: err.message }); toast(err.message); }
     };
     const raw = f.querySelector("[data-file-raw]");
@@ -774,7 +791,7 @@ const Chat = (() => {
         if (choix !== "send") return;
         if (enCours(c.id)) return toast("Un envoi est déjà en cours, patientez");
         suivre(root, c.id, { doc: "Envoi du fichier…" });
-        await sendDoc(c.id, blob, file.name || "Document", null); suivre(root, c.id, null); toast("Fichier envoyé"); await reload(true);
+        await sendDoc(c.id, blob, file.name || "Document", null); suivre(root, c.id, null); toast(staff ? "Document envoyé au client" : "Document envoyé à votre conseiller"); await reload(true);
       } catch (err) { if (enCours(c.id)) suivre(root, c.id, { rate: err.message }); toast(err.message); }
     };
     f.onsubmit = async (e) => {

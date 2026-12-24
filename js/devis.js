@@ -33,6 +33,12 @@ const Devis = (() => {
     icones();
   }
 
+  // Devis accepté, refusé ou retiré : rangé en une ligne
+  function resume(m, c) {
+    const v = c.devis?.[m.devis_id]; if (!v) return null;
+    const d = euros(v.total_cents);
+    return v.statut === "accepté" ? { t: "Devis accepté", d } : v.refuse_at ? { t: "Devis refusé", d, non: true } : v.statut === "annulé" ? { t: "Devis retiré", d, non: true } : null;
+  }
   /* ---------- Carte « Devis » dans le fil (client et équipe) ---------- */
   function carte(m, staffView, c) {
     const v = c.devis?.[m.devis_id];
@@ -290,5 +296,5 @@ const Devis = (() => {
     (el.querySelector(".page-body") || el).appendChild(s); icones();
   }
 
-  return { avertirTest, carte, bloc, brancher, ouvrir, tarifsPane, tarifsPublic };
+  return { avertirTest, resume, carte, bloc, brancher, ouvrir, tarifsPane, tarifsPublic };
 })();

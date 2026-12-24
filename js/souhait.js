@@ -15,6 +15,8 @@ const Souhait = (() => {
   const icones = () => window.lucide && lucide.createIcons();
   const rpc = async (nom, args) => { const { data, error } = await sb.rpc(nom, args); if (error) throw new Error(error.code === "P0001" ? error.message : "Envoi impossible : vérifiez votre connexion, puis réessayez"); return data; };
 
+  // Demande remplie : il n'y a plus rien à y faire, elle se range en une ligne
+  const resume = (s, staff) => s.statut === "à remplir" ? null : { t: staff ? "Demande de traduction reçue" : "Demande de traduction envoyée", d: s.langue || "" };
   /* ---------- Carte dans la conversation ---------- */
   function carte(s, staff, c) {
     const fait = s.statut !== "à remplir", ouvert = c.status !== "fermé";
@@ -159,5 +161,5 @@ const Souhait = (() => {
       proposer(c, reload);
     });
   }
-  return { carte, formulaire, page, bloc, brancher, proposer, enCours };
+  return { resume, carte, formulaire, page, bloc, brancher, proposer, enCours };
 })();

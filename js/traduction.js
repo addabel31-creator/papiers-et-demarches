@@ -39,6 +39,18 @@ const Traduction = (() => {
       : sb.rpc("traductions_client", { p_chat: chat });
   }
 
+  // Accord donné ou demande arrêtée : rangé en une ligne, avec l'avancement
+  function resumeFil(m, c) {
+    const t = (c.traductions || []).find(x => x.id === m.traduction_id);
+    if (!t || t.statut === "consentement") return null;
+    return { t: ({ "à chiffrer": "Envoyé au traducteur", "chiffrée": "Prix du traducteur reçu", "commandée": "Traduction en cours", "en cours": "Traduction en cours", "faite": "Traduction en relecture", "terminée": "Traduction terminée" })[t.statut] || "Traduction arrêtée", d: t.langue, non: ["annulée", "refusée"].includes(t.statut) };
+  }
+  // Où en est la traduction : numéro d'étape, et qui doit agir maintenant
+  const NB = 7;
+  function etape(t, devisVif) {
+    const e = { "consentement": [1, "client"], "à chiffrer": [2, "traducteur"], "chiffrée": devisVif ? [4, "client"] : [3, ""], "commandée": [5, "traducteur"], "en cours": [5, "traducteur"], "faite": [6, ""], "terminée": t.merci_at || t.paye_at ? null : [7, ""] }[t.statut];
+    return e ? `<p class="etape-ici${e[1] ? "" : " vous"}"><strong>Étape ${e[0]} sur ${NB}</strong> <span>${e[1] ? `On attend le ${e[1]}` : "À vous de jouer"}</span></p>` : "";
+  }
   /* ---------- Carte dans le fil : accord du client ---------- */
   function carte(m, staffView, c) {
     const t = (c.traductions || []).find(x => x.id === m.traduction_id);
@@ -94,8 +106,11 @@ const Traduction = (() => {
       const discussion = parle || ms.length ? `<details class="trad-disc" data-disc="${id}" ${ouverts.has(t.id) ? "open" : ""}><summary>${ico("messages-square")} Discussion avec le traducteur${ms.length ? ` (${ms.length})` : ""}</summary>
           <ul class="trad-msgs">${ms.map(x => `<li class="${x.du_traducteur ? "" : "moi"}"><span class="small muted">${x.du_traducteur ? esc(t.partenaires?.nom || "Traducteur") : x.auteur === Store.s.user ? "Vous" : esc(c.names?.[x.auteur] || "Équipe")} · ${esc(Retour.quand(x.created_at))}</span><span dir="auto">${esc(x.body).replace(/\n/g, "<br>")}</span></li>`).join("") || `<li class="small muted">Aucun message. Le client ne voit pas cette discussion.</li>`}</ul>
           ${parle && ecrit ? `<form class="trad-ecrire" data-tr-form="${id}"><label class="sr-only" for="trM${id}">Message au traducteur</label><textarea id="trM${id}" rows="2" maxlength="2000" placeholder="Écrire au traducteur…">${esc(brouillons.get(t.id) || "")}</textarea><button class="btn btn-primary btn-sm">${ico("send")} Envoyer au traducteur</button></form>` : ""}</details>` : "";
+      // Plus rien à faire : une seule ligne
+      const range = ["annulée", "refusée"].includes(t.statut) || (t.statut === "terminée" && (t.merci_at || t.paye_at));
+      if (range) return `<details class="etape-faite${t.statut === "terminée" ? "" : " non"}" data-etape="t-${id}"><summary>${ico(t.statut === "terminée" ? "circle-check" : "circle-x")} <span><strong>${t.statut === "terminée" ? "Traduction envoyée au client" : "Traduction arrêtée"}</strong> <span class="etape-plus">${esc(t.langue)}</span></span><span class="etape-voir">Voir</span></summary><section class="dt-item trad-item" aria-label="Traduction"><span class="trad-etat">${ico(icone)} <span>${esc(etat)}</span></span>${prix}${acts ? `<div class="btn-row">${acts}</div>` : ""}${discussion}</section></details>`;
       return `<section class="dt-item trad-item ${["commandée", "en cours", "faite", "terminée"].includes(t.statut) ? "ok" : ""}" aria-label="Traduction">
-        <div><strong>${ico("languages")} Traduction (${esc(t.langue.toLowerCase())})</strong> <span class="small muted">${esc(t.partenaires?.nom || "")}</span></div>
+        ${etape(t, devisVif)}<div><strong>${ico("languages")} Traduction (${esc(t.langue.toLowerCase())})</strong> <span class="small muted">${esc(t.partenaires?.nom || "")}</span></div>
         <span class="small muted">${t.lignes?.length ? `<strong>${esc(FactureTrad.detail(t.lignes))}</strong><br>` : ""}${t.documents.map(d => esc(d.name)).join(", ")}</span>
         <span class="trad-etat">${ico(icone)} <span>${esc(etat)}</span></span>${prix}${t.adresse_envoi ? `<span class="small muted">${ico("mail")} Original demandé à : ${esc(t.adresse_envoi)}</span>` : ""}
         ${acts ? `<div class="btn-row">${acts}</div>` : ""}${discussion}</section>`;
@@ -162,8 +177,16 @@ const Traduction = (() => {
   /* ---------- « Faire traduire » ---------- */
   // s : la demande remplie par le client (langue, type et documents déjà choisis)
   async function demander(c, msgId, reload, s = null) {
-    const [{ data: ps, error }, { data: ts }] = await Promise.all([sb.from("partenaires").select("id, nom, langue, test").eq("statut", "partenaire").order("langue").order("nom"), sb.rpc("partenaires_tarifs")]);
+    const [{ data: tous, error }, { data: ts }] = await Promise.all([sb.from("partenaires").select("id, nom, langue, test").eq("statut", "partenaire").order("langue").order("nom"), sb.rpc("partenaires_tarifs")]);
     if (error) return toast("Les traducteurs n'ont pas pu être chargés : réessayez");
+    // Le traducteur de test ne travaille qu'avec le client de test, et inversement (la base le vérifie aussi)
+    const essai = !!Store.s.users.find(u => u.id === c.client)?.test, ps = tous.filter(p => !!p.test === essai);
+    if (Store.isAdmin() && !essai && !ps.length && tous.length) {
+      return void fenetre(`<div class="stack"><h3>Pas encore de vrai traducteur</h3><p style="margin:0">Ce dossier vient d'un compte client normal. Votre traducteur de test ne travaille qu'avec le client de test : la demande s'arrête donc ici.</p>
+        <p style="margin:0">Pour essayer jusqu'au bout, passez par la simulation, dans « Administration ».</p>
+        <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Fermer</button><a class="btn btn-primary" href="#/admin/administration" data-x>${ico("flask-conical")} Aller à la simulation</a></div></div>`)
+        .d.querySelector("a").addEventListener("click", () => { location.hash = "#/admin/administration"; });
+    }
     if (!ps.length || (s && !ps.some(p => p.langue === s.langue))) {
       return void fenetre(`<div class="stack"><h3>Aucun traducteur partenaire${s ? ` (${esc(s.langue.toLowerCase())})` : ""}</h3><p style="margin:0">Proposez d'abord un partenariat à un traducteur, dans « Outils », puis « Traducteurs assermentés ».</p>
         <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Fermer</button><a class="btn btn-primary" href="#/admin/outils/traducteurs" data-x>${ico("languages")} Voir les traducteurs</a></div></div>`)
@@ -333,5 +356,5 @@ const Traduction = (() => {
     s.querySelector("form").onsubmit = (e) => { e.preventDefault(); const v = lire(); if (!(v >= 0 && v <= 100)) return z.focus(); agir(s.querySelector("button"), async () => { await rpc("commission_regler", { p: v }); toast("Commission enregistrée"); })(); };
   }
 
-  return { charger, carte, bloc, brancher, demander, partenaires, etat, brancherFiches, resume, entete, reglage, outils: { euros, rpc, agir, fenetre, ERR } };
+  return { charger, carte, resumeFil, bloc, brancher, demander, partenaires, etat, brancherFiches, resume, entete, reglage, outils: { euros, rpc, agir, fenetre, ERR } };
 })();

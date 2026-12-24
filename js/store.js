@@ -386,7 +386,7 @@ function toast(msg) {
    - confirmer() : la fenêtre d'envoi devient une confirmation, qui reste jusqu'à « Fermer » ;
    - pareil() : deux textes identiques (majuscules, accents et espaces ignorés), pour éviter les doubles demandes. */
 const Retour = {
-  etat: () => ` <span class="msg-etat">${ico("check")} <span>Envoyé</span></span>`,
+  etat: (equipe) => ` <span class="msg-etat">${ico("check")} <span>${equipe ? "Envoyé au client" : "Envoyé"}</span></span>`,
   quand: (iso) => new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }),
   pareil: (a, b) => { const n = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, " ").trim(); return n(a) === n(b); },
   confirmer(d, titre, attente, texte, lien) {

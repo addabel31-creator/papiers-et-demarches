@@ -2008,3 +2008,23 @@ body { overflow-wrap: break-word; }
 
 /* En arabe, la flèche des listes passe à gauche */
 .rtl select { background-position: left 14px center; }
+
+/* ---- Étapes : ce qui est fait tient sur une ligne, ce qui est à faire se voit ---- */
+.etape-faite { max-width: 100%; min-width: 0; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper); margin-bottom: 4px; }
+.etape-faite > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; cursor: pointer; list-style: none; font-size: .92rem; }
+.etape-faite > summary::-webkit-details-marker { display: none; }
+.etape-faite > summary > span:first-of-type { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.etape-faite > summary .lucide { flex: none; width: 18px; height: 18px; color: var(--accent-ink); }
+.etape-faite.non > summary .lucide { color: var(--muted); }
+.etape-plus { color: var(--muted); }
+.etape-voir { flex: none; color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+.etape-faite[open] > summary { border-bottom: 1px solid var(--rule); }
+.etape-faite > .pay-card, .etape-faite > .dt-item { border: 0; margin: 0; max-width: 100%; min-width: 0; background: none; }
+.doc-etat { display: inline-flex; align-items: center; gap: 6px; font-size: .9rem; font-weight: 700; color: var(--accent-ink); }
+.doc-etat .lucide { flex: none; width: 17px; height: 17px; }
+.doc-autres > summary { display: list-item; min-height: 44px; padding: 10px 0; cursor: pointer; font-size: .88rem; color: var(--accent-ink); }
+.etape-ici { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 8px; font-size: .92rem; }
+.etape-ici > span { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--rule); background: var(--paper); font-weight: 700; }
+.etape-ici.vous > span { background: var(--accent); border-color: var(--accent); color: #fff; }
+.etape-faite + .msg-meta .msg-etat { display: none; }
+.etape-plus { white-space: nowrap; }
