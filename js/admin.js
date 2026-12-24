@@ -637,7 +637,7 @@ async function teamPane(pane) {
   const me = Store.me(), people = (data || []).filter(p => !Store.s.users.find(u => u.id === p.id)?.test); // comptes de test : page Administration
   const reload = () => teamPane(pane);
   const admin = Store.isAdmin();
-  const ROLE = (p) => p.role === "admin" ? "Administrateur" : p.role === "gerant" ? "Gérant" : p.gender === "f" ? "Conseillère" : "Conseiller";
+  const ROLE = (p) => p.role === "admin" ? "Administrateur" : Chat.statut(p);
   pane.innerHTML = `<div class="card team-card save-card">
       <h3 style="margin-top:0">${ico("hard-drive-download")} Sauvegarde</h3>
       <p class="small muted" style="margin:0 0 10px">Télécharge tous les dossiers dans un seul fichier .zip, rangés par client : conversations lisibles et imprimables, documents et paiements. Rangez-le sur votre ordinateur, une clé USB ou un Drive.</p>

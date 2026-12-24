@@ -165,7 +165,7 @@
       if (who) {
         const on = Store.isStaff() && !!me; who.hidden = !on;
         if (on) {
-          const role = adm ? "Administrateur" : ger ? "Gérant" : me.gender === "f" ? "Conseillère" : "Conseiller";
+          const role = adm ? "Administrateur" : ger ? (me.gender === "f" ? "Gérante" : "Gérant") : me.gender === "f" ? "Conseillère" : "Conseiller";
           const ini = ((me.first || "?")[0] + ((me.last || "")[0] || "")).toUpperCase();
           who.innerHTML = `<span class="staff-who-ava" aria-hidden="true">${esc(ini)}</span><span class="staff-who-txt"><strong>${esc(me.first || me.name || "")}</strong><span>${role}</span></span>`;
           const tag = document.querySelector(".staff-tag"); if (tag) tag.textContent = role;

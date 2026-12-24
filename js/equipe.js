@@ -36,16 +36,16 @@ const Equipe = (() => {
   }
 
   // Choisir un collègue (conversation à deux) : renvoie son id, ou null
-  async function pickColleague(title, hint) {
-    const others = (await Chat.team()).filter(t => t.active && t.id !== me());
+  async function pickColleague(title, hint, essai = !!Store.me()?.test) {
+    const others = (await Chat.collegues(essai)).filter(t => t.id !== me());
     if (!others.length) { toast("Aucun autre membre de l'équipe pour l'instant"); return null; }
     return new Promise((resolve) => {
       const d = document.createElement("dialog");
       d.className = "pay-dialog team-pick";
       d.innerHTML = `<h3>${esc(title)}</h3>${hint ? `<p class="small muted">${esc(hint)}</p>` : ""}
         <ul class="team-pick-list">${others.map(t => `<li><button type="button" class="inbox-item" data-id="${esc(t.id)}">
-          <span class="avatar" aria-hidden="true">${esc(initials(t.first_name))}</span>
-          <span class="inbox-text"><strong>${esc(t.first_name || "Conseiller")}</strong><span class="small muted">${t.role === "gerant" ? "Gérant" : t.gender === "f" ? "Conseillère" : "Conseiller"}</span></span></button></li>`).join("")}</ul>
+          <span class="avatar" aria-hidden="true">${esc(initials(Chat.nomComplet(t)))}</span>
+          <span class="inbox-text"><strong>${esc(Chat.nomComplet(t))}</strong><span class="small muted">${Chat.statut(t)}</span></span></button></li>`).join("")}</ul>
         <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Annuler</button></div>`;
       document.body.appendChild(d); if (window.lucide) lucide.createIcons();
       const done = (v) => { d.close(); d.remove(); resolve(v); };
@@ -62,8 +62,8 @@ const Equipe = (() => {
   }
 
   // « Demander l'avis d'un collègue » depuis un dossier client : le lien du dossier est déjà prêt
-  async function ask(chatId) {
-    const who = await pickColleague("Demander l'avis de…", "Une conversation à deux s'ouvre avec le lien du dossier. Le dossier ne change pas de responsable.");
+  async function ask(chatId, essai) {
+    const who = await pickColleague("Demander l'avis de…", "Une conversation à deux s'ouvre avec le lien du dossier. Le dossier ne change pas de responsable.", essai);
     if (!who) return;
     const tid = await openDuo(who);
     if (!tid) return;
@@ -73,7 +73,7 @@ const Equipe = (() => {
 
   /* « Demander à mon gérant » (conseillers) : un prix qui manque, ou de l'aide sur le dossier.
      Le gérant reçoit un message avec le lien du dossier (son téléphone sonne). */
-  const gerants = async () => (await Chat.team()).filter(t => t.active && t.role === "gerant" && t.id !== me());
+  const gerants = async () => (await Chat.collegues(!!Store.me()?.test)).filter(t => t.role === "gerant" && t.id !== me());
   async function ecrireDossier(uid, chatId, texte) {
     const { data: tid, error } = await sb.rpc("team_duo", { p_other: uid });
     if (error) throw error;
@@ -157,7 +157,7 @@ const Equipe = (() => {
   let envoiEq = false; // un envoi à la fois
   async function mount(pane, openId) {
     const here = location.hash;
-    const team = await Chat.team();
+    const team = await Chat.team(), groupe = await Chat.collegues(!!Store.me()?.test);
     const first = Object.fromEntries(team.map(t => [t.id, t.first_name || "Conseiller"]));
     const label = (t) => t.kind === "groupe" ? "Équipe" : first[t.a === me() ? t.b : t.a] || "Ancien collègue";
 
@@ -200,7 +200,7 @@ const Equipe = (() => {
         const pend = draft?.thread === cur.id ? draft.chat_link : null;
         main = `<div class="card chat-box team-box">
           <div class="chat-head"><div><strong>${esc(label(cur))}</strong><span class="small muted">${cur.kind === "groupe"
-            ? "Groupe de toute l'équipe : " + esc(team.filter(t => t.active).map(t => t.id === me() ? (t.first_name || "?") + " (vous)" : t.first_name || "?").join(", "))
+            ? "Groupe de toute l'équipe : " + esc(groupe.map(t => t.id === me() ? (t.first_name || "?") + " (vous)" : t.first_name || "?").join(", "))
             : ico("lock") + " Conversation privée entre " + esc(first[me()] || "vous") + " (vous) et " + esc(label(cur))}</span></div></div>
           <ol class="chat-thread" aria-label="Messages">${bubbles || `<li class="chat-day">Pas encore de message. Écrivez le premier !</li>`}</ol>
           ${pend ? `<div class="team-draft-link">${linkCard(pend)}<button type="button" class="btn btn-ghost btn-sm" data-unlink aria-label="Retirer le lien du dossier">${ico("x")}</button></div>` : ""}

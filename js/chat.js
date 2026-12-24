@@ -341,6 +341,16 @@ const Chat = (() => {
     return teamP;
   }
 
+  /* Collègues à qui écrire ou confier un dossier. L'administrateur voit aussi les comptes de test :
+     ils ne sont proposés que pour le client de test, jamais au milieu de la vraie équipe. */
+  async function collegues(essai = false) {
+    const tous = (await team()).filter(t => t.active);
+    if (!Store.isAdmin() && !aLaPlace()) return tous;
+    return tous.filter(t => { const u = Store.s.users.find(x => x.id === t.id); return u && !!u.test === !!essai; });
+  }
+  const nomComplet = (t) => [t.first_name, t.last_name].filter(Boolean).map(x => x[0].toUpperCase() + x.slice(1)).join(" ") || "Collègue";
+  const statut = (t) => t.role === "gerant" ? (t.gender === "f" ? "Gérante" : "Gérant") : t.gender === "f" ? "Conseillère" : "Conseiller";
+
   /* ---- Direct : un seul abonnement, la page affichée décide quoi en faire ---- */
   let channel = null, onLive = null;
   function live(fn) {
@@ -1144,6 +1154,7 @@ const Chat = (() => {
         catch (e) { pane.innerHTML = `<div class="notice">${ico("triangle-alert")}<p>${esc(e.message)}</p></div>`; return; }
         if (location.hash !== here) return;
       }
+      const equipiers = await collegues(!!person(ADM.chats?.find(x => x.id === openId)?.client)?.test);
       const staffList = await team(), first = Object.fromEntries(staffList.map(t => [t.id, t.first_name || "Conseiller"]));
       const coul = Object.fromEntries(staffList.map(t => [t.id, t.couleur]));
       const pc = (id) => id ? pastille(coul[id]) : "";
@@ -1260,7 +1271,7 @@ const Chat = (() => {
           const lastIn = [...events].reverse().find(e => e.to_owner === c.owner);
           const backTo = mineOwn && lastIn && ["repris", "transféré", "réattribué"].includes(lastIn.kind) && lastIn.from_owner
             && staffList.find(t => t.id === lastIn.from_owner && t.active) ? lastIn.from_owner : null;
-          const others = staffList.filter(t => t.active && t.id !== c.owner);
+          const others = equipiers.filter(t => t.id !== c.owner);
           const pickTo = (label, icon) => others.length ? `<details class="owner-pick"><summary class="btn btn-ghost btn-sm">${ico(icon)} ${label}</summary>
               <div class="owner-pick-list" role="list">${others.map(t => `<button type="button" class="btn btn-ghost btn-sm" role="listitem" data-to="${esc(t.id)}">${esc(t.first_name || "Conseiller")}${t.id === me ? " (vous)" : ""}</button>`).join("")}</div></details>` : "";
           const acts = [], moi = discret(c.client); // administrateur : confier d'abord, prendre soi-même seulement s'il le veut
@@ -1373,7 +1384,7 @@ const Chat = (() => {
         if (!blob) return toast("Document introuvable");
         window.open(URL.createObjectURL(blob), "_blank");
       });
-      pane.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => c && Equipe.ask(c.id));
+      pane.querySelectorAll("[data-ask]").forEach(b => b.onclick = () => c && Equipe.ask(c.id, !!person(c.client)?.test));
       pane.querySelectorAll("[data-ask-gerant]").forEach(b => b.onclick = () => c && Equipe.askGerant(c, draw));
       pane.querySelectorAll("[data-montrer]").forEach(b => b.onclick = () => Support.montrer());
       const sv = pane.querySelector("[data-dossier-zip]");
@@ -1407,7 +1418,7 @@ const Chat = (() => {
       clearTimeout(t); t = setTimeout(() => { if (location.hash === here) draw(view === "conv" && (down || p.resume)); down = false; }, 350); });
   }
 
-  return { mount, admin, team, STATUS, deposer, enEnvoi: () => [...suivi.values()].some(v => !v.rate), files: { prepFile, confirmFile, fillDocs, ACCEPT_FICHIER } };
+  return { mount, admin, team, collegues, nomComplet, statut, STATUS, deposer, enEnvoi: () => [...suivi.values()].some(v => !v.rate), files: { prepFile, confirmFile, fillDocs, ACCEPT_FICHIER } };
 })();
 
 Views.chat = (el, [id], query) => Chat.mount(el, id, { query });
