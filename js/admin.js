@@ -612,14 +612,13 @@ async function administrationPane(pane) {
 // Ouvre un compte de test dans un nouvel onglet, déjà connecté
 async function ouvrirTest(b, vers) {
   const r = b.dataset.test; b.disabled = true;
-  const w = window.open("", "pd-essai-" + r); // ouvert tout de suite (sinon le navigateur le bloque)
+  const url = r === "client" ? "../?essai=" + Date.now() + "#/" + (vers || "compte") : "?essai=" + r + "&v=" + Date.now() + "#/" + (vers || "admin/chat");
   try {
-    if (r === "conseiller") await sb.rpc("test_confier"); // un dossier de test pris par l'administrateur serait invisible pour lui
-    const t = await teamCall(r === "client" ? { action: "test_client" } : { action: "test_equipe", role: r });
-    localStorage.setItem(r === "client" ? "pd_test_th" : Essai.cleJeton(r), t.token_hash);
-    const url = new URL(r === "client" ? "../?essai=" + Date.now() + "#/" + (vers || "compte") : "?essai=" + r + "&v=" + Date.now() + "#/" + (vers || "admin/chat"), location.origin + location.pathname).href;
-    if (w) w.location.href = url; else location.href = url;
-  } catch (e) { if (w) w.close(); toast(e.message || "Test impossible pour le moment"); }
+    await FenetreTest.ouvrir(url, r === "client" ? "pd_test_th" : Essai.cleJeton(r), async () => {
+      if (r === "conseiller") await sb.rpc("test_confier"); // un dossier de test pris par l'administrateur serait invisible pour lui
+      return (await teamCall(r === "client" ? { action: "test_client" } : { action: "test_equipe", role: r })).token_hash;
+    });
+  } catch (e) { toast(e.message || "Test impossible pour le moment"); }
   finally { b.disabled = false; }
 }
 

@@ -159,11 +159,14 @@
       <div class="field"><label for="tdelai">Votre délai habituel</label><input id="tdelai" maxlength="120" autocomplete="off" placeholder="Ex. : 3 jours ouvrés" value="${esc(d.delai_habituel || "")}"></div>${ERR}
       <button class="btn btn-primary">${ico("save")} Enregistrer mes tarifs</button></form></details>`;
   }
+  // Test : coordonnées inventées déjà remplies (l'IBAN d'exemple passe le contrôle, comme un vrai)
+  const EXEMPLE = { nom: "Traducteur TEST", adresse: "1 rue de l'Essai\n31000 Toulouse", siret: "12345678901234", titulaire: "Traducteur TEST", iban: "FR7630006000011234567890189" };
   function facturation(f = {}) {
+    const rempli = TEST && !f.iban, manque = !f.iban; if (rempli) f = EXEMPLE;
     const c = (id, label, v, plus = "") => `<div class="field"><label for="${id}">${label}</label><input id="${id}" autocomplete="off" value="${esc(v || "")}" ${plus}></div>`;
-    return `<details class="card tr-plus" id="facturation" data-cle="facturation" ${ouverts.has("facturation") ? "open" : ""}><summary>${ico("receipt-text")} Mes coordonnées de facturation${f.iban ? "" : " (à compléter)"}</summary>
+    return `<details class="card tr-plus" id="facturation" data-cle="facturation" ${ouverts.has("facturation") ? "open" : ""}><summary>${ico("receipt-text")} Mes coordonnées de facturation${manque ? " (à compléter)" : ""}</summary>
       <form class="stack" novalidate><p class="small muted">À remplir une seule fois. Elles apparaissent sur vos factures et servent à vous payer.</p>
-      ${TEST ? `<button type="button" class="btn btn-ghost btn-sm" data-exemple>${ico("flask-conical")} Remplir avec un exemple</button>` : ""}
+      ${rempli ? `<p class="notice" style="margin:0">${ico("flask-conical")}<span>Pour le test, tout est déjà rempli avec des coordonnées inventées. Touchez « Enregistrer ».</span></p>` : ""}
       ${c("fn", "Nom ou entreprise", f.nom, `maxlength="120"`)}
       <div class="field"><label for="fa">Adresse complète</label><textarea id="fa" rows="3" maxlength="300">${esc(f.adresse || "")}</textarea></div>
       ${c("fs", "SIRET (14 chiffres)", f.siret, `inputmode="numeric" maxlength="20"`)}
@@ -193,8 +196,6 @@
     });
     const ff = $("#facturation form");
     $$("[name=tva]", ff).forEach(x => x.onchange = () => { $("[data-numtva]", ff).hidden = $("[name=tva]:checked", ff).value !== "oui"; ff.dataset.modifie = "1"; });
-    const ex = $("[data-exemple]", ff);
-    if (ex) ex.onclick = () => Object.entries({ fn: "Traducteur TEST", fa: "1 rue de l'Essai\n31000 Toulouse", fs: "12345678901234", fc: "Traducteur TEST", fi: "FR76 3000 6000 0112 3456 7890 189" }).forEach(([k, v]) => { $("#" + k, ff).value = v; });
     ff.onsubmit = envoi(ff, async () => {
       const v = (s) => $("#" + s, ff).value.trim();
       await appel("facturation", { facturation: { nom: v("fn"), adresse: v("fa"), siret: v("fs"), tva: $("[name=tva]:checked", ff).value === "oui", num_tva: v("ft"), titulaire: v("fc"), iban: v("fi") } });
@@ -320,9 +321,9 @@
     const j = location.hash.match(/^#jeton=([0-9a-f]{64})$/);
     if (j) return lien(j[1]);
     if (TEST) {
-      document.querySelector(".depot-top").insertAdjacentHTML("afterend", `<div class="place-bar" role="status"><span>${ico("flask-conical")} Test : vous êtes le <strong>traducteur</strong></span></div>`);
-      const th = localStorage.getItem("pd_test_tr"); localStorage.removeItem("pd_test_tr");
-      if (th) await sb.auth.verifyOtp({ token_hash: th, type: "email" });
+      FenetreTest.habiller("traducteur", document.querySelector(".depot-top"));
+      const th = await FenetreTest.code("pd_test_tr");
+      if (th && th !== "erreur") await sb.auth.verifyOtp({ token_hash: th, type: "email" });
     }
     const { data } = await sb.auth.getSession();
     if (data?.session) await espace(); else connexion();

@@ -287,20 +287,18 @@
   async function entreeTest() {
     if (STAFF && !enEssai()) return;
     const cle = STAFF ? Essai.cleJeton(Essai.role()) : "pd_test_th";
-    let th = ""; try { th = localStorage.getItem(cle) || ""; localStorage.removeItem(cle); } catch {}
+    const th = await FenetreTest.code(cle);
     if (!th) return;
+    if (th === "erreur") return toast("Le test n'a pas pu démarrer : relancez-le depuis l'espace conseiller");
     const { error } = await sb.auth.verifyOtp({ token_hash: th, type: "email" });
     if (error) toast("Le test n'a pas pu démarrer : relancez-le depuis l'espace conseiller");
     else if (!STAFF) try { localStorage.removeItem("pd_appareil"); } catch {}
   }
   function bandeTest() {
-    const t = !STAFF && Store.me()?.test;
-    let b = document.getElementById("bandeTest");
-    if (!t) { if (b) b.remove(); return; }
-    if (b) return;
-    b = document.createElement("div"); b.id = "bandeTest"; b.className = "bande-test"; b.setAttribute("role", "status");
-    b.innerHTML = `${ico("flask-conical")} <span><strong>Mode test</strong> : vous êtes le client de test. Votre vraie équipe n'est pas prévenue.</span>`;
-    document.body.prepend(b);
+    if (STAFF) return; // l'équipe de test est habillée par essai.js
+    const t = Store.me()?.test;
+    if (t) return FenetreTest.habiller("client", document.querySelector(".site-header"));
+    document.getElementById("testBar")?.remove(); delete document.documentElement.dataset.test;
   }
   document.addEventListener("store:change", bandeTest);
   /* Prénom et nom obligatoires : un compte client sans nom le complète avant tout */

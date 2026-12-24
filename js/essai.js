@@ -40,12 +40,7 @@ const Essai = (() => {
     setTimeout(() => location.replace(location.pathname + "#/admin/administration"), 200); // onglet que le navigateur refuse de fermer
   }
   function bandeau() {
-    if (!role || document.getElementById("essaiBar")) return;
-    const b = document.createElement("div"); b.id = "essaiBar"; b.className = "place-bar"; b.setAttribute("role", "status");
-    b.innerHTML = `<span>${ico("flask-conical")} Compte de test : vous êtes le <strong>${ROLES[role]}</strong></span><button type="button" class="btn btn-sm">Quitter le test</button>`;
-    b.querySelector("button").onclick = quitter;
-    document.querySelector(".site-header").appendChild(b);
-    document.title = "TEST " + ROLES[role] + " – Papiers & Démarches";
+    if (role) FenetreTest.habiller(role, document.querySelector(".site-header"), quitter);
   }
   document.addEventListener("store:change", bandeau);
   return { actif: () => !!role, role: () => role, cleConnexion: () => "pd-auth-essai-" + role, cleJeton: (r) => "pd_test_eq_" + r };

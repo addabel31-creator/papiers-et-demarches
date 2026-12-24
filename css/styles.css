@@ -1628,8 +1628,6 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 .adr-liste li svg { flex: none; margin-top: 2px; }
 
 /* Bande « Mode test » (client de test de l'administrateur) */
-.bande-test { position: sticky; top: 0; z-index: 80; display: flex; gap: 8px; align-items: center; justify-content: center; padding: 8px 12px; background: #5b2a86; color: #fff; font-size: .95rem; text-align: left; }
-.bande-test svg { flex: none; }
 
 /* ---------- Devis ---------- */
 .devis-card { max-width: 340px; width: 100%; }
@@ -1786,7 +1784,6 @@ tr.row-todo td { background: #fff8f0; font-weight: 700; }
 /* iPhone : rien ne passe sous l'encoche ni contre les boutons du téléphone */
 body { padding-left: var(--gauche); padding-right: var(--droite); }
 .site-header { padding-top: var(--haut); }
-.bande-test { top: var(--haut); }
 .scan-overlay { padding-top: var(--haut); padding-left: var(--gauche); padding-right: var(--droite); }
 .fiche-pan { padding-top: var(--haut); padding-right: var(--droite); }
 .fiche-pan > :last-child { padding-bottom: calc(12px + var(--bas)); }
@@ -2028,3 +2025,21 @@ body { overflow-wrap: break-word; }
 .etape-ici.vous > span { background: var(--accent); border-color: var(--accent); color: #fff; }
 .etape-faite + .msg-meta .msg-etat { display: none; }
 .etape-plus { white-space: nowrap; }
+
+/* ---- Tests de l'administrateur : une couleur par rôle, jamais vue par les vrais clients ---- */
+[data-test="client"], .sim-role.client { --test: #1a56a8; --test-clair: #e6effb; }
+[data-test="conseiller"], .sim-role.conseiller { --test: #0b6b61; --test-clair: #d9efeb; }
+[data-test="traducteur"], .sim-role.traducteur { --test: #a8480a; --test-clair: #fbeade; }
+[data-test="gerant"], .sim-role.gerant { --test: #9b1c4f; --test-clair: #fae3ec; }
+.sim-role { color: var(--test, var(--accent-ink)); }
+html[data-test] body { --bandeau: var(--test); --bandeau-clair: var(--test-clair); }
+html[data-test] body::after { content: ""; position: fixed; inset: 0; z-index: 1900; border: 4px solid var(--test); pointer-events: none; } /* cadre visible même en bas de page */
+html[data-test="client"] .site-header { background: var(--test-clair); }
+.test-bar { background: var(--test); font-size: 1rem; flex-wrap: nowrap; }
+.test-bar strong { letter-spacing: .02em; }
+.test-bar .btn { color: var(--test); }
+html[data-test] .depot-top { position: sticky; top: 0; z-index: 20; flex-wrap: wrap; padding: 12px 0 0; background: var(--test); }
+html[data-test] .depot-top > svg { margin-inline-start: 18px; }
+html[data-test] .depot-top .test-bar { flex: 1 0 100%; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
+html[data-test] .retour-conseiller { display: none; } /* cachait la zone d ecriture ; la page Administration est restee ouverte */
+@media (max-width: 460px) { .test-bar .test-long { display: none; } }

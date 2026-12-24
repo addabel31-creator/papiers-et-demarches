@@ -97,7 +97,7 @@ const Traduction = (() => {
       const acts = [
         t.statut === "chiffrée" && !devisVif ? b("devis", "file-text", "Faire le devis", "btn-primary") : "",
         t.statut === "faite" ? `<a class="btn btn-ghost btn-sm" data-doc="${esc(t.resultat?.path || "")}" target="_blank" rel="noopener">${ico("eye")} Ouvrir la traduction</a>` + b("remettre", "send", "Envoyer au client", "btn-primary") + b("corriger", "undo-2", "Demander une correction") : "",
-        t.statut === "terminée" && !t.merci_at && !t.paye_at ? b("merci", "thumbs-up", "Beau travail : demander sa facture", "btn-primary") : "",
+        t.statut === "terminée" && !t.merci_at && !t.paye_at ? b("merci", "thumbs-up", "Remercier et demander la facture", "btn-primary") : "",
         !["consentement", "annulée", "refusée"].includes(t.statut) ? b("original", "mail", t.adresse_envoi ? "Changer l'adresse postale" : "Demander l'original papier") : "",
         ["consentement", "à chiffrer"].includes(t.statut) || (t.statut === "chiffrée" && dv?.statut !== "accepté") || (g && !FINIES.includes(t.statut)) ? b("annuler", "x", "Annuler", "btn-ghost danger") : "",
       ].join("");

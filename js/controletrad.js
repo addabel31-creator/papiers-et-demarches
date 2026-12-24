@@ -49,11 +49,7 @@ const ControleTrad = (() => {
 
   // Espace du traducteur de test. Onglet ouvert tout de suite, sinon le navigateur le bloque ; toujours le même onglet
   function entrer(bouton, demande = "") {
-    const w = window.open("", "pd-essai-traducteur");
-    agir(bouton, async () => {
-      try { const t = await serveur("test_entrer"); localStorage.setItem("pd_test_tr", t.token_hash); const u = new URL("../traducteur/?test=1&v=" + Date.now() + (demande ? "#" + demande : ""), location.href.split("#")[0]).href; if (w) w.location.href = u; else location.href = u; }
-      catch (e) { if (w) w.close(); throw e; }
-    })();
+    agir(bouton, () => FenetreTest.ouvrir("../traducteur/?test=1&v=" + Date.now() + (demande ? "#" + demande : ""), "pd_test_tr", async () => (await serveur("test_entrer")).token_hash))();
   }
   async function afficher(box) {
     box.innerHTML = `<div class="card team-card"><h3 style="margin-top:0">${ico("flask-conical")} Tester comme un traducteur</h3>
