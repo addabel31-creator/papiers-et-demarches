@@ -11,6 +11,7 @@
     courrier: Views.courrier, rdv: Views.rdv, entreprises: Views.entreprises, tarifs: Views.tarifs,
     panier: Views.panier, compte: Views.compte, admin: Views.admin, mentions: Views.mentions, avis: Views.avis, chat: Views.chat,
     avec: (el, p) => Choix.page(el, p[0]),
+    traduction: (el, p) => Souhait.page(el, p[0]),
     cv: (el, p) => (typeof CvForm !== "undefined" ? CvForm.page(el, p[0]) : Views.notFound(el)),
   };
   const STAFF = ESPACE === "conseiller";
@@ -62,7 +63,7 @@
     try { next = localStorage.getItem("pd_magic_next") || ""; } catch {}
     if (!next) { try { if (localStorage.getItem("pd_chat_sujet")) next = "chat"; } catch {} }
     next = String(next).replace(/^#\/?/, "");
-    if (!/^(compte|chat(\/[0-9a-f-]{36})?|panier|courrier|demarches|tarifs|avis|mentions)$/i.test(next)) next = "chat";
+    if (!/^(compte|(chat|traduction)(\/[0-9a-f-]{36})?|panier|courrier|demarches|tarifs|avis|mentions)$/i.test(next)) next = "chat";
     try { localStorage.removeItem("pd_magic_next"); localStorage.removeItem("pd_magic_pending"); } catch {}
     return "#/" + next;
   }

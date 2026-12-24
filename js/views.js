@@ -218,6 +218,7 @@ Views.home = (el) => {
   /* Le mur : une situation de la vie, et on arrive au bon endroit du parcours */
   const SITUATIONS = [
     { art: "courrier", title: "Une lettre que je ne comprends pas", go: "Un conseiller vous l'explique", href: "#/chat?sujet=lettre" },
+    { art: "traduction", title: "Faire traduire un document", go: "Traduction assermentée, arabe ou espagnol", href: "#/chat?sujet=traduction" },
     { art: "caf", title: "La CAF", go: "RSA, APL, prime d'activité, allocations, déclaration trimestrielle, trop-perçu, contrôle", start: ["caf"] },
     { art: "impots", title: "Les impôts", go: "Déclaration, taux de prélèvement, réclamation, délai, avis d'impôt, numéro fiscal", start: ["impots"] },
     { art: "titre", title: "Titre de séjour", go: "Carte d'un an, pluriannuelle, carte de résident, renouvellement, titre de voyage", start: ["sejour", "titres"] },

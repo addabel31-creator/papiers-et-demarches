@@ -160,31 +160,44 @@ const Traduction = (() => {
   });
 
   /* ---------- « Faire traduire » ---------- */
-  async function demander(c, msgId, reload) {
-    const { data: ps, error } = await sb.from("partenaires").select("id, nom, langue, test").eq("statut", "partenaire").order("langue").order("nom");
+  // s : la demande remplie par le client (langue, type et documents déjà choisis)
+  async function demander(c, msgId, reload, s = null) {
+    const [{ data: ps, error }, { data: ts }] = await Promise.all([sb.from("partenaires").select("id, nom, langue, test").eq("statut", "partenaire").order("langue").order("nom"), sb.rpc("partenaires_tarifs")]);
     if (error) return toast("Les traducteurs n'ont pas pu être chargés : réessayez");
-    if (!ps.length) {
-      return void fenetre(`<div class="stack"><h3>Aucun traducteur partenaire</h3><p style="margin:0">Proposez d'abord un partenariat à un traducteur, dans « Outils », puis « Traducteurs assermentés ».</p>
+    if (!ps.length || (s && !ps.some(p => p.langue === s.langue))) {
+      return void fenetre(`<div class="stack"><h3>Aucun traducteur partenaire${s ? ` (${esc(s.langue.toLowerCase())})` : ""}</h3><p style="margin:0">Proposez d'abord un partenariat à un traducteur, dans « Outils », puis « Traducteurs assermentés ».</p>
         <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Fermer</button><a class="btn btn-primary" href="#/admin/outils/traducteurs" data-x>${ico("languages")} Voir les traducteurs</a></div></div>`)
         .d.querySelector("a").addEventListener("click", () => { location.hash = "#/admin/outils/traducteurs"; });
     }
     const docs = c.messages.filter(m => m.attachment && !m.doc_state), langues = [...new Set(ps.map(p => p.langue))];
     // Le type de document donne tout de suite son tarif au traducteur, qui le confirme
-    const doc = (m) => { const k = esc(m.id), oui = m.id === msgId; return `<div class="trad-doc"><label class="check"><input type="checkbox" name="d" value="${k}" ${oui ? "checked" : ""}> <span>${esc(m.attachment.name || "Document")}</span></label>
-      <div class="tr-ligne" data-l="${k}" ${oui ? "" : "hidden"}><div class="field"><label for="ty${k}">Type de document</label><select id="ty${k}" data-type><option value="">Choisir…</option>${TARIFS_TRAD.filter(x => x.id !== "courrier").map(x => `<option value="${x.id}">${esc(x.label)}</option>`).join("")}</select></div>
-        <div class="field tr-qte" hidden><label for="qt${k}">Pages</label><input id="qt${k}" data-qte inputmode="numeric" maxlength="3" autocomplete="off" value="${esc(m.attachment.pages || 1)}"></div></div></div>`; };
+    const doc = (m) => { const k = esc(m.id), oui = m.id === msgId || !!s?.messages.includes(m.id), ty = s?.messages.includes(m.id) ? s.type : ""; return `<div class="trad-doc"><label class="check"><input type="checkbox" name="d" value="${k}" ${oui ? "checked" : ""}> <span>${esc(m.attachment.name || "Document")}</span></label>
+      <div class="tr-ligne" data-l="${k}" ${oui ? "" : "hidden"}><div class="field"><label for="ty${k}">Type de document</label><select id="ty${k}" data-type><option value="">Choisir…</option>${TARIFS_TRAD.filter(x => x.id !== "courrier").map(x => `<option value="${x.id}" ${x.id === ty ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></div>
+        <div class="field tr-qte" ${TARIFS_TRAD.find(x => x.id === ty)?.unite === "la page" ? "" : "hidden"}><label for="qt${k}">Pages</label><input id="qt${k}" data-qte inputmode="numeric" maxlength="3" autocomplete="off" value="${esc(m.attachment.pages || 1)}"></div></div></div>`; };
     const f = fenetre(`<form class="stack" novalidate><h3>Faire traduire</h3>
       <fieldset class="trad-choix"><legend>Documents à traduire</legend>${docs.map(doc).join("")}</fieldset>
-      <div class="field"><label for="trG">Langue de la traduction</label><select id="trG">${langues.length > 1 ? `<option value="">Choisir…</option>` : ""}${langues.map(l => `<option value="${esc(l)}">Français – ${esc(l.toLowerCase())}</option>`).join("")}</select></div>
-      <div class="field"><label for="trP">Traducteur</label><select id="trP"></select></div>
+      <div class="field"><label for="trG">Langue de la traduction</label><select id="trG">${langues.length > 1 ? `<option value="">Choisir…</option>` : ""}${langues.map(l => `<option value="${esc(l)}" ${s?.langue === l ? "selected" : ""}>Français – ${esc(l.toLowerCase())}</option>`).join("")}</select></div>
+      <div class="field"><label for="trP">Traducteur</label><select id="trP"></select><p class="small muted" style="margin:6px 0 0" data-habituel hidden></p></div>
       <div class="field"><label for="trN">Précisions pour le traducteur <span class="muted">(facultatif)</span></label><textarea id="trN" rows="2" maxlength="1000" placeholder="Ex. : acte de naissance pour la préfecture, original papier demandé"></textarea></div>
-      <p class="small muted" style="margin:0">Le client confirme d'abord sa demande dans la conversation. Le traducteur reçoit ensuite les documents cochés et confirme son tarif et son délai.</p>${ERR}
+      <p class="small muted" style="margin:0" data-accord></p>${ERR}
+      ${s || Souhait.enCours(c) ? "" : `<button type="button" class="linklike" data-autre-doc>Le bon document n'est pas là ? Le demander au client</button>`}
       <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Annuler</button><button class="btn btn-primary">${ico("send")} Envoyer la demande</button></div></form>`);
+    const ad = f.$("[data-autre-doc]"); if (ad) ad.onclick = () => { f.fermer(); Souhait.proposer(c, reload); };
+    // Le client a demandé lui-même cette traduction, dans cette langue : son accord est déjà donné (la base vérifie)
+    const direct = () => { const ids = [...f.d.querySelectorAll("[name=d]:checked")].map(x => x.value), l = f.$("#trG").value; return ids.length > 0 && ids.every(i => (c.souhaits || []).some(z => z.statut === "envoyée" && z.accord_at && z.langue === l && z.messages.includes(i))); };
+    const phrase = () => { f.$("[data-accord]").textContent = direct() ? "Le client a déjà donné son accord. Le traducteur reçoit tout de suite les documents cochés et confirme son tarif et son délai." : "Le client confirme d'abord sa demande dans la conversation. Le traducteur reçoit ensuite les documents cochés et confirme son tarif et son délai."; };
+    // Prix habituel du traducteur choisi, pour les documents cochés : à annoncer au client
+    const habituel = () => {
+      const t = ts?.find(x => x.id === f.$("#trP").value)?.client, z = f.$("[data-habituel]");
+      const ls = [...f.d.querySelectorAll("[name=d]:checked")].map(x => { const l = x.closest(".trad-doc"), y = l.querySelector("[data-type]").value; return (t?.[y] || 0) * (l.querySelector(".tr-qte").hidden ? 1 : parseInt(l.querySelector("[data-qte]").value, 10) || 0); });
+      const ok = ls.length && ls.every(Boolean); z.hidden = !ok; if (ok) z.textContent = `Prix habituel pour le client : ${euros(ls.reduce((a, b) => a + b, 0))}. Le traducteur le confirme.`;
+    };
+    f.d.addEventListener("input", habituel); f.d.addEventListener("change", habituel);
     // Seulement les traducteurs de la langue choisie
     const parLangue = () => { const l = f.$("#trG").value, qui = ps.filter(p => p.langue === l); f.$("#trP").disabled = !l;
       f.$("#trP").innerHTML = (l && qui.length === 1 ? "" : `<option value="">${l ? "Choisir…" : "Choisissez d'abord la langue"}</option>`) + qui.map(p => `<option value="${esc(p.id)}">${esc(p.nom)}${p.test ? " (essai)" : ""}</option>`).join(""); };
-    f.$("#trG").onchange = parLangue; parLangue();
-    f.d.querySelectorAll("[name=d]").forEach(x => x.onchange = () => { x.closest(".trad-doc").querySelector(".tr-ligne").hidden = !x.checked; });
+    f.$("#trG").onchange = () => { parLangue(); phrase(); }; parLangue(); phrase(); habituel();
+    f.d.querySelectorAll("[name=d]").forEach(x => x.onchange = () => { x.closest(".trad-doc").querySelector(".tr-ligne").hidden = !x.checked; phrase(); });
     f.d.querySelectorAll("[data-type]").forEach(s => s.onchange = () => { s.closest(".tr-ligne").querySelector(".tr-qte").hidden = TARIFS_TRAD.find(x => x.id === s.value)?.unite !== "la page"; });
     f.$("form").onsubmit = async (e) => {
       e.preventDefault(); f.dire("");
@@ -196,10 +209,10 @@ const Traduction = (() => {
       if (lignes.some(l => !(l.qte >= 1 && l.qte <= 200))) return f.dire("Indiquez le nombre de pages.");
       if (!f.$("#trG").value) return f.dire("Choisissez la langue.");
       if (!p) return f.dire("Choisissez le traducteur.");
-      b.disabled = true;
+      b.disabled = true; const deja = direct();
       try { await rpc("traduction_demander", { p_chat: c.id, p_partenaire: p, p_messages: ids, p_precisions: f.$("#trN").value, p_lignes: lignes }); }
       catch (x) { b.disabled = false; return f.dire(x.message); }
-      f.fermer(); toast("Demande envoyée : le client doit la confirmer"); await reload(true);
+      f.fermer(); toast(deja ? "Demande envoyée au traducteur" : "Demande envoyée : le client doit la confirmer"); await reload(true);
     };
   }
 
@@ -320,5 +333,5 @@ const Traduction = (() => {
     s.querySelector("form").onsubmit = (e) => { e.preventDefault(); const v = lire(); if (!(v >= 0 && v <= 100)) return z.focus(); agir(s.querySelector("button"), async () => { await rpc("commission_regler", { p: v }); toast("Commission enregistrée"); })(); };
   }
 
-  return { charger, carte, bloc, brancher, partenaires, etat, brancherFiches, resume, entete, reglage, outils: { euros, rpc, agir, fenetre, ERR } };
+  return { charger, carte, bloc, brancher, demander, partenaires, etat, brancherFiches, resume, entete, reglage, outils: { euros, rpc, agir, fenetre, ERR } };
 })();

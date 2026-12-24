@@ -35,7 +35,7 @@ const Chat = (() => {
   async function get(id) {
     // Tout est demandé en même temps : sur un téléphone, chaque aller-retour compte
     let clientLang = null; // langue choisie par le client pour lire les réponses (vide = français)
-    const [{ data: c, error: e1 }, { data: m, error: e2 }, { data: pay }, { data: cvs }, { data: calls }, { data: dvs }, { data: dts }, { data: trs }] = await Promise.all([
+    const [{ data: c, error: e1 }, { data: m, error: e2 }, { data: pay }, { data: cvs }, { data: calls }, { data: dvs }, { data: dts }, { data: trs }, { data: sos }] = await Promise.all([
       sb.from("chats").select("*").eq("id", id).maybeSingle().then(async (r) => {
         if (r.data?.client) { const { data: pr } = await sb.from("profiles").select("lang").eq("id", r.data.client).maybeSingle(); clientLang = pr?.lang && pr.lang !== "FR" ? pr.lang : null; }
         return r;
@@ -48,9 +48,10 @@ const Chat = (() => {
       sb.from("devis_client").select("*").eq("chat_id", id),
       Store.isStaff() ? sb.from("demandes_tarif").select("*").eq("chat_id", id).order("created_at") : Promise.resolve({ data: [] }),
       typeof Traduction !== "undefined" ? Traduction.charger(id) : Promise.resolve({ data: [] }),
+      sb.from("traduction_souhaits").select("*").eq("chat_id", id).order("created_at"),
     ]);
     fail(e1 || e2, "Impossible de charger la conversation");
-    return c ? { clientLang, ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])), cvForms: Object.fromEntries((cvs || []).map(x => [x.id, x])), callOffers: Object.fromEntries((calls || []).map(x => [x.id, x])), devis: Object.fromEntries((dvs || []).map(x => [x.id, x])), demandesTarif: dts || [], traductions: trs || [] } : null;
+    return c ? { clientLang, ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])), cvForms: Object.fromEntries((cvs || []).map(x => [x.id, x])), callOffers: Object.fromEntries((calls || []).map(x => [x.id, x])), devis: Object.fromEntries((dvs || []).map(x => [x.id, x])), demandesTarif: dts || [], traductions: trs || [], souhaits: sos || [] } : null;
   }
   async function request(topic, question) {
     const { data, error } = await sb.from("chats").insert({ client: Store.s.user, topic, question, ...(Choix.lire() ? { choix: Choix.lire().code } : {}) }).select().single();
@@ -140,7 +141,8 @@ const Chat = (() => {
     });
   }
   // original : la photo entière du client, avant recadrage (visible par l'équipe, voir docCard)
-  async function sendDoc(chatId, blob, name, thumbBlob, original) {
+  // Dépose le fichier et rend sa fiche (sans l'envoyer dans la conversation)
+  async function deposer(chatId, blob, name, thumbBlob, original) {
     const ap = !thumbBlob && blob.type === "application/pdf" && typeof Scan !== "undefined" ? await Scan.apercuPdf(blob) : null;
     if (ap) thumbBlob = ap.thumb;
     const mime = blob.type || "image/jpeg", ext = FICHIERS[mime] || "jpg";
@@ -157,7 +159,11 @@ const Chat = (() => {
     }
     const { error: e1 } = await sb.storage.from("chat").upload(path, blob, { contentType: mime, upsert: false });
     fail(e1, "Le document n'a pas pu être envoyé (10 Mo maximum)");
-    const { error: e2 } = await sb.from("chat_messages").insert({ chat_id: chatId, body: "", attachment: { path, name, mime, size: blob.size, ...(thumb ? { thumb } : {}), ...(ap && !ap.scan ? { pages: ap.pages } : {}), ...(entiere ? { original: entiere } : {}) } });
+    return { path, name, mime, size: blob.size, ...(thumb ? { thumb } : {}), ...(ap && !ap.scan ? { pages: ap.pages } : {}), ...(entiere ? { original: entiere } : {}) };
+  }
+  async function sendDoc(chatId, blob, name, thumbBlob, original) {
+    const attachment = await deposer(chatId, blob, name, thumbBlob, original);
+    const { error: e2 } = await sb.from("chat_messages").insert({ chat_id: chatId, body: "", attachment });
     fail(e2, "Le document n'a pas pu être envoyé");
   }
   // Photo entière d'un document, seulement si elle est bien rangée dans cette conversation
@@ -429,7 +435,7 @@ const Chat = (() => {
       Devis.brancher(root, c, reload);
       const db = root.querySelector("[data-devis]"); if (db) db.onclick = () => Devis.ouvrir(c, reload, demDuChat(c));
     }
-    if (typeof Traduction !== "undefined") Traduction.brancher(root, c, reload);
+    if (typeof Traduction !== "undefined") { Traduction.brancher(root, c, reload); Souhait.brancher(root, c, reload); }
     const find = (id) => c.messages.find(x => x.id === id);
     root.querySelectorAll("[data-save]").forEach(b => b.onclick = async () => {
       const m = find(b.dataset.save); if (!m) return;
@@ -583,6 +589,8 @@ const Chat = (() => {
         const n = Appel.note(m, staff);
         if (n) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}"><div class="msg-bubble">${ico("phone")} ${esc(n)}</div>${meta}</li>`;
       }
+      const so = m.souhait_id && c.souhaits?.find(x => x.id === m.souhait_id);
+      if (so) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Souhait.carte(so, staff, c)}${meta}</li>`;
       if (m.devis_id && typeof Devis !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Devis.carte(m, staff, c)}${meta}</li>`;
       if (m.traduction_id && typeof Traduction !== "undefined") return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${Traduction.carte(m, staff, c)}${meta}</li>`;
       if (m.payment_id) return `${sep}<li class="msg ${mine ? "mine" : "theirs"}">${payCard(m, staff, c)}${meta}</li>`;
@@ -616,7 +624,7 @@ const Chat = (() => {
   function composer(c, staff) {
     const lc = staff ? c.clientLang : null;
     const trBar = lc && c.status === "ouvert" ? `<p class="chat-tr-bar">${ico("languages")}<span>Ce client lit en <strong>${esc(LANGUE(lc))}</strong> : écrivez en français, vos messages sont traduits automatiquement.</span></p>` : "";
-    const dvBloc = staff && typeof Devis !== "undefined" ? Devis.bloc(c) + (typeof Traduction !== "undefined" ? Traduction.bloc(c) : "") : "";
+    const dvBloc = staff && typeof Devis !== "undefined" ? Devis.bloc(c) + (typeof Traduction !== "undefined" ? Traduction.bloc(c) + Souhait.bloc(c) : "") : "";
     if (c.status === "ouvert") return `${trBar}${dvBloc}<form class="chat-compose" data-compose>
         <label class="sr-only" for="chatInput">Votre message</label>
         ${staff ? `<button type="button" class="btn btn-ghost chat-photo" data-photo aria-label="Envoyer un fichier au client (PDF ou photo)" title="Envoyer un fichier au client">${ico("paperclip")}</button>
@@ -806,6 +814,7 @@ const Chat = (() => {
   /* ---- Domaines proposés pour une nouvelle demande ---- */
   const TOPICS = () => [
     { id: "lettre", label: "Une lettre que je ne comprends pas", icon: "mail-question" },
+    { id: "traduction", label: "Faire traduire un document", icon: "languages" },
     ...CATEGORIES.map(c => ({ id: c.id, label: c.label, icon: c.icon })),
     { id: "autre", label: "Autre chose", icon: "circle-help" },
   ];
@@ -897,7 +906,9 @@ const Chat = (() => {
     const tile = (attr, val, icon, label) => `<button type="button" class="tile" ${attr}="${esc(val)}"><span class="tile-ico">${ico(icon)}</span><span class="tile-text"><strong>${esc(label)}</strong></span>${ico("chevron-right")}</button>`;
     const draw = () => {
       let corps;
-      if (topic) {
+      if (topic === TOPICS().find(t => t.id === "traduction").label) {
+        corps = `<button type="button" class="linklike" data-change>${ico("chevron-left")} Tous les sujets</button><div data-f-trad></div>`;
+      } else if (topic) {
         const deja = chats.find(x => x.topic === topic && x.status !== "fermé");
         corps = `${deja ? `<div class="notice">${ico("hourglass")}<p><strong>${deja.status === "demande" ? "Vous avez déjà envoyé une demande sur ce sujet : elle attend un conseiller." : "Vous avez déjà une conversation ouverte sur ce sujet."}</strong> <a href="#/chat/${esc(deja.id)}">Ouvrir la conversation</a></p></div>` : ""}<p class="chat-topic">${ico("tag")} <strong>${esc(topic)}</strong> <button type="button" class="linklike" data-change>Changer</button></p>
           <form class="stack" data-ask>
@@ -917,6 +928,7 @@ const Chat = (() => {
       }
       el.innerHTML = shell(`${pastList(chats, null, "#/chat/", true)}<div class="card chat-new">${Choix.rappel()}${corps}</div>`);
       Choix.brancherRappel(el);
+      const ft = el.querySelector("[data-f-trad]"); if (ft) Souhait.formulaire(ft, null);
       el.querySelectorAll("[data-topic]").forEach(b => b.onclick = () => {
         const t = TOPICS().find(x => x.id === b.dataset.topic);
         const aDesDemarches = typeof DEMARCHES !== "undefined" && DEMARCHES.some(d => d.cat === t.id);
@@ -1341,7 +1353,7 @@ const Chat = (() => {
       clearTimeout(t); t = setTimeout(() => { if (location.hash === here) draw(view === "conv" && (down || p.resume)); down = false; }, 350); });
   }
 
-  return { mount, admin, team, STATUS, enEnvoi: () => [...suivi.values()].some(v => !v.rate), files: { prepFile, confirmFile, fillDocs, ACCEPT_FICHIER } };
+  return { mount, admin, team, STATUS, deposer, enEnvoi: () => [...suivi.values()].some(v => !v.rate), files: { prepFile, confirmFile, fillDocs, ACCEPT_FICHIER } };
 })();
 
 Views.chat = (el, [id], query) => Chat.mount(el, id, { query });

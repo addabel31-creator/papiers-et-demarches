@@ -13,13 +13,13 @@ const Simulation = (() => {
 
   // Qui agit, quoi faire, qui est prévenu, et comment on sait que c'est fait
   function etapes(d) {
-    const n = RANG.indexOf(d.trad_statut), apres = (s) => n >= RANG.indexOf(s), dossier = d.chat ? "admin/chat/" + d.chat : "", client = d.chat ? "chat/" + d.chat : "chat/nouveau";
+    const n = RANG.indexOf(d.trad_statut), apres = (s) => n >= RANG.indexOf(s), dossier = d.chat ? "admin/chat/" + d.chat : "", client = d.chat ? "chat/" + d.chat : "chat?sujet=traduction";
     return [
       { qui: "traducteur", titre: "Il donne ses tarifs", quoi: "Dans « Mes tarifs habituels », mettez un prix, puis enregistrez.", prevenu: "Personne.", fait: d.traducteur },
-      { qui: "client", titre: "Il demande une traduction", quoi: "Choisissez un sujet, écrivez « J'ai besoin d'une traduction », puis envoyez.", prevenu: "Toute l'équipe, ou le conseiller choisi avec son QR code.", fait: !!d.chat, vers: client },
+      { qui: "client", titre: "Il demande une traduction", quoi: "Choisissez la langue et le document, ajoutez le faux papier, puis envoyez.", papier: ["Prendre un faux acte de naissance", acte], prevenu: "Toute l'équipe, ou le conseiller choisi avec son QR code.", fait: !!d.chat, vers: client },
       { qui: "conseiller", titre: "Il accepte la demande", quoi: "Touchez « Accepter la demande », puis expliquez au client que nous avons des traducteurs assermentés.", prevenu: "Le client.", fait: !!d.chat && d.statut !== "demande", vers: dossier },
-      { qui: "client", titre: "Il envoie son document", quoi: "Joignez une photo ou un PDF.", papier: ["Prendre un faux acte de naissance", acte], prevenu: "Le conseiller qui suit le dossier.", fait: d.documents > 0 || n >= 0, vers: client },
-      { qui: "conseiller", titre: "Il choisit le traducteur", quoi: "Sur le document, touchez « Faire traduire ». Le prix habituel s'affiche : vous pouvez l'annoncer au client.", prevenu: "Le client.", fait: n >= 0, vers: dossier },
+      { qui: "client", titre: "Il envoie son document", quoi: "Joignez une photo ou un PDF. Si le client l'a ajouté dès sa demande, cette étape est déjà faite.", papier: ["Prendre un faux acte de naissance", acte], prevenu: "Le conseiller qui suit le dossier.", fait: d.documents > 0 || n >= 0, vers: client },
+      { qui: "conseiller", titre: "Il choisit le traducteur", quoi: "Au-dessus de la zone d'écriture, touchez « Choisir le traducteur ». Tout est déjà rempli, avec le prix habituel à annoncer au client.", prevenu: "Le traducteur, par e-mail, si le client a demandé lui-même la traduction. Sinon le client, pour son accord.", fait: n >= 0, vers: dossier },
       { qui: "client", titre: "Il accepte de montrer son document", quoi: "Touchez « J'accepte de montrer ce document ».", prevenu: "Le traducteur, par e-mail.", fait: apres("à chiffrer"), vers: client },
       { qui: "traducteur", titre: "Il confirme son tarif", quoi: "Son prix est déjà rempli. Vérifiez, puis envoyez le devis.", prevenu: "Le conseiller qui suit le dossier.", fait: apres("chiffrée") },
       { qui: "conseiller", titre: "Il envoie le devis au client", quoi: "Touchez « Faire le devis », puis envoyez-le.", prevenu: "Le client.", fait: ["envoyé", "accepté"].includes(d.devis) || apres("commandée"), vers: dossier },

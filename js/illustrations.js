@@ -63,6 +63,12 @@ const ART = (() => {
   /* ---------- Le mur : une petite scène par situation ---------- */
   const v = (body) => svg("0 0 120 84", body, "art-sit");
   const sit = {
+    traduction: () => v(`
+      <rect x="18" y="14" width="44" height="58" rx="4" fill="${C.white}" stroke="${C.line}" stroke-width="2"/>
+      <path d="M26 26h26M26 34h28M26 42h20" stroke="${C.grey}" stroke-width="3" stroke-linecap="round"/>
+      <rect x="62" y="20" width="44" height="58" rx="4" fill="${C.white}" stroke="${C.line}" stroke-width="2"/>
+      <path d="M98 32H72M98 40H70M98 48H78" stroke="${C.green || C.teal || "#0b6b61"}" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="94" cy="66" r="9" fill="${C.orange}"/><path d="M90 66l3 3 5-6" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`),
     courrier: () => v(`
       <rect x="22" y="30" width="76" height="46" rx="6" fill="${C.floor}"/>
       <rect x="32" y="10" width="56" height="44" rx="3" fill="${C.white}" stroke="${C.line}" stroke-width="2"/>
