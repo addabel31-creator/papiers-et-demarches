@@ -10,6 +10,7 @@
     "": Views.home, demarches: Views.demarches, demarche: Views.demarche, outils: Views.outils,
     courrier: Views.courrier, rdv: Views.rdv, entreprises: Views.entreprises, tarifs: Views.tarifs,
     panier: Views.panier, compte: Views.compte, admin: Views.admin, mentions: Views.mentions, avis: Views.avis, chat: Views.chat,
+    avec: (el, p) => Choix.page(el, p[0]),
     cv: (el, p) => (typeof CvForm !== "undefined" ? CvForm.page(el, p[0]) : Views.notFound(el)),
   };
   const STAFF = ESPACE === "conseiller";

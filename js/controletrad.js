@@ -7,7 +7,7 @@
 const ControleTrad = (() => {
   const { euros, rpc, agir } = Traduction.outils;
   const quand = (iso) => iso ? new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
-  const GENRES = { invitation: "Invitation", demande: "Nouvelle demande", payee: "Client payé", message: "Message", correction: "Correction", discussion: "Message", annulee: "Demande annulée", "mot de passe": "Mot de passe" };
+  const GENRES = { invitation: "Invitation", demande: "Nouvelle demande", payee: "Client payé", message: "Message", facture: "Facture demandée", correction: "Correction", discussion: "Message", annulee: "Demande annulée", "mot de passe": "Mot de passe" };
   const TON = { bon: ["ok", "circle-check"], attente: ["warn", "clock"], probleme: ["err", "triangle-alert"], neutre: ["muted", "circle"] };
   const ETAPES = { "consentement": "attend l'accord du client", "à chiffrer": "attend le prix du traducteur", "chiffrée": "prix donné, devis à faire ou à accepter", "refusée": "refusée par le traducteur", "commandée": "client payé, à commencer", "en cours": "traduction en cours", "faite": "rendue, à relire", "terminée": "envoyée au client", "annulée": "annulée" };
   const fiche = (x) => "#/admin/outils/traducteurs?f=" + x.partenaire;
@@ -47,12 +47,20 @@ const ControleTrad = (() => {
     return data;
   }
 
+  // Espace du traducteur de test. Onglet ouvert tout de suite, sinon le navigateur le bloque ; toujours le même onglet
+  function entrer(bouton, demande = "") {
+    const w = window.open("", "pd-essai-traducteur");
+    agir(bouton, async () => {
+      try { const t = await serveur("test_entrer"); localStorage.setItem("pd_test_tr", t.token_hash); const u = new URL("../traducteur/?test=1&v=" + Date.now() + (demande ? "#" + demande : ""), location.href.split("#")[0]).href; if (w) w.location.href = u; else location.href = u; }
+      catch (e) { if (w) w.close(); throw e; }
+    })();
+  }
   async function afficher(box) {
     box.innerHTML = `<div class="card team-card"><h3 style="margin-top:0">${ico("flask-conical")} Tester comme un traducteur</h3>
         <p class="small muted" style="margin:0 0 10px">Rien n'arrive chez un vrai traducteur. Les e-mails du traducteur de test arrivent dans votre boîte, avec [Test] dans l'objet.</p>
         <div class="btn-row"><button type="button" class="btn btn-primary btn-sm" data-ct="mail">${ico("mail")} M'envoyer l'invitation</button>
           <button type="button" class="btn btn-ghost btn-sm" data-ct="espace">${ico("log-in")} Ouvrir son espace</button></div>
-        <p class="small muted" style="margin:10px 0 0">« M'envoyer l'invitation » fait repartir le traducteur de test de zéro. Pour jouer un dossier entier, utilisez aussi les comptes de test au-dessus.</p>
+        <p class="small muted" style="margin:10px 0 0">« M'envoyer l'invitation » fait repartir le traducteur de test de zéro.</p>
         <p class="small" data-ct-dit role="status" style="margin:8px 0 0" hidden></p></div>
       <div class="card team-card"><h3 style="margin-top:0">${ico("shield-check")} Contrôle des traducteurs</h3>
         <p class="small muted" style="margin:0 0 6px">Touchez une ligne pour l'ouvrir. Vous ne recevez aucune alerte.</p>
@@ -67,17 +75,11 @@ const ControleTrad = (() => {
       if (!confirm("Le traducteur de test repart de zéro : son compte et ses tarifs d'essai sont effacés. Continuer ?")) return;
       dire(""); await serveur("test_inviter"); dire("Invitation envoyée à votre adresse e-mail. Regardez aussi dans les indésirables."); await lire();
     });
-    b("espace").onclick = () => { // onglet ouvert tout de suite, sinon le navigateur le bloque
-      const w = window.open("about:blank", "_blank");
-      agir(b("espace"), async () => {
-        try { const t = await serveur("test_entrer"); localStorage.setItem("pd_test_tr", t.token_hash); const u = new URL("../traducteur/?test=1", location.href.split("#")[0]).href; if (w) w.location.href = u; else location.href = u; }
-        catch (e) { if (w) w.close(); throw e; }
-      })();
-    };
+    b("espace").onclick = () => entrer(b("espace"));
     b("maj").onclick = agir(b("maj"), async () => { const r = await suivi(); toast(r.brevo ? "Contrôle à jour" : "Le service d'e-mail ne répond pas : le reste est à jour"); });
     if (window.lucide) lucide.createIcons();
     try { await lire(); } catch (e) { vue.innerHTML = `<p class="small">${esc(e.message)}</p>`; return; }
     suivi().catch(() => {}); // arrivée des e-mails : en second, sans bloquer
   }
-  return { afficher };
+  return { afficher, entrer };
 })();

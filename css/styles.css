@@ -1934,3 +1934,53 @@ body { overflow-wrap: break-word; }
 .ctl-liste li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 12px; padding: 10px 0; border-top: 1px dashed var(--rule); }
 .ctl-liste li > a, .ctl-liste li > span:first-child { overflow-wrap: anywhere; min-width: 0; }
 .ctl-liste li > .muted { flex-basis: 100%; overflow-wrap: anywhere; }
+
+/* Traductions : type de document, facture, adresse */
+.tr-ligne { display: flex; gap: 10px; align-items: end; }
+.tr-ligne[hidden], .tr-qte[hidden] { display: none; }
+.tr-ligne .field { margin: 0; flex: 1; min-width: 0; }
+.tr-ligne select { width: 100%; }
+.tr-ligne .tr-qte { flex: 0 0 76px; }
+.trad-doc { display: grid; gap: 6px; }
+.trad-doc .tr-ligne { padding: 0 0 10px; }
+.tr-adresse { margin: 0; padding: 12px; border: 1px solid var(--rule); border-radius: 10px; overflow-wrap: anywhere; }
+.dv-delai { display: block; font-weight: 400; }
+.trad-iban { overflow-wrap: anywhere; }
+.trad-agence { margin-bottom: 14px; }
+.trad-agence > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 44px; cursor: pointer; }
+.trad-agence form { margin-top: 10px; }
+
+/* Simulation complète (administrateur) */
+.sim { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 2px; }
+.sim > li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; padding: 8px; border-radius: 12px; }
+.sim > li.ici { background: var(--accent-soft); padding: 12px 8px; }
+.sim p { margin: 0 0 6px; }
+.sim .sim-t { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; min-height: 28px; }
+.sim > li.ici .sim-t { margin-bottom: 6px; }
+.sim-n { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; font-size: .85rem; font-weight: 700; background: var(--surface, #fff); }
+.sim-n .icon, .sim-n svg { width: 16px; height: 16px; }
+.sim > li.fait .sim-n, .sim > li.ici .sim-n { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sim-role { display: inline-flex; align-items: center; gap: 5px; font-size: .85rem; font-weight: 700; color: var(--accent-ink); }
+.sim-role svg { width: 16px; height: 16px; }
+.sim-24 { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.sim-24 p { margin: 0 0 8px; }
+.sim-plus { margin-top: 16px; }
+.sim-plus summary { min-height: 44px; display: list-item; padding: 10px 0; cursor: pointer; color: var(--accent-ink); text-decoration: underline; text-underline-offset: 3px; }
+/* Dossiers à reprendre après 24 h */
+.relais { margin: 0 0 12px; padding: 12px 14px; border: 1px solid #8a5a00; border-radius: 14px; background: #fff8e8; }
+.relais h3 { margin: 0 0 6px; font-size: .95rem; display: flex; align-items: center; gap: 6px; }
+.relais ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.relais li { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; }
+.relais li > div { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+/* Conseiller choisi avec un QR code */
+.choix-badge { background: var(--accent-soft); color: var(--accent-ink); display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.choix-badge svg { width: 14px; height: 14px; flex: none; }
+.choix-rappel { margin-bottom: 14px; text-align: start; }
+.choix-rappel .linklike, .choix-suivi .linklike { min-height: 44px; text-align: start; }
+.choix-suivi { margin: 8px 16px; }
+.choix-liste li { flex-wrap: wrap; gap: 8px; }
+.choix-liste strong { min-width: 0; overflow-wrap: anywhere; }
+/* Traducteurs à payer : copier pour le virement */
+.trad-copier { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.trad-copier > .small { flex: 1 0 100%; }
+.trad-dus .dv-liste > li { flex-wrap: wrap; }

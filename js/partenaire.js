@@ -60,7 +60,7 @@ const Partenaire = (() => {
         ${ecrit ? `<form class="trad-ecrire" novalidate><label class="sr-only" for="paM">Message au traducteur</label><textarea id="paM" rows="2" maxlength="2000" placeholder="Écrire au traducteur…">${esc(brouillons.get(p.id) || "")}</textarea>${ERR}
           <div class="btn-row"><button class="btn btn-primary btn-sm">${ico("send")} Envoyer</button><label class="btn btn-ghost btn-sm" for="paF">${ico("paperclip")} Joindre un fichier</label></div>
           <input type="file" id="paF" accept="${Chat.files.ACCEPT_FICHIER}" hidden></form>
-          <p class="small muted" style="margin:8px 0 0">${p.statut === "invité" ? "Il verra vos messages quand il aura accepté l'invitation. " : ""}${Store.isGerant() ? "" : "Vous voyez vos messages et les réponses qui vous sont adressées ; votre gérant voit toute la discussion. "}Pour obtenir un prix sur le document d'un client, ouvrez son dossier et touchez « Faire traduire ».</p>` : ""}`;
+          <p class="small muted" style="margin:8px 0 0">${p.statut === "invité" ? "Il verra vos messages quand il aura accepté l'invitation. " : ""}${Store.isGerant() ? "" : "Vous voyez vos messages et les réponses qui vous sont adressées ; votre gérant voit toute la discussion. "}Pour obtenir un devis sur le document d'un client, ouvrez son dossier et touchez « Faire traduire ».</p>` : ""}`;
       lister(d);
       const f = d.querySelector("form"); if (!f) return;
       const z = f.querySelector("textarea"), fi = f.querySelector("#paF"), dire = (t) => { const e = f.querySelector("[data-err]"); e.textContent = t; e.hidden = !t; };
@@ -121,7 +121,7 @@ const Partenaire = (() => {
   function tarifs(p) {
     const l = TARIFS_TRAD.filter(t => p.tarifs?.[t.id]);
     return l.length ? `<ul class="dv-liste">${l.map(t => `<li><span>${esc(t.label)} <span class="small muted">(${esc(t.unite)})</span></span><span>${prix(p, t.id)}</span></li>`).join("")}</ul>
-      <p class="small muted" style="margin:8px 0 0">Prix à annoncer au client. ${p.delai_habituel ? "Délai habituel : " + esc(p.delai_habituel) + ". " : ""}Il confirme son prix pour chaque document.</p>`
+      <p class="small muted" style="margin:8px 0 0">Prix à annoncer au client. ${p.delai_habituel ? "Délai habituel : " + esc(p.delai_habituel) + ". " : ""}Il confirme son tarif pour chaque document.</p>`
       : `<p class="small muted" style="margin:0">Il ne les a pas encore indiqués.</p>`;
   }
 

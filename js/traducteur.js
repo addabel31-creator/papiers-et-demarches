@@ -37,26 +37,28 @@
   const voir = (r) => { $("[data-voir]", r).onchange = (e) => { $("#mot", r).type = e.target.checked ? "text" : "password"; }; };
 
   /* ---------- Qui nous sommes, comment ça marche ---------- */
-  const QUI = `<p>Papiers &amp; Démarches est une agence de Toulouse. Nous aidons les particuliers dans leurs démarches administratives : titre de séjour, état civil, permis, dossier à la CAF ou à la préfecture.</p>
-    <p>Il leur manque souvent une traduction assermentée. Nous recherchons des traducteurs vers qui orienter nos clients.</p>`;
+  const qui = (langue) => `<p>Papiers &amp; Démarches est une agence toulousaine. Nous accompagnons les particuliers dans leurs démarches administratives : titre de séjour, état civil, permis de conduire, dossiers CAF et préfecture.</p>
+    <p>Ces démarches demandent souvent une traduction assermentée. Nous recherchons des traducteurs français-${esc(langue.toLowerCase())} vers qui orienter nos clients.</p>`;
   const ETAPES = [
-    ["Vous recevez une demande", "Un e-mail vous prévient. Vous ouvrez le document dans votre espace, avec l'accord du client."],
-    ["Vous donnez votre prix et votre délai", "C'est vous qui fixez votre tarif. Vous pouvez aussi refuser."],
-    ["Le client paie, puis vous commencez", "Attendez la mention « Payée : vous pouvez commencer »."],
-    ["Vous déposez la traduction en PDF", "L'agence la relit et l'envoie au client."],
-    ["Vous nous envoyez votre facture", "Joignez-la dans la discussion avec l'agence. Vous êtes payé par virement."],
+    ["Vous recevez une demande", "Un e-mail vous prévient. Vous consultez le document dans votre espace."],
+    ["Vous confirmez votre tarif et votre délai", "Votre tarif s'affiche selon le type de document. Vous vérifiez, puis vous envoyez votre devis."],
+    ["Le client reçoit le devis", "Nous le lui transmettons et nous vous tenons informé de sa réponse."],
+    ["Vous traduisez après le paiement du client", "Votre espace affiche « Payée : vous pouvez commencer »."],
+    ["Vous déposez la traduction en PDF", "Nous la vérifions, puis nous l'envoyons au client."],
+    ["Vous facturez en un clic", "Votre facture est déjà remplie dans votre espace. Vous nous l'envoyez, vous la téléchargez pour vos dossiers et nous vous payons par virement."],
   ];
   const etapes = () => `<ol class="tr-cond">${ETAPES.map(([t, d]) => `<li><strong>${esc(t)}.</strong> ${esc(d)}</li>`).join("")}</ol>`;
 
   /* ---------- Lien reçu par e-mail ---------- */
   const CONDITIONS = [
-    "Vous êtes traducteur ou traductrice assermenté(e), inscrit(e) sur la liste d'une cour d'appel, et vous nous prévenez si cela change.",
-    "Vous fixez librement votre prix et votre délai pour chaque demande. Vous pouvez refuser une demande.",
-    "Vous commencez seulement quand la demande affiche « Payée : vous pouvez commencer ».",
-    "L'agence vous paie par virement, sur votre facture, une fois la traduction rendue. Elle facture au client votre prix, augmenté de sa commission.",
-    "Les documents sont confidentiels. Vous les utilisez seulement pour cette traduction, vous ne les transmettez à personne et vous supprimez vos copies une fois le travail terminé, sauf obligation légale.",
-    "Vous échangez avec l'agence, pas directement avec le client. L'original tamponné, s'il est demandé, est envoyé à l'agence.",
-    "Chacun peut arrêter le partenariat à tout moment. Les traductions déjà payées par le client sont terminées et réglées.",
+    "Vous êtes traducteur ou traductrice assermenté(e), inscrit(e) sur la liste d'une cour d'appel. Vous nous prévenez si votre situation change.",
+    "Vous fixez librement vos tarifs et vos délais. Une fois votre devis envoyé, le prix et le délai ne changent plus pour cette demande.",
+    "Vous commencez la traduction après le paiement du client.",
+    "Nous vous payons par virement, sur votre facture, une fois la traduction rendue et vérifiée.",
+    "Les documents sont confidentiels. Vous les utilisez uniquement pour la traduction, vous ne les transmettez à personne et vous supprimez vos copies une fois le travail terminé, sauf obligation légale de les conserver.",
+    "Tous les échanges passent par l'agence. Vous n'avez pas à contacter le client.",
+    "Si l'original tamponné est demandé, vous l'envoyez à l'adresse postale indiquée dans la demande.",
+    "Notre collaboration est sans engagement de durée : vous comme nous pouvons y mettre fin à tout moment. Si une traduction est déjà payée par le client, vous la terminez et nous vous la réglons.",
   ];
   async function lien(jeton) {
     let p;
@@ -68,8 +70,8 @@
     }
     mettre(`<form class="depot-card stack" novalidate><h1>${p.nouveau ? "Devenir partenaire" : "Nouveau mot de passe"}</h1>
       <p>Bonjour <strong>${esc(p.nom)}</strong>.${p.nouveau ? ` Voulez-vous devenir notre partenaire pour les traductions français – ${esc(p.langue.toLowerCase())} ?` : ""}</p>
-      ${p.nouveau ? `<h2>Qui sommes-nous ?</h2>${QUI}<h2>Comment ça se passe ?</h2>${etapes()}
-      <h2>Vos tarifs</h2><p>Une fois votre espace créé, vous pourrez indiquer vos prix habituels pour les documents les plus courants. Nous les regardons pour choisir à qui confier une traduction.</p>
+      ${p.nouveau ? `<h2>Qui sommes-nous ?</h2>${qui(p.langue)}<h2>Comment ça se passe ?</h2>${etapes()}
+      <h2>Vos tarifs</h2><p>Une fois votre espace créé, vous indiquerez vos tarifs pour les documents les plus courants : acte de naissance, acte de mariage, jugement de divorce, permis… Ils serviront ensuite à remplir vos devis automatiquement.</p>
       <h2>Les conditions</h2><ul class="tr-cond">${CONDITIONS.map(c => `<li>${esc(c)}</li>`).join("")}</ul>
       <label class="check"><input type="checkbox" id="ok"> <span>J'ai lu ces conditions et je les accepte</span></label>` : ""}
       <p>Votre identifiant : <strong>${esc(p.email)}</strong></p>${motDePasse(true)}${ERR}
@@ -105,12 +107,21 @@
 
   /* ---------- Les demandes ---------- */
   const ETATS = {
-    "à chiffrer": ["warn", "tag", "Prix à donner"], "chiffrée": ["warn", "hourglass", "Prix envoyé, en attente du client"],
+    "à chiffrer": ["warn", "tag", "Devis à confirmer"], "chiffrée": ["warn", "hourglass", "Devis envoyé, en attente de la réponse du client"],
     "commandée": ["ok", "circle-check", "Payée : vous pouvez commencer"], "en cours": ["ok", "pen-line", "En cours"],
-    "faite": ["ok", "file-check", "Déposée, relue par l'agence"], "terminée": ["ok", "circle-check", "Terminée"],
-    "annulée": ["muted", "circle-x", "Annulée"], "refusée": ["muted", "circle-x", "Vous avez refusé"],
+    "faite": ["ok", "file-check", "Déposée, en cours de vérification"], "terminée": ["ok", "circle-check", "Terminée"],
+    "annulée": ["muted", "circle-x", "Sans suite"], "refusée": ["muted", "circle-x", "Sans suite"],
   };
   const ouverts = new Set();
+  let compte = {}; // tarifs, délai habituel et coordonnées de facturation de la personne connectée
+  // Type de document et nombre de pages : le tarif de la personne se remplit tout seul
+  const ligne = (id, l, n) => { const u = TARIFS_TRAD.find(x => x.id === l.type); return `<div class="tr-ligne"><div class="field"><label for="y-${id}-${n}">Type de document</label><select id="y-${id}-${n}" data-type><option value="">Choisir…</option>${TARIFS_TRAD.map(x => `<option value="${x.id}" ${x.id === l.type ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></div>
+    <div class="field tr-qte" ${u?.unite === "la page" ? "" : "hidden"}><label for="q-${id}-${n}">Pages</label><input id="q-${id}-${n}" data-qte inputmode="numeric" maxlength="3" autocomplete="off" value="${esc(l.qte || 1)}"></div></div>`; };
+  const total = (ls) => ls.length && ls.every(l => compte.tarifs?.[l.type]) ? ls.reduce((s, l) => s + compte.tarifs[l.type] * l.qte, 0) : 0;
+  const devis = (t, id) => { const ls = t.lignes?.length ? t.lignes : [{ type: "", qte: 1 }], v = total(ls); return `<form class="tr-form" data-prix novalidate>${ls.map((l, n) => ligne(id, l, n)).join("")}
+        <div class="field"><label for="p-${id}">Votre tarif en euros, taxes comprises</label><input id="p-${id}" inputmode="decimal" autocomplete="off" value="${v ? montant(v) : ""}" placeholder="Ex. : 40"><p class="small muted" data-dapres style="margin:4px 0 0">${v ? "D'après vos tarifs." : ""}</p></div>
+        <div class="field"><label for="l-${id}">Votre délai après le paiement</label><input id="l-${id}" maxlength="120" autocomplete="off" placeholder="Ex. : 3 jours ouvrés" value="${esc(compte.delai_habituel || "")}"></div>
+        <button class="btn btn-primary">${ico("send")} Envoyer mon devis</button></form>`; };
   function fiche(t) {
     const [cls, icone, texte] = ETATS[t.statut] || ["muted", "info", t.statut], id = esc(t.id);
     const travail = ["commandée", "en cours"].includes(t.statut), ferme = ["annulée", "refusée"].includes(t.statut);
@@ -118,11 +129,11 @@
       <div><h3>Demande n° ${esc(t.numero)}</h3><span class="small muted">Français – ${esc(t.langue.toLowerCase())} · reçue le ${esc(quand(t.created_at))} · suivie par ${esc(t.contact)}</span></div>
       <span class="pay-state ${cls}">${ico(icone)} ${esc(texte)}</span>
       ${t.precisions ? `<p style="margin:0"><strong>Précisions :</strong> ${esc(t.precisions)}</p>` : ""}
-      ${t.prix_cents ? `<p style="margin:0">Votre prix : <strong>${euros(t.prix_cents)}</strong> · délai : ${esc(t.delai)}${t.paye_at ? ` · <strong>réglé le ${esc(quand(t.paye_at))}</strong>` : ""}</p>` : ""}
+      ${t.prix_cents ? `<p style="margin:0">Votre tarif : <strong>${euros(t.prix_cents)}</strong> · délai : ${esc(t.delai)}${t.paye_at ? ` · <strong>réglé le ${esc(quand(t.paye_at))}</strong>` : ""}</p>` : ""}
       ${t.documents.length ? `<ul class="tr-docs">${t.documents.map((d, n) => `<li><span>${ico("file-text")} ${esc(d.name)}${d.pages ? ` <span class="small muted">(${esc(d.pages)} page${d.pages > 1 ? "s" : ""})</span>` : ""}</span><span class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-doc="${n}">${ico("eye")} Voir</button>${travail || t.statut === "faite" ? `<button type="button" class="btn btn-ghost btn-sm" data-tel="${n}">${ico("download")} Télécharger</button>` : ""}</span></li>`).join("")}</ul>` : ""}
-      ${t.statut === "à chiffrer" ? `<form class="tr-form" data-prix novalidate><div class="field"><label for="p-${id}">Votre prix en euros, taxes comprises</label><input id="p-${id}" inputmode="decimal" autocomplete="off" placeholder="Ex. : 40"></div>
-        <div class="field"><label for="l-${id}">Votre délai après le paiement</label><input id="l-${id}" maxlength="120" autocomplete="off" placeholder="Ex. : 3 jours ouvrés"></div>
-        <div class="btn-row"><button class="btn btn-primary">${ico("send")} Envoyer mon prix</button><button type="button" class="btn btn-ghost" data-refus>Je ne suis pas disponible</button></div></form>` : ""}
+      ${t.adresse_envoi ? `<p class="tr-adresse"><strong>${ico("mail")} Original tamponné à envoyer à :</strong><br>${esc(t.adresse_envoi).replace(/\n/g, "<br>")}</p>` : ""}
+      ${t.statut === "à chiffrer" ? devis(t, id) : ""}
+      ${t.facture ? `<button type="button" class="btn btn-ghost" data-facture>${ico("file-text")} Voir ma facture ${esc(t.facture.numero)}</button><button type="button" class="btn btn-primary" data-facpdf>${ico("download")} Télécharger ma facture (PDF)</button>` : t.statut === "terminée" ? `<button type="button" class="btn btn-primary" data-facturer>${ico("receipt-text")} Facturer ma prestation (${euros(t.prix_cents)})</button>` : ""}
       ${t.statut === "commandée" ? `<button type="button" class="btn btn-ghost" data-commencer>${ico("pen-line")} Je commence</button>` : ""}
       ${travail ? `<label class="btn btn-primary" for="f-${id}">${ico("upload")} Déposer la traduction (PDF)</label><input type="file" id="f-${id}" accept="application/pdf,.pdf" data-fichier hidden>` : ""}
       ${ERR}
@@ -143,10 +154,23 @@
   function tarifs(d) {
     const n = Object.keys(d.tarifs || {}).length;
     return `<details class="card tr-plus" id="tarifs" data-cle="tarifs" ${ouverts.has("tarifs") ? "open" : ""}><summary>${ico("tag")} Mes tarifs habituels${n ? ` (${n})` : ""}</summary>
-      <form class="stack" novalidate><p class="small muted">En euros, taxes comprises. Laissez vide ce que vous ne faites pas. Vous confirmez toujours votre prix pour chaque demande.</p>
+      <form class="stack" novalidate><p class="small muted">En euros, taxes comprises. Laissez vide ce que vous ne faites pas. Ces tarifs remplissent vos devis automatiquement.</p>
       <ul class="tr-tarifs">${TARIFS_TRAD.map(t => `<li><label for="t-${t.id}">${esc(t.label)} <span class="small muted">${esc(t.unite)}</span></label><span class="tr-euro"><input id="t-${t.id}" data-t="${t.id}" inputmode="decimal" autocomplete="off" maxlength="8" value="${d.tarifs?.[t.id] ? montant(d.tarifs[t.id]) : ""}"> €</span></li>`).join("")}</ul>
       <div class="field"><label for="tdelai">Votre délai habituel</label><input id="tdelai" maxlength="120" autocomplete="off" placeholder="Ex. : 3 jours ouvrés" value="${esc(d.delai_habituel || "")}"></div>${ERR}
       <button class="btn btn-primary">${ico("save")} Enregistrer mes tarifs</button></form></details>`;
+  }
+  function facturation(f = {}) {
+    const c = (id, label, v, plus = "") => `<div class="field"><label for="${id}">${label}</label><input id="${id}" autocomplete="off" value="${esc(v || "")}" ${plus}></div>`;
+    return `<details class="card tr-plus" id="facturation" data-cle="facturation" ${ouverts.has("facturation") ? "open" : ""}><summary>${ico("receipt-text")} Mes coordonnées de facturation${f.iban ? "" : " (à compléter)"}</summary>
+      <form class="stack" novalidate><p class="small muted">À remplir une seule fois. Elles apparaissent sur vos factures et servent à vous payer.</p>
+      ${TEST ? `<button type="button" class="btn btn-ghost btn-sm" data-exemple>${ico("flask-conical")} Remplir avec un exemple</button>` : ""}
+      ${c("fn", "Nom ou entreprise", f.nom, `maxlength="120"`)}
+      <div class="field"><label for="fa">Adresse complète</label><textarea id="fa" rows="3" maxlength="300">${esc(f.adresse || "")}</textarea></div>
+      ${c("fs", "SIRET (14 chiffres)", f.siret, `inputmode="numeric" maxlength="20"`)}
+      <fieldset class="trad-choix"><legend>TVA</legend><label class="check"><input type="radio" name="tva" value="non" ${f.tva ? "" : "checked"}> <span>Je ne facture pas la TVA (article 293 B)</span></label><label class="check"><input type="radio" name="tva" value="oui" ${f.tva ? "checked" : ""}> <span>Je facture la TVA à 20 %, comprise dans mes tarifs</span></label></fieldset>
+      <div data-numtva ${f.tva ? "" : "hidden"}>${c("ft", "Numéro de TVA", f.num_tva, `maxlength="20" autocapitalize="characters"`)}</div>
+      ${c("fc", "Titulaire du compte bancaire", f.titulaire, `maxlength="120"`)}${c("fi", "IBAN", f.iban ? FactureTrad.iban(f.iban) : "", `maxlength="42" autocapitalize="characters"`)}${ERR}
+      <button class="btn btn-primary">${ico("save")} Enregistrer</button></form></details>`;
   }
   const vu = () => { try { return localStorage.getItem("pd-trad-aide") === "1"; } catch { return true; } };
   // Ouvert à la première visite, replié ensuite
@@ -166,6 +190,15 @@
       if (!Object.keys(t).length) throw new Error("Indiquez au moins un prix.");
       await appel("tarifs", { tarifs: t, delai: $("#tdelai", ft).value.trim() });
       ouverts.delete("tarifs"); await espace(true); annoncer("Vos tarifs sont enregistrés.");
+    });
+    const ff = $("#facturation form");
+    $$("[name=tva]", ff).forEach(x => x.onchange = () => { $("[data-numtva]", ff).hidden = $("[name=tva]:checked", ff).value !== "oui"; ff.dataset.modifie = "1"; });
+    const ex = $("[data-exemple]", ff);
+    if (ex) ex.onclick = () => Object.entries({ fn: "Traducteur TEST", fa: "1 rue de l'Essai\n31000 Toulouse", fs: "12345678901234", fc: "Traducteur TEST", fi: "FR76 3000 6000 0112 3456 7890 189" }).forEach(([k, v]) => { $("#" + k, ff).value = v; });
+    ff.onsubmit = envoi(ff, async () => {
+      const v = (s) => $("#" + s, ff).value.trim();
+      await appel("facturation", { facturation: { nom: v("fn"), adresse: v("fa"), siret: v("fs"), tva: $("[name=tva]:checked", ff).value === "oui", num_tva: v("ft"), titulaire: v("fc"), iban: v("fi") } });
+      ouverts.delete("facturation"); await espace(true); annoncer("Vos coordonnées de facturation sont enregistrées.");
     });
     const r = $("#discussion"), fd = $("form", r), fi = $("#df", r), ul = $(".trad-msgs", r); ul.scrollTop = ul.scrollHeight;
     const da = $("#da", fd); if (da) da.onchange = () => { pourQui = da.value; };
@@ -190,14 +223,16 @@
   const annoncer = (t) => { const p = $("[data-info]"); p.textContent = t; p.hidden = false; p.scrollIntoView({ block: "center" }); };
 
   const RANG = { "commandée": 0, "en cours": 0, "à chiffrer": 0, "chiffrée": 1, "faite": 1 };
+  const rang = (t) => t.statut === "terminée" && !t.facture && !t.paye_at ? 0 : RANG[t.statut] ?? 2; // une facture reste à faire
   let charge = null; // dernière liste reçue, pour ne redessiner que si quelque chose a changé
   function dessiner(d) {
-    const g = (n) => d.demandes.filter(t => (RANG[t.statut] ?? 2) === n);
+    compte = d;
+    const g = (n) => d.demandes.filter(t => rang(t) === n);
     const partie = (titre, xs) => xs.length ? `<h2>${titre} (${xs.length})</h2><div class="tr-liste">${xs.map(fiche).join("")}</div>` : "";
     mettre(`<div class="tr-tete"><h1>Bonjour ${esc(d.nom)}</h1><button type="button" class="btn btn-ghost btn-sm" data-sortir>${ico("log-out")} Se déconnecter</button></div><p class="dv-msg ok" role="status" data-info hidden></p>
-      ${Object.keys(d.tarifs || {}).length ? "" : `<div class="card tr-nudge"><p style="margin:0"><strong>Indiquez vos tarifs habituels.</strong> Nous saurons plus vite quelles traductions vous confier.</p><button type="button" class="btn btn-primary btn-sm" data-vers-tarifs>${ico("tag")} Donner mes tarifs</button></div>`}
+      ${Object.keys(d.tarifs || {}).length ? "" : `<div class="card tr-nudge"><p style="margin:0"><strong>Indiquez vos tarifs habituels.</strong> Vos devis se rempliront ensuite tout seuls.</p><button type="button" class="btn btn-primary btn-sm" data-vers-tarifs>${ico("tag")} Donner mes tarifs</button></div>`}
       ${d.demandes.length ? partie("À faire", g(0)) + partie("En attente", g(1)) + partie("Terminées", g(2)) : `<div class="depot-card"><p style="margin:0"><strong>Aucune demande pour l'instant.</strong><br>Vous recevrez un e-mail dès qu'un document vous attend.</p></div>`}
-      <div class="tr-liste" style="margin-top:22px">${discussion(d.discussion || [], d.a_qui)}${tarifs(d)}${aide()}</div>`);
+      <div class="tr-liste" style="margin-top:22px">${discussion(d.discussion || [], d.a_qui)}${tarifs(d)}${facturation(d.facturation)}${aide()}</div>`);
     brancherPlus();
     $("[data-sortir]").onclick = async () => { await sb.auth.signOut({ scope: "local" }); charge = null; connexion(); };
     $$(".tr-dem[data-id]").forEach(brancher);
@@ -215,15 +250,33 @@
     $$("[data-tel]", r).forEach(b => b.onclick = envoi(r, async () => { const { url } = await appel("doc", { id, n: +b.dataset.tel, telecharger: true }); location.href = url; }));
     const fp = $("[data-prix]", r);
     if (fp) {
+      const lignes = () => $$(".tr-ligne", fp).map(x => ({ type: $("[data-type]", x).value, qte: $(".tr-qte", x).hidden ? 1 : parseInt($("[data-qte]", x).value, 10) || 0 }));
+      const calcul = () => {
+        fp.dataset.modifie = "1";
+        $$(".tr-ligne", fp).forEach(x => { $(".tr-qte", x).hidden = TARIFS_TRAD.find(y => y.id === $("[data-type]", x).value)?.unite !== "la page"; });
+        const v = total(lignes()); val("p").value = v ? montant(v) : ""; $("[data-dapres]", fp).textContent = v ? "D'après vos tarifs." : "";
+      };
+      $$("[data-type]", fp).forEach(x => x.onchange = calcul); $$("[data-qte]", fp).forEach(x => x.oninput = calcul);
+      val("p").oninput = () => { $("[data-dapres]", fp).textContent = ""; };
       fp.onsubmit = envoi(r, async () => {
-        const v = val("p").value.replace(/\s|€/g, "").replace(",", "."), cents = Math.round(parseFloat(v) * 100), delai = val("l").value.trim();
-        if (!/^\d+(\.\d{1,2})?$/.test(v) || cents < 100 || cents > 500000) throw new Error("Écrivez un prix entre 1 € et 5 000 €.");
+        const ls = lignes(), v = val("p").value.replace(/\s|€/g, "").replace(",", "."), cents = Math.round(parseFloat(v) * 100), delai = val("l").value.trim();
+        if (ls.some(l => !l.type)) throw new Error("Choisissez le type de document.");
+        if (ls.some(l => !(l.qte >= 1 && l.qte <= 200))) throw new Error("Indiquez le nombre de pages.");
+        if (!/^\d+(\.\d{1,2})?$/.test(v) || cents < 100 || cents > 500000) throw new Error("Écrivez un tarif entre 1 € et 5 000 €.");
         if (!delai) throw new Error("Indiquez votre délai.");
-        if (!confirm(`Envoyer ce prix : ${euros(cents)}, délai : ${delai} ? Il ne pourra plus être modifié.`)) return;
-        await fait("prix", () => ({ cents, delai }))();
+        if (!confirm(`${FactureTrad.detail(ls)}\n${euros(cents)}, délai : ${delai}\n\nEnvoyer ce devis ?`)) return;
+        await fait("prix", () => ({ cents, delai, lignes: ls }))();
       });
-      $("[data-refus]", r).onclick = envoi(r, async () => { if (confirm("Refuser cette demande ?")) await fait("refuser")(); });
     }
+    const dem = () => compte.demandes.find(t => t.id === id);
+    const vf = $("[data-facture]", r); if (vf) vf.onclick = () => { if (!FactureTrad.ouvrir(dem().facture)) dire(r, "Votre navigateur bloque la fenêtre : autorisez-la, puis réessayez."); };
+    const fp2 = $("[data-facpdf]", r); if (fp2) fp2.onclick = () => { if (!FactureTrad.telecharger(dem().facture)) dire(r, "Votre navigateur bloque la fenêtre : autorisez-la, puis réessayez."); };
+    const fa = $("[data-facturer]", r);
+    if (fa) fa.onclick = envoi(r, async () => {
+      if (!compte.facturation?.iban) { const f = $("#facturation"); f.open = true; f.scrollIntoView(); throw new Error("Complétez d'abord vos coordonnées de facturation, plus bas dans la page."); }
+      if (!confirm(`Envoyer votre facture de ${euros(dem().prix_cents)} à l'agence ? Elle ne pourra plus être modifiée.`)) return;
+      await fait("facturer")(); annoncer("Votre facture est envoyée à l'agence. Elle reste ici : vous pouvez la télécharger quand vous voulez.");
+    });
     const c = $("[data-commencer]", r); if (c) c.onclick = envoi(r, fait("commencer"));
     const fe = $("[data-ecrire]", r); if (fe) fe.onsubmit = envoi(r, async () => { const body = val("m").value.trim(); if (!body) throw new Error("Écrivez votre message."); await fait("ecrire", () => ({ body }))(); });
     const fi = $("[data-fichier]", r);
@@ -258,7 +311,7 @@
     if (premier && /^#[0-9a-f-]{36}$/.test(location.hash)) document.getElementById("d-" + location.hash.slice(1))?.scrollIntoView();
   }
   // Mise à jour toute seule, sauf si quelque chose est en train d'être écrit ou envoyé
-  const occupe = () => !charge || document.hidden || $$("input:not([type=file]), textarea").some(x => x.value !== x.defaultValue || x === document.activeElement) || $$("button").some(b => b.disabled);
+  const occupe = () => !charge || document.hidden || $$("input:not([type=file]), textarea").some(x => x.value !== x.defaultValue || x === document.activeElement) || !!$("[data-modifie]") || $$("button").some(b => b.disabled);
   const rafraichir = () => { if (!occupe()) espace(); };
   setInterval(rafraichir, 60000);
   document.addEventListener("visibilitychange", rafraichir);

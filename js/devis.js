@@ -38,15 +38,17 @@ const Devis = (() => {
     const v = c.devis?.[m.devis_id];
     if (!v) return `<div class="msg-bubble" translate="no">${esc(m.body)}</div>`;
     const staff = staffView && !c.readOnly;
-    const lignes = (v.lignes || []).map(l => `<li><span>${esc(l.libelle)}${staffView && l.source === "accord" ? ` <span class="small muted">(accord de ${esc(l.accord_par || "")})</span>` : ""}</span><strong>${euros(l.prix_cents)}</strong></li>`).join("");
+    const lignes = (v.lignes || []).map(l => `<li><span>${esc(l.libelle)}${staffView && l.source === "accord" ? ` <span class="small muted">(accord de ${esc(l.accord_par || "")})</span>` : ""}${l.delai ? `<span class="small muted dv-delai"><span>Délai après votre paiement, indiqué par le traducteur :</span> <span>${esc(l.delai)}</span></span>` : ""}</span><strong>${euros(l.prix_cents)}</strong></li>`).join("");
     let etat = "", acts = "";
     if (v.statut === "accepté") etat = `<span class="pay-state ok">${ico("circle-check")} Accepté le ${esc(jour(v.accepte_at))}</span>`;
+    else if (v.refuse_at) etat = `<span class="pay-state muted">${ico("circle-x")} ${staffView ? "Refusé par le client le " + esc(jour(v.refuse_at)) : "Vous avez refusé ce devis"}</span>`;
     else if (v.statut === "annulé") etat = `<span class="pay-state muted">${ico("circle-x")} Devis retiré</span>`;
     else {
       etat = `<span class="pay-state warn">${ico("clock")} ${staffView ? "En attente de l'accord du client" : "En attente de votre accord"}</span>`;
       if (staff) acts = `<button type="button" class="btn btn-ghost btn-sm danger" data-devis-annuler="${esc(v.id)}">${ico("x")} Retirer le devis</button>`;
       else if (!staffView) acts = `<label class="pay-accept"><input type="checkbox" data-devis-ok="${esc(v.id)}"> <span>J'accepte ce devis. Je demande que mon conseiller commence le travail dès mon paiement, et j'accepte qu'<strong>une fois le travail commencé, je ne puisse plus me rétracter ni être remboursé</strong>.</span></label>
-        <button type="button" class="btn btn-primary" data-devis-accepter="${esc(v.id)}" disabled>${ico("check")} Accepter le devis</button>`;
+        <button type="button" class="btn btn-primary" data-devis-accepter="${esc(v.id)}" disabled>${ico("check")} Accepter le devis</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-devis-refuser="${esc(v.id)}">Refuser le devis</button>`;
     }
     return `<div class="pay-card devis-card ${v.statut === "accepté" ? "paid" : ""}">
       <span class="pay-kind small">${ico("file-text")} Devis</span>
@@ -91,6 +93,13 @@ const Devis = (() => {
       if (error) { toast(error.message.includes("fermée") ? "Cette conversation est fermée" : "Acceptation impossible, réessayez"); b.disabled = false; return; }
       toast("Devis accepté : vous pouvez maintenant le payer");
       await reload(true);
+    });
+    root.querySelectorAll("[data-devis-refuser]").forEach(b => b.onclick = async () => {
+      if (!confirm("Refuser ce devis ? Vous ne payez rien.")) return;
+      b.disabled = true;
+      const { error } = await sb.rpc("devis_refuser", { p_id: b.dataset.devisRefuser });
+      if (error) { toast(error.code === "P0001" ? error.message : "Refus impossible, réessayez"); b.disabled = false; return; }
+      toast("Devis refusé : votre conseiller est prévenu"); await reload(true);
     });
     root.querySelectorAll("[data-devis-annuler]").forEach(b => b.onclick = async () => {
       if (!confirm("Retirer ce devis ? Le client ne pourra plus l'accepter.")) return;
@@ -146,7 +155,7 @@ const Devis = (() => {
     const devisVif = (t) => ["envoyé", "accepté"].includes(c.devis?.[t.devis_id]?.statut);
     const trads = (c.traductions || []).filter(t => t.statut === "chiffrée" && !devisVif(t));
     const items = [
-      ...trads.map(t => ({ t: "trad", id: t.id, libelle: `Traduction assermentée (${t.langue.toLowerCase()})`, cents: t.client_cents, cat: "__accord", note: `prix du traducteur, délai : ${t.delai}` })),
+      ...trads.map(t => ({ t: "trad", id: t.id, libelle: `Traduction assermentée (${t.langue.toLowerCase()})`, cents: t.client_cents, cat: "__accord", note: `prix pour le client, délai : ${t.delai}` })),
       ...accords.map(d => ({ t: "accord", id: d.id, libelle: d.libelle, cents: d.prix_cents, cat: "__accord", note: `accord de ${prenom(d.repondu_par)}` })),
       ...DEMARCHES.map(d => ({ t: "dem", id: d.id, libelle: d.title, cents: Math.round((Store.demPrice(d, "complet") || 0) * 100), cat: d.cat })).filter(x => x.cents >= 100),
       ...liste.filter(a => a.actif).map(a => ({ t: "autre", id: a.id, libelle: a.libelle, cents: a.prix_cents, cat: a.cat })),

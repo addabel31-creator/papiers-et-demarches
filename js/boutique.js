@@ -63,6 +63,7 @@ const Boutique = (() => {
       pane.innerHTML = `<div class="card">
         <div class="dep-head"><h2 style="margin:0">${ico("store")} Dépôts en boutique</h2>
           <span class="dep-head-acts"><a class="btn btn-ghost btn-sm" href="../depot/affiche.html" target="_blank" rel="noopener">${ico("printer")} Imprimer le QR code A4</a>
+          <button type="button" class="btn btn-ghost btn-sm" data-choix-qr>${ico("qr-code")} ${gerant ? "QR code de chaque conseiller" : "Mon QR code"}</button>
           ${gerant ? `<button type="button" class="btn btn-ghost btn-sm danger" data-dep-del-all>${ico("trash-2")} Tout effacer les dépôts</button>` : ""}</span></div>
         ${gerant ? `<p class="small muted" style="margin:0 0 10px">Gérant : vous seul pouvez effacer. Cochez des dépôts ou des documents, puis « Effacer la sélection », ou « Tout effacer les dépôts » pour tout en une fois. Effacement définitif, sans retour possible.</p>
         <div class="sel-bar"><label class="sel-check"><input type="checkbox" data-sel-all> Tout cocher (dépôts affichés)</label>
@@ -298,6 +299,7 @@ const Boutique = (() => {
         draw(true);
       });
       // Gérant seulement : TOUT effacer (tous les dépôts, à traiter et traités, photos et PDF)
+      const qrc = pane.querySelector("[data-choix-qr]"); if (qrc) qrc.onclick = () => Choix.affiches();
       const delAll = pane.querySelector("[data-dep-del-all]");
       if (delAll) delAll.onclick = async () => {
         if (!confirm("ATTENTION : effacer TOUS les dépôts en boutique ?\n\nToutes les photos et tous les PDF envoyés par les clients (à traiter et traités) seront supprimés définitivement, pour toute l'équipe.\n\nEnregistrez d'abord ce dont vous avez besoin.")) return;

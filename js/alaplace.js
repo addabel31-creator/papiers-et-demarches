@@ -14,7 +14,7 @@ const Place = (() => {
   if (!v?.id) v = null;
 
   // Appels qui ne font que lire
-  const LIRE = /^\/rest\/v1\/rpc\/(staff_directory|staff_counts|site_etat|taken_slots|chat_owner_name|team_unread|staff_login_status)$|^\/storage\/v1\/object\/(sign|list)\//;
+  const LIRE = /^\/rest\/v1\/rpc\/(staff_directory|conseiller_lien|staff_counts|site_etat|taken_slots|chat_owner_name|team_unread|staff_login_status)$|^\/storage\/v1\/object\/(sign|list)\//;
   // Appels automatiques : refusés aussi, mais sans message
   const SILENCE = /\/rpc\/(client_mark_seen|alertes_vu|chat_seen|save_push|remove_push|team_mark_read|payment_refund_watch)$|\/functions\/v1\/(traduire|paiement|appareil)$/;
   // Compte : seuls le maintien de la connexion et la déconnexion passent (jamais un changement de mot de passe ou d'e-mail)

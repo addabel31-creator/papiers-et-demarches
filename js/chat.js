@@ -53,7 +53,7 @@ const Chat = (() => {
     return c ? { clientLang, ...c, messages: m || [], payments: Object.fromEntries((pay || []).map(x => [x.id, x])), cvForms: Object.fromEntries((cvs || []).map(x => [x.id, x])), callOffers: Object.fromEntries((calls || []).map(x => [x.id, x])), devis: Object.fromEntries((dvs || []).map(x => [x.id, x])), demandesTarif: dts || [], traductions: trs || [] } : null;
   }
   async function request(topic, question) {
-    const { data, error } = await sb.from("chats").insert({ client: Store.s.user, topic, question }).select().single();
+    const { data, error } = await sb.from("chats").insert({ client: Store.s.user, topic, question, ...(Choix.lire() ? { choix: Choix.lire().code } : {}) }).select().single();
     fail(error, "La demande n'a pas pu être envoyée, réessayez"); return data;
   }
   async function send(chatId, body) {
@@ -196,6 +196,11 @@ const Chat = (() => {
     fail(error, error?.message?.includes("Montant") ? "Montant entre 1 € et 10 000 €" : "La demande de paiement n'a pas pu être envoyée");
   }
   async function payNow(paymentId) {
+    if (Store.me()?.test) { // client de test : la base note le paiement, aucun argent ne bouge
+      const { error } = await sb.rpc("test_payer", { p_id: paymentId });
+      if (error) throw new Error("La simulation du paiement n'a pas abouti");
+      toast("Paiement simulé : aucun argent n'a bougé"); return true;
+    }
     const { data, error } = await sb.functions.invoke("paiement", { body: { payment_id: paymentId, accepte: true } });
     if (error || (!data?.url && !data?.paye)) {
       let msg = "Le paiement n'a pas pu démarrer, réessayez";
@@ -233,7 +238,7 @@ const Chat = (() => {
       if (staff) acts.push(`<button type="button" class="btn btn-ghost btn-sm danger" data-paycancel="${esc(p.id)}">${ico("x")} Annuler la demande</button>`);
       else acts.push(`<details class="pay-cond"><summary>Conditions de remboursement</summary>${CONDITIONS}</details>
         <label class="pay-accept"><input type="checkbox" data-payok="${esc(p.id)}"> <span>J'ai lu les conditions de remboursement. Je demande que mon conseiller commence le travail, et j'accepte qu'<strong>une fois le travail commencé, aucun remboursement ne soit possible</strong>.</span></label>
-        <button type="button" class="btn btn-primary" data-paynow="${esc(p.id)}" disabled>${ico("credit-card")} Payer ${euros(p.amount_cents)}</button>
+        <button type="button" class="btn btn-primary" data-paynow="${esc(p.id)}" disabled>${ico("credit-card")} ${Store.me()?.test ? "Payer (simulation)" : "Payer"} ${euros(p.amount_cents)}</button>
         <span class="small muted pay-safe">${ico("lock")} Paiement par carte bancaire, sécurisé par Stripe.</span>`);
     }
     if (paid && p.receipt_url) acts.push(`<a class="btn btn-ghost btn-sm" href="${esc(p.receipt_url)}" target="_blank" rel="noopener">${ico("receipt")} ${staffView ? "Voir le reçu" : "Voir mon reçu"}</a>`);
@@ -308,7 +313,7 @@ const Chat = (() => {
     root.querySelectorAll("[data-refundgo]").forEach(a => a.addEventListener("click", () => { sb.rpc("payment_refund_watch", { p_id: a.dataset.refundgo }).then(() => {}, () => {}); }));
     root.querySelectorAll("[data-paynow]").forEach(b => b.onclick = async () => {
       b.disabled = true; const t = b.innerHTML; b.innerHTML = `${ico("loader")} Ouverture du paiement…`;
-      try { await payNow(b.dataset.paynow); } catch (e) { toast(e.message); b.disabled = false; b.innerHTML = t; }
+      try { if (await payNow(b.dataset.paynow)) reload(false); } catch (e) { toast(e.message); b.disabled = false; b.innerHTML = t; }
     });
     root.querySelectorAll("[data-paycancel]").forEach(b => b.onclick = async () => {
       if (!confirm("Annuler cette demande de paiement ? Le client ne pourra plus la payer.")) return;
@@ -840,10 +845,10 @@ const Chat = (() => {
       const choisi = topicFromQuery(sujet);
       el.innerHTML = shell(`<div class="card chat-gate">
         <span class="tile-ico">${ico("message-circle")}</span>
-        <h2>${choisi ? esc(choisi) : "Écrire à un conseiller"}</h2>
+        <h2>${choisi ? esc(choisi) : "Écrire à un conseiller"}</h2>${Choix.rappel()}
         <form class="stack" id="magicForm" novalidate style="text-align:left">${magicFormHTML()}</form>
 </div>`);
-      wireMagicForm(el, "chat");
+      wireMagicForm(el, "chat"); Choix.brancherRappel(el);
       return;
     }
     if (ESPACE === "conseiller" && !opts.embedded) { location.replace("#/admin/chat"); return; }
@@ -871,7 +876,7 @@ const Chat = (() => {
     // (une conversation par sujet, pour que le conseiller sache toujours pourquoi le client vient)
     if (!id && wantedTopic) id = chats.find(c => c.status !== "fermé" && c.topic === wantedTopic)?.id || "nouveau";
     // Pas de sujet : la conversation en cours, sinon une nouvelle demande
-    if (!id) id = active ? active.id : "nouveau";
+    if (!id) id = active && !Choix.vientDuCode() ? active.id : "nouveau";
 
     if (id === "nouveau") return newRequest(el, shell, chats, wantedTopic, opts);
     return conversation(el, shell, id, chats, opts);
@@ -910,7 +915,8 @@ const Chat = (() => {
         corps = `<h2 class="guide-q">C'est à quel sujet ?</h2>
           <div class="tiles">${TOPICS().map(t => tile("data-topic", t.id, t.icon, t.label)).join("")}</div>`;
       }
-      el.innerHTML = shell(`${pastList(chats, null, "#/chat/", true)}<div class="card chat-new">${corps}</div>`);
+      el.innerHTML = shell(`${pastList(chats, null, "#/chat/", true)}<div class="card chat-new">${Choix.rappel()}${corps}</div>`);
+      Choix.brancherRappel(el);
       el.querySelectorAll("[data-topic]").forEach(b => b.onclick = () => {
         const t = TOPICS().find(x => x.id === b.dataset.topic);
         const aDesDemarches = typeof DEMARCHES !== "undefined" && DEMARCHES.some(d => d.cat === t.id);
@@ -951,17 +957,26 @@ const Chat = (() => {
       let c;
       try { c = await get(id); } catch (e) { toast(e.message); return; }
       if (!c) { el.innerHTML = shell(`<div class="notice">${ico("circle-help")}<p>Conversation introuvable. <a href="#/chat">Retour</a></p></div>`); return; }
-      const adv = c.owner ? (await sb.rpc("chat_owner_name", { p_chat: c.id })).data?.[0] : null;
+      const [adv, choix] = await Promise.all([c.owner ? sb.rpc("chat_owner_name", { p_chat: c.id }).then(r => r.data?.[0]) : null, c.choisi && c.status !== "fermé" ? sb.rpc("chat_choix", { p_chat: c.id }).then(r => r.data) : null]);
       const keep = el.querySelector("#chatInput")?.value || "", back = holdScroll(el);
       el.innerHTML = shell(`<div class="card chat-box">
           <div class="chat-head"><div><strong>${esc(c.topic)}</strong><span class="small muted">Commencée ${when(c.created_at).toLowerCase()}</span>${adv ? `<span class="small chat-adviser">${ico("user-round-check")} Votre ${adv.gender === "f" ? "conseillère" : "conseiller"} : <strong>${esc(adv.first_name)}</strong></span>` : ""}</div>${badge(c.status)}</div>
           ${c.status !== "fermé" && typeof Alertes !== "undefined" ? Alertes.card() : ""}
+          ${choix ? `<p class="small choix-suivi">${c.owner ? "" : `<span>Votre demande est envoyée à :</span> <strong translate="no">${esc(choix)}</strong><br>`}<button type="button" class="linklike" data-autre-conseiller>Demander un autre conseiller</button></p>` : ""}
           ${choixLangue()}
           ${thread(c, false)}
           ${composer(c, false)}
         </div>${pastList(chats, c.id, "#/chat/")}`);
       const ta = el.querySelector("#chatInput"); if (ta && keep) ta.value = keep;
       wireCompose(el, c, render); wireDocs(el, c, render);
+      const ac = el.querySelector("[data-autre-conseiller]");
+      if (ac) ac.onclick = async () => {
+        if (!confirm("Demander un autre conseiller ? Votre demande et vos documents restent dans cette conversation.")) return;
+        ac.disabled = true;
+        const { error } = await sb.rpc("chat_autre_conseiller", { p_chat: c.id });
+        if (error) { ac.disabled = false; return toast("Demande impossible pour le moment : réessayez"); }
+        Choix.oublier(); toast("Votre demande est transmise aux autres conseillers"); render(false);
+      };
       const ls = el.querySelector("[data-lang]"); if (ls) ls.onchange = () => changerLangue(ls);
       if (typeof Alertes !== "undefined") Alertes.wire(el);
       if (!document.hidden) sb.rpc("chat_seen", { p_chat: c.id }).then(() => {}, () => {}); // lu : pas d'e-mail de rappel
@@ -1037,7 +1052,7 @@ const Chat = (() => {
         try { chats = await list();
           // Non-gérant : seuls mes dossiers et les sans-responsable (jamais ceux d'un collègue)
           const vis = chats.filter(c => gerant || !c.owner || c.owner === me).map(c => c.id);
-          [last, ADM.calls] = await Promise.all([lastMessages(vis), appelsDuJour()]); ADM.chats = chats; ADM.last = last; }
+          [last, ADM.calls, ADM.relais] = await Promise.all([lastMessages(vis), appelsDuJour(), admin ? [] : sb.rpc("relais_liste").then(r => r.data || [])]); ADM.chats = chats; ADM.last = last; }
         catch (e) { pane.innerHTML = `<div class="notice">${ico("triangle-alert")}<p>${esc(e.message)}</p></div>`; return; }
         if (location.hash !== here) return;
       }
@@ -1045,6 +1060,9 @@ const Chat = (() => {
       const coul = Object.fromEntries(staffList.map(t => [t.id, t.couleur]));
       const pc = (id) => id ? pastille(coul[id]) : "";
       const ownerName = (c) => c.owner ? (c.owner === me ? "Vous" : first[c.owner] || "Conseiller") : "Sans responsable";
+      const choisiHtml = (c) => c.choisi ? `<span class="badge choix-badge">${ico("user-round-check")} ${c.choisi === me ? "Vous a choisi" : "A choisi " + esc(first[c.choisi] || "un conseiller")}</span>` : "";
+      // Dossiers d'un collègue restés sans réponse 24 h : proposés à l'équipe, en disant qui les suivait
+      const relaisHtml = !ADM.relais?.length ? "" : `<section class="relais" aria-label="Dossiers à reprendre"><h3>${ico("alarm-clock")} À reprendre : sans réponse depuis 24 h</h3><ul>${ADM.relais.map(r => `<li><div><strong>${esc(r.client || "Client")}</strong> · ${esc(r.sujet)}${r.traducteur ? `<br><span class="small">Le traducteur attend une réponse.</span>` : ""}<br><span class="small muted">Suivi par ${esc(r.suivi_par || "un conseiller")}</span></div><button type="button" class="btn btn-primary btn-sm" data-relais="${esc(r.chat_id)}" data-de="${esc(r.suivi_par || "un conseiller")}">${ico("hand")} Prendre le relais</button></li>`).join("")}</ul></section>`;
       // En retard : le client attend depuis plus de 24 h (marqué par le serveur, effacé dès que l'équipe répond)
       const late = (c) => !!c.alert24_at && c.status !== "fermé";
       // « À traiter » : nouvelle demande, ou le client a écrit en dernier
@@ -1086,7 +1104,7 @@ const Chat = (() => {
         <span class="inbox-text"><span class="inbox-top"><strong>${esc(name(c.client))}</strong><span class="small muted">${stamp((last[recent.id] || recent).created_at || recent.updated_at)}</span></span>
           <span class="small inbox-count">${ico("folder-open")} ${esc(resumeClient(c.client))}</span>
           <span class="small inbox-topic">${stBadge(c.status)} ${esc(c.topic)}${g.length > 1 ? ` <span class="muted">+ ${g.length - 1} autre${g.length > 2 ? "s" : ""}</span>` : ""}</span>
-          ${g.some(late) ? `<span class="badge late">${ico("alarm-clock")} Prioritaire – sans réponse depuis 24 h</span>` : ""}
+          ${choisiHtml(c)}${g.some(late) ? `<span class="badge late">${ico("alarm-clock")} Prioritaire – sans réponse depuis 24 h</span>` : ""}
           <span class="small inbox-owner ${c.owner ? "" : "none"}">${c.owner ? pastille(coul[c.owner]) || ico("user-round") : ico("user-round-x")} ${esc(ownerName(c))}</span>
           <span class="small muted inbox-prev">${preview(recent)}</span></span></a></li>`; };
       const tabsHtml = (admin ? [["open", "En cours"], ["todo", "En attente"], ["done", "Clôturés"]] : [["todo", "À traiter"], ["open", "En cours"], ["done", "Clôturés"]])
@@ -1099,7 +1117,7 @@ const Chat = (() => {
       const scopeHtml = !gerant || admin ? "" : `<div class="inbox-scope" role="group" aria-label="Quels dossiers afficher">
         <button type="button" class="seg ${scope === "mine" ? "on" : ""}" data-scope="mine" aria-pressed="${scope === "mine"}" title="Les vôtres, et ceux qui n'ont pas encore de responsable">Mes dossiers</button>
         <button type="button" class="seg ${scope === "all" ? "on" : ""}" data-scope="all" aria-pressed="${scope === "all"}">Tous</button></div>`;
-      const listHtml = `${typeof Alertes !== "undefined" ? Alertes.card() : ""}${appelsHtml(ADM.calls)}${chercheHtml}${q ? `<p class="small muted inbox-res">${nbClients(xs)} client${nbClients(xs) > 1 ? "s" : ""} trouvé${nbClients(xs) > 1 ? "s" : ""}, tous onglets confondus</p>` : `${scopeHtml}<div class="inbox-tabs" role="tablist">${tabsHtml}</div>`}
+      const listHtml = `${typeof Alertes !== "undefined" ? Alertes.card() : ""}${relaisHtml}${appelsHtml(ADM.calls)}${chercheHtml}${q ? `<p class="small muted inbox-res">${nbClients(xs)} client${nbClients(xs) > 1 ? "s" : ""} trouvé${nbClients(xs) > 1 ? "s" : ""}, tous onglets confondus</p>` : `${scopeHtml}<div class="inbox-tabs" role="tablist">${tabsHtml}</div>`}
         ${xs.length ? `<ul class="inbox-list">${grouper(xs).map(groupItem).join("")}</ul>`
           : `<p class="small muted inbox-none">${q ? "Aucun client ne correspond à cette recherche." : filter === "todo" ? admin ? "Aucun client n'attend de réponse." : "Rien à traiter. Les nouvelles demandes des clients arrivent ici." : "Aucune conversation ici."}</p>`}`;
 
@@ -1216,7 +1234,7 @@ const Chat = (() => {
               <strong>${esc(x.topic)}</strong>
               <span class="small">${stBadge(x.status)} ${late(x) ? `<span class="badge late">${ico("alarm-clock")} 24 h</span>` : ""}</span>
               <span class="small muted">${x.owner ? pastille(coul[x.owner]) || ico("user-round") : ico("user-round-x")} ${esc(ownerName(x))} · ${esc(stamp((last[x.id] || x).created_at || x.updated_at))}</span></a></li>`).join("")}</ul>
-            <div class="dem-sel"><div class="dem-sel-titre">${ico("folder-open")} <strong>${esc(c.topic)}</strong> ${stBadge(c.status)}</div>
+            <div class="dem-sel"><div class="dem-sel-titre">${ico("folder-open")} <strong>${esc(c.topic)}</strong> ${stBadge(c.status)} ${choisiHtml(c)}</div>
               <span class="small muted">Demande du ${esc(new Date(c.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))} · ${c.owner ? "Responsable : " + pc(c.owner) : ""}${esc(ownerName(c))}</span></div>
             <div class="btn-row chat-actions">${actions}${typeof Equipe !== "undefined" && !gerant && !c.readOnly ? `<button class="btn btn-ghost btn-sm" data-ask-gerant>${ico("shield-question")} Demander à mon gérant</button>` : ""}${typeof Equipe !== "undefined" && !admin ? `<button class="btn btn-ghost btn-sm" data-ask>${ico("message-circle-question")} Demander l'avis d'un collègue</button>` : ""}${gerant && !admin && typeof Support !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-montrer>${ico("hand-helping")} Demander à l'administrateur</button>` : ""}${typeof Sauvegarde !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-dossier-zip title="Conversation, documents et paiements dans un fichier .zip">${ico("download")} Télécharger le dossier</button>` : ""}</div>
             <div class="segs" role="tablist">${seg}</div>
@@ -1237,6 +1255,13 @@ const Chat = (() => {
         try { await owner(fn, args); toast(ok); } catch (e) { toast(e.message); }
         draw(true);
       };
+      pane.querySelectorAll("[data-relais]").forEach(b => b.onclick = async () => {
+        if (!confirm(`Prendre le relais de ${b.dataset.de} ? Le client et votre collègue sont prévenus.`)) return;
+        b.disabled = true;
+        const { error } = await sb.rpc("chat_take", { p_chat: b.dataset.relais, p_reason: "Sans réponse depuis 24 heures" });
+        if (error) { toast(error.code === "P0001" ? error.message : "Action impossible pour le moment"); return draw(true); }
+        toast("Dossier repris : vous en êtes responsable"); location.hash = "#/admin/chat/" + b.dataset.relais;
+      });
       pane.querySelectorAll("[data-own]").forEach(b => b.onclick = () => {
         const k = b.dataset.own;
         if (k === "accept") return ownDo(b, "chat_accept", { p_chat: c.id }, "Demande acceptée : vous en êtes responsable");

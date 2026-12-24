@@ -590,21 +590,12 @@ async function administrationPane(pane) {
       ${tuile("#/admin/equipe", "users-round", "Équipe", "Comptes, gérants, couleurs, sauvegarde")}
       ${tuile("#/admin/tarifs", "tag", "Tarifs", "Prix des démarches et autres prestations")}
       ${tuile("#/admin/ouverture", "calendar-clock", "Ouverture et maintenance", "Horaires, congés, fermer le site")}
-      ${tuile("#/admin/depots", "store", "Boutique", "Documents déposés en boutique")}
+      ${tuile("#/admin/depots", "store", "Boutique", "Documents déposés, QR code de chaque conseiller")}
     </ul>
-    <div class="card team-card">
-      <h3 style="margin-top:0">${ico("flask-conical")} Faire un test complet</h3>
-      <p class="small muted" style="margin:0 0 10px">Trois comptes de test, chacun dans son onglet : écrivez comme client, répondez comme conseiller, demandez au gérant. Ils ne voient que le client de test ; votre vraie équipe et vos vrais clients ne sont jamais dérangés.</p>
-      <div class="btn-row">
-        <button class="btn btn-primary btn-sm" data-test="client">${ico("user-round")} Client de test</button>
-        <button class="btn btn-primary btn-sm" data-test="conseiller">${ico("headset")} Conseiller de test</button>
-        <button class="btn btn-primary btn-sm" data-test="gerant">${ico("shield-check")} Gérant de test</button></div>
-      <h4 style="margin:18px 0 4px">Qui a été prévenu ?</h4>
-      <p class="small muted" style="margin:0 0 8px">Ce que chaque action du test a déclenché. La liste se met à jour toute seule.</p>
-      <div id="testJournal" aria-live="polite"><p class="small muted">Chargement…</p></div></div>
+    <div id="simulation"></div>
     <div id="controleTrad"></div>`;
   ControleTrad.afficher(pane.querySelector("#controleTrad"));
-  pane.querySelectorAll("[data-test]").forEach(b => b.onclick = () => ouvrirTest(b));
+  Simulation.afficher(pane.querySelector("#simulation"));
   const journal = async () => {
     const box = pane.querySelector("#testJournal"); if (!box) return false;
     const { data, error } = await sb.from("test_journal").select("*").order("id", { ascending: false }).limit(30);
@@ -619,13 +610,13 @@ async function administrationPane(pane) {
   const minuteur = setInterval(() => { if (!pane.isConnected || !pane.querySelector("#testJournal")) return clearInterval(minuteur); if (!document.hidden) journal(); }, 8000);
 }
 // Ouvre un compte de test dans un nouvel onglet, déjà connecté
-async function ouvrirTest(b) {
+async function ouvrirTest(b, vers) {
   const r = b.dataset.test; b.disabled = true;
-  const w = window.open("about:blank", "_blank"); // ouvert tout de suite (sinon le navigateur le bloque)
+  const w = window.open("", "pd-essai-" + r); // ouvert tout de suite (sinon le navigateur le bloque)
   try {
     const t = await teamCall(r === "client" ? { action: "test_client" } : { action: "test_equipe", role: r });
     localStorage.setItem(r === "client" ? "pd_test_th" : Essai.cleJeton(r), t.token_hash);
-    const url = new URL(r === "client" ? "../#/compte" : "?essai=" + r + "#/admin/chat", location.origin + location.pathname).href;
+    const url = new URL(r === "client" ? "../?essai=" + Date.now() + "#/" + (vers || "compte") : "?essai=" + r + "&v=" + Date.now() + "#/" + (vers || "admin/chat"), location.origin + location.pathname).href;
     if (w) w.location.href = url; else location.href = url;
   } catch (e) { if (w) w.close(); toast(e.message || "Test impossible pour le moment"); }
   finally { b.disabled = false; }
