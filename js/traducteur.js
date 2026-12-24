@@ -34,6 +34,18 @@
     <label class="check small"><input type="checkbox" data-voir> <span>Afficher le mot de passe</span></label>`;
   const voir = (r) => { $("[data-voir]", r).onchange = (e) => { $("#mot", r).type = e.target.checked ? "text" : "password"; }; };
 
+  /* ---------- Qui nous sommes, comment ça marche ---------- */
+  const QUI = `<p>Papiers &amp; Démarches est une agence de Toulouse. Nous aidons les particuliers dans leurs démarches administratives : titre de séjour, état civil, permis, dossier à la CAF ou à la préfecture.</p>
+    <p>Il leur manque souvent une traduction assermentée. Nous cherchons des traducteurs avec qui travailler régulièrement.</p>`;
+  const ETAPES = [
+    ["Vous recevez une demande", "Un e-mail vous prévient. Vous ouvrez le document dans votre espace, avec l'accord du client."],
+    ["Vous donnez votre prix et votre délai", "C'est vous qui fixez votre tarif. Vous pouvez aussi refuser."],
+    ["Le client paie, puis vous commencez", "Attendez la mention « Payée : vous pouvez commencer »."],
+    ["Vous déposez la traduction en PDF", "L'agence la relit et l'envoie au client."],
+    ["Vous nous envoyez votre facture", "Joignez-la dans la discussion avec l'agence. Vous êtes payé par virement."],
+  ];
+  const etapes = () => `<ol class="tr-cond">${ETAPES.map(([t, d]) => `<li><strong>${esc(t)}.</strong> ${esc(d)}</li>`).join("")}</ol>`;
+
   /* ---------- Lien reçu par e-mail ---------- */
   const CONDITIONS = [
     "Vous êtes traducteur ou traductrice assermenté(e), inscrit(e) sur la liste d'une cour d'appel, et vous nous prévenez si cela change.",
@@ -53,8 +65,10 @@
       return;
     }
     mettre(`<form class="depot-card stack" novalidate><h1>${p.nouveau ? "Devenir partenaire" : "Nouveau mot de passe"}</h1>
-      <p>Bonjour <strong>${esc(p.nom)}</strong>.${p.nouveau ? ` L'agence Papiers &amp; Démarches vous propose de traduire des documents pour ses clients (français – ${esc(p.langue.toLowerCase())}).` : ""}</p>
-      ${p.nouveau ? `<h2>Les conditions</h2><ul class="tr-cond">${CONDITIONS.map(c => `<li>${esc(c)}</li>`).join("")}</ul>
+      <p>Bonjour <strong>${esc(p.nom)}</strong>.${p.nouveau ? ` Voulez-vous devenir notre partenaire pour les traductions français – ${esc(p.langue.toLowerCase())} ?` : ""}</p>
+      ${p.nouveau ? `<h2>Qui sommes-nous ?</h2>${QUI}<h2>Comment ça se passe ?</h2>${etapes()}
+      <h2>Vos tarifs</h2><p>Une fois votre espace créé, vous pourrez indiquer vos prix habituels pour les documents les plus courants. Nous les regardons pour choisir à qui confier une traduction.</p>
+      <h2>Les conditions</h2><ul class="tr-cond">${CONDITIONS.map(c => `<li>${esc(c)}</li>`).join("")}</ul>
       <label class="check"><input type="checkbox" id="ok"> <span>J'ai lu ces conditions et je les accepte</span></label>` : ""}
       <p>Votre identifiant : <strong>${esc(p.email)}</strong></p>${motDePasse(true)}${ERR}
       <button class="btn btn-primary depot-send">${ico("check")} ${p.nouveau ? "Accepter et créer mon espace" : "Enregistrer"}</button></form>`);
@@ -114,25 +128,84 @@
         <ul class="trad-msgs">${t.messages.map(m => `<li class="${m.moi ? "moi" : ""}"><span class="small muted">${esc(m.qui)} · ${esc(quand(m.at))}</span><span dir="auto">${esc(m.body).replace(/\n/g, "<br>")}</span></li>`).join("") || `<li class="small muted">Aucun message.</li>`}</ul>
         ${ferme ? "" : `<form class="trad-ecrire" data-ecrire novalidate><label class="sr-only" for="m-${id}">Votre message</label><textarea id="m-${id}" rows="2" maxlength="2000" placeholder="Écrire à l'agence…"></textarea><button class="btn btn-ghost btn-sm">${ico("send")} Envoyer</button></form>`}</details>`}</article>`;
   }
+  /* ---------- Discussion, tarifs, mode d'emploi ---------- */
+  function discussion(ms) {
+    return `<section class="card tr-dem" id="discussion"><h2 style="margin:0">Discussion avec l'agence</h2>
+      <ul class="trad-msgs">${ms.map(m => `<li class="${m.moi ? "moi" : ""}"><span class="small muted">${esc(m.qui)} · ${esc(quand(m.at))}</span>${m.body ? `<span dir="auto">${esc(m.body).replace(/\n/g, "<br>")}</span>` : ""}
+        ${m.fichier ? `<span class="part-doc">${ico("file-text")} ${esc(m.fichier.name)}${m.fichier.apercu ? " (aperçu)" : ""}</span><span class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-piece="${esc(m.id)}">${ico("eye")} Voir</button><button type="button" class="btn btn-ghost btn-sm" data-piecetel="${esc(m.id)}">${ico("download")} Télécharger</button></span>` : ""}</li>`).join("") || `<li class="small muted">Aucun message. Une question ? Écrivez-nous ici.</li>`}</ul>
+      <form class="trad-ecrire" novalidate><label class="sr-only" for="dm">Votre message</label><textarea id="dm" rows="2" maxlength="2000" placeholder="Écrire à l'agence…"></textarea>${ERR}
+        <div class="btn-row"><button class="btn btn-primary btn-sm">${ico("send")} Envoyer</button><label class="btn btn-ghost btn-sm" for="df">${ico("paperclip")} Joindre un fichier</label></div><input type="file" id="df" accept="application/pdf,image/jpeg,image/png" hidden></form></section>`;
+  }
+  const montant = (c) => (c / 100).toFixed(2).replace(".", ",").replace(/,00$/, "");
+  function tarifs(d) {
+    const n = Object.keys(d.tarifs || {}).length;
+    return `<details class="card tr-plus" id="tarifs" data-cle="tarifs" ${ouverts.has("tarifs") ? "open" : ""}><summary>${ico("tag")} Mes tarifs habituels${n ? ` (${n})` : ""}</summary>
+      <form class="stack" novalidate><p class="small muted">En euros, taxes comprises. Laissez vide ce que vous ne faites pas. Vous confirmez toujours votre prix pour chaque demande.</p>
+      <ul class="tr-tarifs">${TARIFS_TRAD.map(t => `<li><label for="t-${t.id}">${esc(t.label)} <span class="small muted">${esc(t.unite)}</span></label><span class="tr-euro"><input id="t-${t.id}" data-t="${t.id}" inputmode="decimal" autocomplete="off" maxlength="8" value="${d.tarifs?.[t.id] ? montant(d.tarifs[t.id]) : ""}"> €</span></li>`).join("")}</ul>
+      <div class="field"><label for="tdelai">Votre délai habituel</label><input id="tdelai" maxlength="120" autocomplete="off" placeholder="Ex. : 3 jours ouvrés" value="${esc(d.delai_habituel || "")}"></div>${ERR}
+      <button class="btn btn-primary">${ico("save")} Enregistrer mes tarifs</button></form></details>`;
+  }
+  const vu = () => { try { return localStorage.getItem("pd-trad-aide") === "1"; } catch { return true; } };
+  // Ouvert à la première visite, replié ensuite
+  const aide = () => `<details class="card tr-plus" data-cle="aide" ${ouverts.has("aide") ? "open" : ""}><summary>${ico("circle-help")} Comment ça marche ?</summary><div class="stack">${etapes()}</div></details>`;
+  function brancherPlus() {
+    $$(".tr-plus").forEach(r => r.addEventListener("toggle", () => { r.open ? ouverts.add(r.dataset.cle) : ouverts.delete(r.dataset.cle); if (r.dataset.cle === "aide" && !r.open) try { localStorage.setItem("pd-trad-aide", "1"); } catch { /* navigation privée */ } }));
+    $("[data-vers-tarifs]")?.addEventListener("click", () => { const t = $("#tarifs"); t.open = true; t.scrollIntoView(); });
+    const ft = $("#tarifs form");
+    ft.onsubmit = envoi(ft, async () => {
+      const t = {};
+      for (const i of $$("[data-t]", ft)) {
+        const v = i.value.replace(/\s|€/g, "").replace(",", "."); if (!v) continue;
+        const c = Math.round(parseFloat(v) * 100);
+        if (!/^\d+(\.\d{1,2})?$/.test(v) || c < 100 || c > 500000) { i.focus(); throw new Error("Chaque prix doit être entre 1 € et 5 000 €. Vérifiez : " + TARIFS_TRAD.find(x => x.id === i.dataset.t).label + "."); }
+        t[i.dataset.t] = c;
+      }
+      if (!Object.keys(t).length) throw new Error("Indiquez au moins un prix.");
+      await appel("tarifs", { tarifs: t, delai: $("#tdelai", ft).value.trim() });
+      ouverts.delete("tarifs"); await espace(true); annoncer("Vos tarifs sont enregistrés.");
+    });
+    const r = $("#discussion"), fd = $("form", r), fi = $("#df", r), ul = $(".trad-msgs", r); ul.scrollTop = ul.scrollHeight;
+    fd.onsubmit = envoi(fd, async () => { const body = $("#dm", fd).value.trim(); if (!body) throw new Error("Écrivez votre message."); await appel("discuter", { body }); await espace(true); });
+    fi.onchange = envoi(fd, async () => {
+      const f = fi.files[0]; fi.value = ""; if (!f) return;
+      const ext = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png" }[f.type];
+      if (!ext) throw new Error("Choisissez un PDF ou une image (JPG, PNG).");
+      if (f.size > MAX) throw new Error("Ce fichier est trop lourd : 10 Mo au maximum.");
+      if (!confirm(`Envoyer « ${f.name} » à l'agence ?`)) return;
+      const u = await appel("place_piece", { ext });
+      const { error } = await sb.storage.from("partenaires").uploadToSignedUrl(u.path, u.token, f, { contentType: f.type });
+      if (error) throw new Error("Le fichier n'est pas parti : vérifiez votre réseau, puis réessayez.");
+      const garde = $("#dm", fd).value; await appel("joindre", { path: u.path, name: f.name }); await espace(true);
+      if (garde) $("#dm").value = garde; // le message commencé n'est pas perdu
+    });
+    $$("[data-piece]", r).forEach(b => b.onclick = () => voirDoc(fd, () => appel("piece", { id: b.dataset.piece })));
+    $$("[data-piecetel]", r).forEach(b => b.onclick = envoi(fd, async () => { const { url } = await appel("piece", { id: b.dataset.piecetel, telecharger: true }); location.href = url; }));
+  }
+  const annoncer = (t) => { const p = $("[data-info]"); p.textContent = t; p.hidden = false; p.scrollIntoView({ block: "center" }); };
+
   const RANG = { "commandée": 0, "en cours": 0, "à chiffrer": 0, "chiffrée": 1, "faite": 1 };
   let charge = null; // dernière liste reçue, pour ne redessiner que si quelque chose a changé
   function dessiner(d) {
     const g = (n) => d.demandes.filter(t => (RANG[t.statut] ?? 2) === n);
     const partie = (titre, xs) => xs.length ? `<h2>${titre} (${xs.length})</h2><div class="tr-liste">${xs.map(fiche).join("")}</div>` : "";
-    mettre(`<div class="tr-tete"><h1>Bonjour ${esc(d.nom)}</h1><button type="button" class="btn btn-ghost btn-sm" data-sortir>${ico("log-out")} Se déconnecter</button></div>
-      ${d.demandes.length ? partie("À faire", g(0)) + partie("En attente", g(1)) + partie("Terminées", g(2)) : `<div class="depot-card"><p style="margin:0"><strong>Aucune demande pour l'instant.</strong><br>Vous recevrez un e-mail dès qu'un document vous attend.</p></div>`}`);
+    mettre(`<div class="tr-tete"><h1>Bonjour ${esc(d.nom)}</h1><button type="button" class="btn btn-ghost btn-sm" data-sortir>${ico("log-out")} Se déconnecter</button></div><p class="dv-msg ok" role="status" data-info hidden></p>
+      ${Object.keys(d.tarifs || {}).length ? "" : `<div class="card tr-nudge"><p style="margin:0"><strong>Indiquez vos tarifs habituels.</strong> Nous saurons plus vite quelles traductions vous confier.</p><button type="button" class="btn btn-primary btn-sm" data-vers-tarifs>${ico("tag")} Donner mes tarifs</button></div>`}
+      ${d.demandes.length ? partie("À faire", g(0)) + partie("En attente", g(1)) + partie("Terminées", g(2)) : `<div class="depot-card"><p style="margin:0"><strong>Aucune demande pour l'instant.</strong><br>Vous recevrez un e-mail dès qu'un document vous attend.</p></div>`}
+      <div class="tr-liste" style="margin-top:22px">${discussion(d.discussion || [])}${tarifs(d)}${aide()}</div>`);
+    brancherPlus();
     $("[data-sortir]").onclick = async () => { await sb.auth.signOut({ scope: "local" }); charge = null; connexion(); };
-    $$(".tr-dem").forEach(brancher);
+    $$(".tr-dem[data-id]").forEach(brancher);
+  }
+  function voirDoc(r, demander) {
+    const w = window.open("", "_blank");
+    envoi(r, async () => { try { const { url } = await demander(); if (w) w.location.replace(url); else location.href = url; } catch (e) { w?.close(); throw e; } })();
   }
   function brancher(r) {
     const id = r.dataset.id, val = (p) => $(`#${p}-${CSS.escape(id)}`, r);
     const fait = (action, plus) => async () => { await appel(action, { id, ...(plus ? plus() : {}) }); await espace(true); };
     $("details", r)?.addEventListener("toggle", (e) => e.target.open ? ouverts.add(id) : ouverts.delete(id));
     // La fenêtre s'ouvre dès l'appui (sinon l'iPhone la bloque), puis reçoit l'adresse du document
-    $$("[data-doc]", r).forEach(b => b.onclick = () => {
-      const w = window.open("", "_blank");
-      envoi(r, async () => { try { const { url } = await appel("doc", { id, n: +b.dataset.doc }); if (w) w.location.replace(url); else location.href = url; } catch (e) { w?.close(); throw e; } })();
-    });
+    $$("[data-doc]", r).forEach(b => b.onclick = () => voirDoc(r, () => appel("doc", { id, n: +b.dataset.doc })));
     $$("[data-tel]", r).forEach(b => b.onclick = envoi(r, async () => { const { url } = await appel("doc", { id, n: +b.dataset.tel, telecharger: true }); location.href = url; }));
     const fp = $("[data-prix]", r);
     if (fp) {
@@ -174,11 +247,12 @@
       $("button").onclick = () => espace(); return;
     }
     const s = JSON.stringify(d); if (!force && s === charge) return;
-    const premier = !charge; charge = s; dessiner(d);
+    const premier = !charge; charge = s; if (premier && !vu()) ouverts.add("aide"); dessiner(d);
+    if (premier && location.hash === "#discussion") $("#discussion").scrollIntoView();
     if (premier && /^#[0-9a-f-]{36}$/.test(location.hash)) document.getElementById("d-" + location.hash.slice(1))?.scrollIntoView();
   }
   // Mise à jour toute seule, sauf si quelque chose est en train d'être écrit ou envoyé
-  const occupe = () => !charge || document.hidden || $$("input:not([type=file]), textarea").some(x => x.value || x === document.activeElement) || $$("button").some(b => b.disabled);
+  const occupe = () => !charge || document.hidden || $$("input:not([type=file]), textarea").some(x => x.value !== x.defaultValue || x === document.activeElement) || $$("button").some(b => b.disabled);
   const rafraichir = () => { if (!occupe()) espace(); };
   setInterval(rafraichir, 60000);
   document.addEventListener("visibilitychange", rafraichir);

@@ -171,13 +171,13 @@ const Traduction = (() => {
   }
 
   /* ---------- Outils › Traducteurs : partenariats ---------- */
-  const COLS = "id, contact_id, nom, langue, email, statut, propose_par, invite_at, accepte_at, test, created_at";
+  const COLS = "id, contact_id, nom, langue, email, statut, propose_par, invite_at, accepte_at, test, created_at, tarifs, delai_habituel";
   const partenaires = async () => (await sb.from("partenaires").select(COLS).order("nom")).data || [];
   const nomDe = (uid) => { const u = Store.s.users.find(x => x.id === uid); return uid === Store.s.user ? "vous" : u?.first || "un conseiller"; };
   // Partie « partenariat » d'une fiche. p : partenaire ou undefined ; c : contact de l'annuaire
   function etat(p, c) {
     const g = Store.isGerant(), b = (quoi, icone, texte, cls = "btn-ghost") => `<button type="button" class="btn ${cls} btn-sm" data-pa="${quoi}" ${p ? `data-id="${esc(p.id)}"` : ""} ${c ? `data-contact="${esc(c.id)}"` : ""}>${ico(icone)} ${texte}</button>`;
-    const proposer = c ? b("proposer", "handshake", "Proposer un partenariat") : "";
+    const proposer = c ? b("proposer", "handshake", g ? "Inviter comme partenaire" : "Proposer comme partenaire", "btn-primary") : "";
     if (!p) return proposer ? `<div class="trad-part">${proposer}</div>` : "";
     const [cls, texte, acts] = ({
       "à valider": ["warn", `Partenariat proposé par ${esc(nomDe(p.propose_par))}, à valider par un gérant`, g ? b("valider", "send", "Valider et inviter", "btn-primary") + b("refuser", "x", "Refuser", "btn-ghost danger") : ""],
@@ -187,6 +187,11 @@ const Traduction = (() => {
       "arrêté": ["", "Partenariat arrêté", g ? proposer : ""],
     })[p.statut];
     return `<div class="trad-part"><span class="pay-state ${cls || "muted"}">${ico(cls === "ok" ? "badge-check" : cls === "warn" ? "clock" : "circle-x")} <span>${texte}${p.test ? " (essai)" : ""}</span></span>${acts}</div>`;
+  }
+  // Résumé sur la carte de la liste ; les actions sont dans la fiche
+  function resume(p) {
+    const [cls, icone, texte] = ({ "à valider": ["warn", "clock", "À valider par un gérant"], "invité": ["warn", "clock", "Invitation envoyée"], "partenaire": ["ok", "badge-check", "Partenaire"], "refusé": ["muted", "circle-x", "Partenariat refusé"], "arrêté": ["muted", "circle-x", "Partenariat arrêté"] })[p?.statut] || ["muted", "circle", "Pas encore partenaire"];
+    return `<span class="pay-state ${cls}" style="margin:0">${ico(icone)} <span>${texte}${p?.test ? " (essai)" : ""}</span></span>`;
   }
   async function inviter(id) { const r = await serveur({ action: "inviter", id }); toast("Invitation envoyée à " + r.email); }
   function brancherFiches(box, contacts, refaire) {
@@ -208,7 +213,7 @@ const Traduction = (() => {
       <div class="field"><label for="paL">Langue</label><input id="paL" maxlength="60" autocomplete="off" placeholder="Ex. : Arabe"></div>`}
       ${mail ? `<p style="margin:0">E-mail : <strong class="trad-mail">${esc(mail)}</strong></p>` : `<div class="field"><label for="paE">E-mail</label><input id="paE" type="email" inputmode="email" autocapitalize="none" autocomplete="off" maxlength="200"></div>`}
       ${!c && Store.isAdmin() ? `<label class="check small"><input type="checkbox" id="paT"> <span>Traducteur d'essai : seulement avec le client de test</span></label>` : ""}
-      <p class="small muted" style="margin:0">${g ? "Il reçoit un e-mail avec les conditions et un lien pour choisir son mot de passe." : "Votre gérant doit d'abord valider. L'e-mail part ensuite."}</p>${ERR}
+      <p class="small muted" style="margin:0">${g ? "Il reçoit un e-mail qui présente l'agence et explique le partenariat, avec un lien pour lire les conditions et choisir son mot de passe." : "Votre gérant doit d'abord valider. L'e-mail part ensuite."}</p>${ERR}
       <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Annuler</button><button class="btn btn-primary">${ico("send")} ${g ? "Envoyer l'invitation" : "Demander à mon gérant"}</button></div></form>`);
     f.$("form").onsubmit = async (e) => {
       e.preventDefault(); f.dire("");
@@ -225,19 +230,20 @@ const Traduction = (() => {
     };
   }
   // Haut de la page des traducteurs : partenaires hors annuaire, et ce que l'agence doit (gérants)
-  async function entete(box, ps, refaire) {
+  async function entete(box, ps, refaire, fiche) {
     const g = Store.isGerant(), hors = ps.filter(p => !p.contact_id);
     const { data: dus } = g ? await sb.from("traductions").select("id, chat_id, langue, prix_cents, statut, faite_at, partenaires(nom)").in("statut", ["faite", "terminée"]).is("paye_at", null).order("faite_at") : { data: [] };
     box.innerHTML = `${dus?.length ? `<section class="card trad-dus"><h3>${ico("wallet")} Traducteurs à payer</h3><p class="small muted">Payez par virement, à la réception de la facture, puis notez-le ici.</p><ul class="dv-liste">${dus.map(t => `<li><span>${esc(t.partenaires?.nom || "Traducteur")}<br><span class="small muted">n° ${esc(t.id.slice(0, 6).toUpperCase())} · rendue le ${esc(jour(t.faite_at))}</span></span><span class="dv-ta-acts"><strong>${euros(t.prix_cents)}</strong><button type="button" class="btn btn-ghost btn-sm" data-du="${esc(t.id)}">${ico("check")} Noter payé</button></span></li>`).join("")}</ul></section>` : ""}
-      ${hors.length ? `<section class="dem-group"><h3>Partenaires hors annuaire</h3><ul class="ct-liste">${hors.map(p => `<li class="card ct-carte"><strong>${esc(p.nom)}</strong><span class="small muted">Français – ${esc(p.langue.toLowerCase())}</span><span class="small trad-mail">${esc(p.email)}</span>${etat(p)}</li>`).join("")}</ul></section>` : ""}
-      ${g ? `<button type="button" class="btn btn-ghost btn-sm" data-ajout>${ico("plus")} Ajouter un traducteur hors annuaire</button>` : ""}`;
+      ${hors.length ? `<section class="dem-group"><h3>Partenaires hors annuaire</h3><ul class="ct-liste">${hors.map(p => `<li class="card ct-carte"><button type="button" class="linklike ct-nom" data-trfiche="${esc(p.id)}">${esc(p.nom)}</button><span class="small muted">Français – ${esc(p.langue.toLowerCase())}</span><span class="small trad-mail">${esc(p.email)}</span>${resume(p)}<button type="button" class="btn btn-ghost btn-sm" data-trfiche="${esc(p.id)}">${ico("id-card")} Voir la fiche</button></li>`).join("")}</ul></section>` : ""}
+      <div class="btn-row">${Partenaire.comparables(ps).length ? `<button type="button" class="btn btn-ghost btn-sm" data-comparer>${ico("scale")} Comparer les tarifs</button>` : ""}${g ? `<button type="button" class="btn btn-ghost btn-sm" data-ajout>${ico("plus")} Ajouter un traducteur hors annuaire</button>` : ""}</div>`;
     icones();
     box.querySelector("[data-ajout]")?.addEventListener("click", () => proposer(null, refaire));
     box.querySelectorAll("[data-du]").forEach(b => b.onclick = agir(b, async () => {
       if (!confirm("Noter ce traducteur comme payé ?")) return;
       await rpc("traduction_payer", { p_id: b.dataset.du, p_paye: true }); toast("Noté comme payé"); await refaire();
     }));
-    brancherFiches(box, [], refaire);
+    box.querySelectorAll("[data-trfiche]").forEach(b => b.onclick = () => fiche(b.dataset.trfiche));
+    box.querySelector("[data-comparer]")?.addEventListener("click", () => Partenaire.comparer(ps, fiche));
   }
 
   /* ---------- Page Tarifs (gérants) : la commission ---------- */
@@ -255,5 +261,5 @@ const Traduction = (() => {
     s.querySelector("form").onsubmit = (e) => { e.preventDefault(); const v = lire(); if (!(v >= 0 && v <= 100)) return z.focus(); agir(s.querySelector("button"), async () => { await rpc("commission_regler", { p: v }); toast("Commission enregistrée"); })(); };
   }
 
-  return { charger, carte, bloc, brancher, partenaires, etat, brancherFiches, entete, reglage };
+  return { charger, carte, bloc, brancher, partenaires, etat, brancherFiches, resume, entete, reglage, outils: { euros, rpc, agir, fenetre, ERR } };
 })();

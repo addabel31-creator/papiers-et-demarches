@@ -110,7 +110,7 @@ const Liens = (() => {
 })();
 
 /* Avocats, ou traducteurs assermentés (deux outils séparés) : une fiche par personne, appel et e-mail en un geste */
-async function toolContacts(box, type) {
+async function toolContacts(box, type, query) {
   box.innerHTML = `<p class="muted">Chargement…</p>`;
   const { data, error } = await sb.from("contacts_pro").select("*").eq("type", type).order("domaine").order("rang");
   if (error || !data?.length) { box.innerHTML = `<div class="card empty">La liste n'a pas pu être chargée. Vérifiez votre connexion et réessayez.</div>`; return; }
@@ -123,29 +123,33 @@ async function toolContacts(box, type) {
   const choix = [...new Set(data.map(c => c.domaine))];
   const info = (avocat
     ? "Toulouse et villes voisines. Sources : Barreau de Toulouse et Conseil national des barreaux. « Spécialité officielle » : certificat de l'État. « Activité principale déclarée » : l'avocat l'indique lui-même. Ce ne sont pas des partenaires : vérifiez avant de les conseiller à un client."
-    : "Source : annuaire 2026 des experts de la cour d'appel de Toulouse. Demandez toujours le prix et le délai avant d'envoyer un document.")
+    : "Source : annuaire 2026 des experts de la cour d'appel de Toulouse. Touchez un nom pour ouvrir sa fiche, l'inviter ou lui écrire.")
     + ` Relevé le ${releve}.`;
   box.innerHTML = `<div class="ct-filtres"><div class="field"><label for="ctD">${avocat ? "Domaine" : "Langue"}</label><select id="ctD"><option value="">${avocat ? "Tous les domaines" : "Toutes les langues"}</option>${choix.map(n => `<option>${esc(n)}</option>`).join("")}</select></div>
       <div class="field"><label for="ctQ">Nom ou ville</label><input id="ctQ" type="search" autocomplete="off" placeholder="Ex. : Colomiers"></div></div>
     <p class="small muted">${esc(info)}</p>${avocat ? "" : `<div id="ctP" class="trad-tete"></div>`}<div id="ctR" aria-live="polite"></div>`;
   const $ = (s) => box.querySelector(s);
-  const carte = (c) => `<li class="card ct-carte"><strong>${esc(c.nom)}</strong>
+  const carte = (c) => `<li class="card ct-carte">${avocat ? `<strong>${esc(c.nom)}</strong>` : `<button type="button" class="linklike ct-nom" data-trfiche="${esc(c.id)}">${esc(c.nom)}</button>`}
       <span class="small muted">${esc([c.adresse, c.ville].filter(Boolean).join(", "))}</span>
       <span class="small">${c.type === "traducteur" ? `Assermenté jusqu'en ${esc(c.valable)}` : esc(c.info)}</span>
       <span class="ct-liens">${c.tel ? `<a class="btn btn-ghost btn-sm" href="tel:${esc(c.tel)}">${ico("phone")} ${esc(tel(c.tel))}</a>` : ""}
-      ${c.email ? `<a class="outil-src small" href="mailto:${esc(c.email)}">${ico("mail")} <span>${esc(c.email)}</span></a>` : ""}</span>${avocat ? "" : Traduction.etat(parts.find(p => p.contact_id === c.id), c)}</li>`;
+      ${c.email ? `<a class="outil-src small" href="mailto:${esc(c.email)}">${ico("mail")} <span>${esc(c.email)}</span></a>` : ""}</span>${avocat ? "" : Traduction.resume(parts.find(p => p.contact_id === c.id)) + `<button type="button" class="btn btn-ghost btn-sm" data-trfiche="${esc(c.id)}">${ico("id-card")} Voir la fiche</button>`}</li>`;
   let parts = [];
   const liste = () => {
     const nq = sansAccent(q.trim());
     const vus = data.filter(c => (!dom || c.domaine === dom) && (!nq || sansAccent(c.nom + " " + c.ville + " " + c.domaine).includes(nq)));
     $("#ctR").innerHTML = [...new Set(vus.map(c => c.domaine))].map(n => `<section class="dem-group"><h3>${esc(avocat ? n : "Français – " + n.toLowerCase())}</h3>
       <ul class="ct-liste">${vus.filter(c => c.domaine === n).map(carte).join("")}</ul></section>`).join("") || `<p class="muted">Aucun contact ne correspond.</p>`;
-    if (!avocat) Traduction.brancherFiches($("#ctR"), data, refaire);
+    if (!avocat) $("#ctR").querySelectorAll("[data-trfiche]").forEach(b => b.onclick = () => ficheContact(b.dataset.trfiche));
     if (window.lucide) lucide.createIcons();
   };
-  const refaire = async () => { parts = await Traduction.partenaires(); if (!box.isConnected) return; liste(); await Traduction.entete($("#ctP"), parts, refaire); };
+  // Toucher le nom ouvre la fiche : partenariat, discussion, tarifs
+  const relire = async () => { await refaire(); return parts; };
+  const ficheContact = (id) => { const c = data.find(x => String(x.id) === id); Partenaire.ouvrir(parts.find(p => p.contact_id === c.id), c, relire); };
+  const fichePart = (id) => { const p = parts.find(x => x.id === id); if (p) Partenaire.ouvrir(p, data.find(c => c.id === p.contact_id), relire); };
+  const refaire = async () => { parts = await Traduction.partenaires(); if (!box.isConnected) return; liste(); await Traduction.entete($("#ctP"), parts, refaire, fichePart); };
   $("#ctD").onchange = (e) => { dom = e.target.value; liste(); };
   $("#ctQ").oninput = (e) => { q = e.target.value; liste(); };
   liste();
-  if (!avocat) await refaire();
+  if (!avocat) { await refaire(); if (query?.get("f")) fichePart(query.get("f")); }
 }

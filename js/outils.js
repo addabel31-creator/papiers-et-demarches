@@ -32,7 +32,7 @@ const Outils = (() => {
     else if (t.id === "courrier") Views.courrier(box, [], query || new URLSearchParams());
     else if (t.id === "cv") toolCV(box, query);
     else if (t.id === "avocats") toolContacts(box, "avocat");
-    else if (t.id === "traducteurs") toolContacts(box, "traducteur");
+    else if (t.id === "traducteurs") toolContacts(box, "traducteur", query);
     else ({ annuaire: toolAnnuaire, cerfa: toolCerfa, delais: toolDelais })[t.id](box);
     // Les liens « Écrire à ce service » de l'annuaire restent dans l'espace conseiller
     box.querySelectorAll('a[href^="#/courrier"]').forEach(a => a.setAttribute("href", a.getAttribute("href").replace("#/courrier", "#/admin/outils/courrier")));
