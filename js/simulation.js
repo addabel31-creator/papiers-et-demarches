@@ -27,7 +27,7 @@ const Simulation = (() => {
       { qui: "traducteur", titre: "Il traduit et dépose le PDF", quoi: "Touchez « Déposer la traduction ».", papier: ["Prendre une fausse traduction", traduite], prevenu: "Le conseiller qui suit le dossier.", fait: apres("faite") },
       { qui: "conseiller", titre: "Il relit et envoie au client", quoi: "Ouvrez la traduction, puis touchez « Envoyer au client ». Un gérant ou vous-même pouvez aussi le faire.", prevenu: "Le client.", fait: apres("terminée"), vers: dossier },
       { qui: "conseiller", titre: "Il remercie le traducteur", quoi: "Un seul appui : « Remercier et demander la facture ». Allez voir aussi chez le client : sa traduction est arrivée.", prevenu: "Le traducteur, par e-mail.", fait: !!d.merci || !!d.facture, vers: dossier },
-      { qui: "traducteur", titre: "Il facture en un clic", quoi: "Remplissez ses coordonnées (un exemple est prêt), touchez « Facturer ma prestation », puis téléchargez la facture.", prevenu: "Les gérants.", fait: !!d.facture },
+      { qui: "traducteur", titre: "Il facture en un clic", quoi: "Ses coordonnées sont déjà remplies : vérifiez-les, puis touchez « Envoyer ma facture ».", prevenu: "Les gérants.", fait: !!d.facture },
       { qui: "gerant", titre: "Il paie le traducteur", quoi: "Dans « Traducteurs à payer », ouvrez la facture, puis touchez « Noter payé ».", prevenu: "Le traducteur le voit dans son espace.", fait: !!d.regle, vers: "admin/outils/traducteurs" },
     ];
   }
@@ -61,7 +61,8 @@ const Simulation = (() => {
       <details class="sim-plus"><summary>Ouvrir un compte de test sans suivre les étapes</summary><div class="btn-row">
         <button type="button" class="btn btn-ghost btn-sm" data-test="client">${ico("user-round")} Client</button><button type="button" class="btn btn-ghost btn-sm" data-test="conseiller">${ico("headset")} Conseiller</button>
         <button type="button" class="btn btn-ghost btn-sm" data-test="gerant">${ico("shield-check")} Gérant</button></div></details>
-      <button type="button" class="btn btn-ghost btn-sm" data-zero style="margin-top:12px">${ico("rotate-ccw")} Recommencer la simulation</button></div>`;
+      <button type="button" class="btn btn-ghost btn-sm" data-zero style="margin-top:12px">${ico("rotate-ccw")} Recommencer la simulation</button>
+      <details class="sim-plus" data-effacer><summary>Effacer mes conversations de test</summary><div data-essais><p class="small muted">Chargement…</p></div></details></div>`;
     const vue = box.querySelector("[data-vue]"); let vu = "";
     const lire = async () => {
       const d = await rpc("test_simulation"), s = JSON.stringify(d);
@@ -77,6 +78,29 @@ const Simulation = (() => {
     box.querySelectorAll("[data-test]").forEach(b => b.onclick = () => ouvrirTest(b));
     const z = box.querySelector("[data-zero]");
     z.onclick = agir(z, async () => { if (!confirm("Recommencer ? Les dossiers de test en cours sont clôturés et la liste des alertes est vidée. Vos vrais dossiers ne changent pas.")) return; await rpc("test_recommencer"); await lire(); toast("La simulation repart de l'étape « Client »"); });
+    // Effacer pour de bon : fichiers d'abord, puis la conversation. La base refuse tout ce qui n'est pas un test
+    const ef = box.querySelector("[data-effacer]"), liste = ef.querySelector("[data-essais]");
+    const vider = async (x) => {
+      const coffre = x.id ? "chat" : "partenaires";
+      if (x.fichiers.length) { const { error } = await sb.storage.from(coffre).remove(x.fichiers); if (error) throw error; }
+      await rpc("test_effacer", { p_id: x.id });
+    };
+    const essais = async () => {
+      const d = await rpc("test_conversations"), xs = d.dossiers.map(x => ({ ...x, titre: x.sujet }));
+      if (d.traducteur.messages) xs.push({ ...d.traducteur, id: null, titre: "Discussion avec le traducteur de test" });
+      const nb = (x) => `${x.messages} message${x.messages > 1 ? "s" : ""}${x.fichiers.length ? `, ${x.fichiers.length} fichier${x.fichiers.length > 1 ? "s" : ""}` : ""}`;
+      liste.innerHTML = xs.length ? `<p class="small muted" style="margin:0">Effacées aussi chez le client, le conseiller et le traducteur de test, sans retour possible. Vos vrais dossiers ne sont jamais touchés.</p>
+        <ul class="sim-essais">${xs.map((x, i) => `<li><span><strong>${esc(x.titre)}</strong><span class="small muted">${x.created_at ? new Date(x.created_at).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) + " · " : ""}${nb(x)}</span></span><button type="button" class="btn btn-ghost btn-sm" data-ef="${i}" aria-label="Effacer ${esc(x.titre)}">${ico("trash-2")} Effacer</button></li>`).join("")}</ul>
+        ${xs.length > 1 ? `<button type="button" class="btn btn-ghost btn-sm" data-ef="tout">${ico("trash-2")} Tout effacer (${xs.length})</button>` : ""}` : `<p class="small muted">Aucune conversation de test.</p>`;
+      if (window.lucide) lucide.createIcons();
+      liste.querySelectorAll("[data-ef]").forEach(b => b.onclick = agir(b, async () => {
+        const choix = b.dataset.ef === "tout" ? xs : [xs[b.dataset.ef]];
+        if (!confirm(choix.length > 1 ? `Effacer définitivement ces ${choix.length} conversations de test ?` : `Effacer définitivement « ${choix[0].titre} » (test) ?`)) return;
+        try { for (const x of choix) await vider(x); toast(choix.length > 1 ? "Conversations de test effacées" : "Conversation de test effacée"); }
+        finally { await essais(); await lire().catch(() => {}); }
+      }));
+    };
+    ef.addEventListener("toggle", () => { if (ef.open) essais().catch(e => { liste.innerHTML = `<p class="small">${esc(e.message)}</p>`; }); });
     lire().catch(e => { vue.innerHTML = `<p class="small">${esc(e.message)}</p>`; });
     const retour = () => { if (!box.isConnected) { clearInterval(m); document.removeEventListener("visibilitychange", retour); return; } if (!document.hidden) lire().catch(() => {}); };
     const m = setInterval(retour, 8000); document.addEventListener("visibilitychange", retour);

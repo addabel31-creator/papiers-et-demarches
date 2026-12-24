@@ -5,6 +5,7 @@
   const box = document.querySelector("#tr"), MAX = 10 * 1024 * 1024;
   // ?test=1 : traducteur de test de l'administrateur, connexion gardée dans cet onglet seulement
   const TEST = new URLSearchParams(location.search).has("test");
+  let essai = TEST; // vrai aussi quand le compte de test entre par le lien d'un e-mail
   const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: TEST ? { storageKey: "pd-auth-traducteur-test", storage: sessionStorage } : { storageKey: "pd-auth-traducteur" } });
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const ico = (n) => `<i data-lucide="${n}" aria-hidden="true"></i>`;
@@ -112,6 +113,8 @@
     "faite": ["ok", "file-check", "Déposée, en cours de vérification"], "terminée": ["ok", "circle-check", "Terminée"],
     "annulée": ["muted", "circle-x", "Sans suite"], "refusée": ["muted", "circle-x", "Sans suite"],
   };
+  // État affiché : une fois la traduction rendue, c'est la facture qui compte
+  const etat = (t) => t.statut !== "terminée" ? ETATS[t.statut] || ["muted", "info", t.statut] : t.paye_at ? ["ok", "circle-check", "Réglée"] : t.facture ? ["ok", "file-check", "Facture envoyée"] : ["warn", "receipt-text", "Facture à envoyer"];
   const ouverts = new Set();
   let compte = {}; // tarifs, délai habituel et coordonnées de facturation de la personne connectée
   // Type de document et nombre de pages : le tarif de la personne se remplit tout seul
@@ -122,8 +125,18 @@
         <div class="field"><label for="p-${id}">Votre tarif en euros, taxes comprises</label><input id="p-${id}" inputmode="decimal" autocomplete="off" value="${v ? montant(v) : ""}" placeholder="Ex. : 40"><p class="small muted" data-dapres style="margin:4px 0 0">${v ? "D'après vos tarifs." : ""}</p></div>
         <div class="field"><label for="l-${id}">Votre délai après le paiement</label><input id="l-${id}" maxlength="120" autocomplete="off" placeholder="Ex. : 3 jours ouvrés" value="${esc(compte.delai_habituel || "")}"></div>
         <button class="btn btn-primary">${ico("send")} Envoyer mon devis</button></form>`; };
+  // Facture à envoyer : tout est sous les yeux, un seul appui suffit
+  const coord = () => compte.facturation?.iban ? compte.facturation : essai ? EXEMPLE : null;
+  function aFacturer(t) {
+    const f = coord();
+    if (!f) return `<section class="tr-fac"><h4>Votre facture : ${euros(t.prix_cents)}</h4><p>Pour envoyer votre facture, complétez d'abord vos coordonnées. C'est à faire une seule fois.</p><button type="button" class="btn btn-primary" data-coord>${ico("pen-line")} Compléter mes coordonnées</button></section>`;
+    const l = (k, v) => `<div><dt>${k}</dt><dd>${esc(v).replace(/\n/g, "<br>")}</dd></div>`;
+    return `<section class="tr-fac"><h4>Votre facture : ${euros(t.prix_cents)}</h4><p>Veuillez vérifier que vos coordonnées sont correctes avant d'envoyer. La facture ne pourra plus être modifiée ensuite.</p>
+      <dl>${l("Nom", f.nom)}${l("Adresse", f.adresse)}${l("SIRET", f.siret)}${l("TVA", f.tva ? "20 %, n° " + f.num_tva : "Non applicable")}${l("Titulaire du compte", f.titulaire)}${l("IBAN", FactureTrad.iban(f.iban))}</dl>
+      <button type="button" class="btn btn-primary" data-facturer>${ico("send")} Envoyer ma facture</button><button type="button" class="btn btn-ghost" data-coord>${ico("pen-line")} Modifier mes coordonnées</button></section>`;
+  }
   function fiche(t) {
-    const [cls, icone, texte] = ETATS[t.statut] || ["muted", "info", t.statut], id = esc(t.id);
+    const [cls, icone, texte] = etat(t), id = esc(t.id);
     const travail = ["commandée", "en cours"].includes(t.statut), ferme = ["annulée", "refusée"].includes(t.statut);
     return `<article class="card tr-dem" id="d-${id}" data-id="${id}">
       <div><h3>Demande n° ${esc(t.numero)}</h3><span class="small muted">Français – ${esc(t.langue.toLowerCase())} · reçue le ${esc(quand(t.created_at))} · suivie par ${esc(t.contact)}</span></div>
@@ -133,7 +146,7 @@
       ${t.documents.length ? `<ul class="tr-docs">${t.documents.map((d, n) => `<li><span>${ico("file-text")} ${esc(d.name)}${d.pages ? ` <span class="small muted">(${esc(d.pages)} page${d.pages > 1 ? "s" : ""})</span>` : ""}</span><span class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-doc="${n}">${ico("eye")} Voir</button>${travail || t.statut === "faite" ? `<button type="button" class="btn btn-ghost btn-sm" data-tel="${n}">${ico("download")} Télécharger</button>` : ""}</span></li>`).join("")}</ul>` : ""}
       ${t.adresse_envoi ? `<p class="tr-adresse"><strong>${ico("mail")} Original tamponné à envoyer à :</strong><br>${esc(t.adresse_envoi).replace(/\n/g, "<br>")}</p>` : ""}
       ${t.statut === "à chiffrer" ? devis(t, id) : ""}
-      ${t.facture ? `<button type="button" class="btn btn-ghost" data-facture>${ico("file-text")} Voir ma facture ${esc(t.facture.numero)}</button><button type="button" class="btn btn-primary" data-facpdf>${ico("download")} Télécharger ma facture (PDF)</button>` : t.statut === "terminée" ? `<button type="button" class="btn btn-primary" data-facturer>${ico("receipt-text")} Facturer ma prestation (${euros(t.prix_cents)})</button>` : ""}
+      ${t.facture ? `<button type="button" class="btn btn-ghost" data-facture>${ico("file-text")} Voir ma facture ${esc(t.facture.numero)}</button><button type="button" class="btn btn-primary" data-facpdf>${ico("download")} Télécharger ma facture (PDF)</button>` : t.statut === "terminée" ? aFacturer(t) : ""}
       ${t.statut === "commandée" ? `<button type="button" class="btn btn-ghost" data-commencer>${ico("pen-line")} Je commence</button>` : ""}
       ${travail ? `<label class="btn btn-primary" for="f-${id}">${ico("upload")} Déposer la traduction (PDF)</label><input type="file" id="f-${id}" accept="application/pdf,.pdf" data-fichier hidden>` : ""}
       ${ERR}
@@ -144,11 +157,11 @@
   /* ---------- Discussion, tarifs, mode d'emploi ---------- */
   let pourQui = ""; // personne choisie, gardée quand la page se redessine
   function discussion(ms, a = []) {
-    return `<section class="card tr-dem" id="discussion"><h2 style="margin:0">Discussion avec l'agence</h2>
+    return `<details class="card tr-plus" id="discussion" data-cle="discussion" ${ouverts.has("discussion") ? "open" : ""}><summary>${ico("messages-square")} Discussion avec l'agence${ms.length ? ` (${ms.length})` : ""}</summary><div class="stack">
       <ul class="trad-msgs">${ms.map(m => `<li class="${m.moi ? "moi" : ""}"><span class="small muted">${esc(m.qui)}${m.pour ? " à " + esc(m.pour) : ""} · ${esc(quand(m.at))}</span>${m.body ? `<span dir="auto">${esc(m.body).replace(/\n/g, "<br>")}</span>` : ""}
         ${m.fichier ? `<span class="part-doc">${ico("file-text")} ${esc(m.fichier.name)}${m.fichier.apercu ? " (aperçu)" : ""}</span><span class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-piece="${esc(m.id)}">${ico("eye")} Voir</button><button type="button" class="btn btn-ghost btn-sm" data-piecetel="${esc(m.id)}">${ico("download")} Télécharger</button></span>` : ""}</li>`).join("") || `<li class="small muted">Aucun message. Une question ? Écrivez-nous ici.</li>`}</ul>
       <form class="trad-ecrire" novalidate>${a.length > 1 ? `<div class="field" style="margin:0"><label for="da">Pour</label><select id="da"><option value="">Choisir la personne…</option>${a.map(x => `<option value="${esc(x.id)}" ${x.id === pourQui ? "selected" : ""}>${esc(x.nom)}</option>`).join("")}</select></div>` : ""}<label class="sr-only" for="dm">Votre message</label><textarea id="dm" rows="2" maxlength="2000" placeholder="Écrire à l'agence…"></textarea>${ERR}
-        <div class="btn-row"><button class="btn btn-primary btn-sm">${ico("send")} Envoyer</button><label class="btn btn-ghost btn-sm" for="df">${ico("paperclip")} Joindre un fichier</label></div><input type="file" id="df" accept="application/pdf,image/jpeg,image/png" hidden></form></section>`;
+        <div class="btn-row"><button class="btn btn-primary btn-sm">${ico("send")} Envoyer</button><label class="btn btn-ghost btn-sm" for="df">${ico("paperclip")} Joindre un fichier</label></div><input type="file" id="df" accept="application/pdf,image/jpeg,image/png" hidden></form></div></details>`;
   }
   const montant = (c) => (c / 100).toFixed(2).replace(".", ",").replace(/,00$/, "");
   function tarifs(d) {
@@ -162,7 +175,7 @@
   // Test : coordonnées inventées déjà remplies (l'IBAN d'exemple passe le contrôle, comme un vrai)
   const EXEMPLE = { nom: "Traducteur TEST", adresse: "1 rue de l'Essai\n31000 Toulouse", siret: "12345678901234", titulaire: "Traducteur TEST", iban: "FR7630006000011234567890189" };
   function facturation(f = {}) {
-    const rempli = TEST && !f.iban, manque = !f.iban; if (rempli) f = EXEMPLE;
+    const rempli = essai && !f.iban, manque = !f.iban; if (rempli) f = EXEMPLE;
     const c = (id, label, v, plus = "") => `<div class="field"><label for="${id}">${label}</label><input id="${id}" autocomplete="off" value="${esc(v || "")}" ${plus}></div>`;
     return `<details class="card tr-plus" id="facturation" data-cle="facturation" ${ouverts.has("facturation") ? "open" : ""}><summary>${ico("receipt-text")} Mes coordonnées de facturation${manque ? " (à compléter)" : ""}</summary>
       <form class="stack" novalidate><p class="small muted">À remplir une seule fois. Elles apparaissent sur vos factures et servent à vous payer.</p>
@@ -179,7 +192,7 @@
   // Ouvert à la première visite, replié ensuite
   const aide = () => `<details class="card tr-plus" data-cle="aide" ${ouverts.has("aide") ? "open" : ""}><summary>${ico("circle-help")} Comment ça marche ?</summary><div class="stack">${etapes()}</div></details>`;
   function brancherPlus() {
-    $$(".tr-plus").forEach(r => r.addEventListener("toggle", () => { r.open ? ouverts.add(r.dataset.cle) : ouverts.delete(r.dataset.cle); if (r.dataset.cle === "aide" && !r.open) try { localStorage.setItem("pd-trad-aide", "1"); } catch { /* navigation privée */ } }));
+    $$(".tr-plus, .tr-client, .tr-finis").forEach(r => r.addEventListener("toggle", () => { if (r.id === "discussion" && r.open) { const u = $(".trad-msgs", r); u.scrollTop = u.scrollHeight; } r.open ? ouverts.add(r.dataset.cle) : ouverts.delete(r.dataset.cle); if (r.dataset.cle === "aide" && !r.open) try { localStorage.setItem("pd-trad-aide", "1"); } catch { /* navigation privée */ } }));
     $("[data-vers-tarifs]")?.addEventListener("click", () => { const t = $("#tarifs"); t.open = true; t.scrollIntoView(); });
     const ft = $("#tarifs form");
     ft.onsubmit = envoi(ft, async () => {
@@ -225,15 +238,32 @@
 
   const RANG = { "commandée": 0, "en cours": 0, "à chiffrer": 0, "chiffrée": 1, "faite": 1 };
   const rang = (t) => t.statut === "terminée" && !t.facture && !t.paye_at ? 0 : RANG[t.statut] ?? 2; // une facture reste à faire
+  // Un client = une ligne à ouvrir. Le traducteur voit un repère, jamais le nom
+  function clients(ds) {
+    const m = new Map();
+    ds.forEach(t => { const k = t.client || t.id; if (!m.has(k)) m.set(k, []); m.get(k).push(t); });
+    return [...m].map(([k, ts]) => { ts.sort((a, b) => rang(a) - rang(b)); return { cle: "c-" + k, nom: ts[0].client ? "Client " + k.slice(0, 4) : "Demande n° " + ts[0].numero, ts, rang: rang(ts[0]) }; });
+  }
+  const objet = (t) => FactureTrad.detail(t.lignes) || t.documents[0]?.name || "Traduction";
+  function client(c) {
+    const [cls, icone, texte] = etat(c.ts[0]), n = c.ts.length, actives = c.ts.filter(t => rang(t) < 2), finies = c.ts.filter(t => rang(t) === 2), cle = esc(c.cle) + "-f";
+    return `<details class="card tr-client" data-cle="${esc(c.cle)}" ${ouverts.has(c.cle) ? "open" : ""}><summary><span class="tr-cl-nom"><strong>${esc(c.nom)}</strong><span class="small muted">${n > 1 ? n + " demandes" : esc(objet(c.ts[0]))} · ${esc(quand(c.ts[0].created_at))}</span></span><span class="pay-state ${cls}">${ico(icone)} ${esc(texte)}</span></summary>
+      <div class="tr-liste">${(actives.length ? actives : finies).map(fiche).join("")}${actives.length && finies.length ? `<details class="tr-finis" data-cle="${cle}" ${ouverts.has(c.cle + "-f") ? "open" : ""}><summary>Ses demandes terminées (${finies.length})</summary><div class="tr-liste">${finies.map(fiche).join("")}</div></details>` : ""}</div></details>`;
+  }
+  let dernier = null; // dernier message vu de la discussion
   let charge = null; // dernière liste reçue, pour ne redessiner que si quelque chose a changé
-  function dessiner(d) {
+  function dessiner(d, premier) {
     compte = d;
-    const g = (n) => d.demandes.filter(t => rang(t) === n);
-    const partie = (titre, xs) => xs.length ? `<h2>${titre} (${xs.length})</h2><div class="tr-liste">${xs.map(fiche).join("")}</div>` : "";
+    const cs = clients(d.demandes), g = (n) => cs.filter(c => c.rang === n), dm = (d.discussion || []).at(-1);
+    if (premier && g(0).length === 1) ouverts.add(g(0)[0].cle);
+    if (dm && !dm.moi && dm.id !== dernier) ouverts.add("discussion"); // l'agence attend peut-être une réponse
+    dernier = dm?.id;
+    const partie = (titre, xs) => xs.length ? `<h2>${titre} (${xs.length})</h2><div class="tr-liste">${xs.map(client).join("")}</div>` : "";
+    const finis = g(2).length ? `<details class="tr-finis" data-cle="finis" ${ouverts.has("finis") ? "open" : ""}><summary>Terminés (${g(2).length})</summary><div class="tr-liste">${g(2).map(client).join("")}</div></details>` : "";
     mettre(`<div class="tr-tete"><h1>Bonjour ${esc(d.nom)}</h1><button type="button" class="btn btn-ghost btn-sm" data-sortir>${ico("log-out")} Se déconnecter</button></div><p class="dv-msg ok" role="status" data-info hidden></p>
       ${Object.keys(d.tarifs || {}).length ? "" : `<div class="card tr-nudge"><p style="margin:0"><strong>Indiquez vos tarifs habituels.</strong> Vos devis se rempliront ensuite tout seuls.</p><button type="button" class="btn btn-primary btn-sm" data-vers-tarifs>${ico("tag")} Donner mes tarifs</button></div>`}
-      ${d.demandes.length ? partie("À faire", g(0)) + partie("En attente", g(1)) + partie("Terminées", g(2)) : `<div class="depot-card"><p style="margin:0"><strong>Aucune demande pour l'instant.</strong><br>Vous recevrez un e-mail dès qu'un document vous attend.</p></div>`}
-      <div class="tr-liste" style="margin-top:22px">${discussion(d.discussion || [], d.a_qui)}${tarifs(d)}${facturation(d.facturation)}${aide()}</div>`);
+      ${d.demandes.length ? partie("À faire", g(0)) + partie("En attente", g(1)) + finis : `<div class="depot-card"><p style="margin:0"><strong>Aucune demande pour l'instant.</strong><br>Vous recevrez un e-mail dès qu'un document vous attend.</p></div>`}
+      <h2>Messages et réglages</h2><div class="tr-liste">${discussion(d.discussion || [], d.a_qui)}${tarifs(d)}${facturation(d.facturation)}${aide()}</div>`);
     brancherPlus();
     $("[data-sortir]").onclick = async () => { await sb.auth.signOut({ scope: "local" }); charge = null; connexion(); };
     $$(".tr-dem[data-id]").forEach(brancher);
@@ -274,10 +304,10 @@
     const fp2 = $("[data-facpdf]", r); if (fp2) fp2.onclick = () => { if (!FactureTrad.telecharger(dem().facture)) dire(r, "Votre navigateur bloque la fenêtre : autorisez-la, puis réessayez."); };
     const fa = $("[data-facturer]", r);
     if (fa) fa.onclick = envoi(r, async () => {
-      if (!compte.facturation?.iban) { const f = $("#facturation"); f.open = true; f.scrollIntoView(); throw new Error("Complétez d'abord vos coordonnées de facturation, plus bas dans la page."); }
-      if (!confirm(`Envoyer votre facture de ${euros(dem().prix_cents)} à l'agence ? Elle ne pourra plus être modifiée.`)) return;
-      await fait("facturer")(); annoncer("Votre facture est envoyée à l'agence. Elle reste ici : vous pouvez la télécharger quand vous voulez.");
+      if (!compte.facturation?.iban) await appel("facturation", { facturation: EXEMPLE }); // test seulement : le bouton n'existe pas sans coordonnées
+      await fait("facturer")(); annoncer("Votre facture est envoyée à l'agence. Vous la retrouvez dans « Terminés », pour la voir ou la télécharger.");
     });
+    const co = $("[data-coord]", r); if (co) co.onclick = () => { const f = $("#facturation"); f.open = true; f.scrollIntoView(); $("#fn", f).focus({ preventScroll: true }); };
     const c = $("[data-commencer]", r); if (c) c.onclick = envoi(r, fait("commencer"));
     const fe = $("[data-ecrire]", r); if (fe) fe.onsubmit = envoi(r, async () => { const body = val("m").value.trim(); if (!body) throw new Error("Écrivez votre message."); await fait("ecrire", () => ({ body }))(); });
     const fi = $("[data-fichier]", r);
@@ -298,7 +328,10 @@
 
   async function espace(force) {
     let d;
-    try { d = await appel("liste"); }
+    try {
+      d = await appel("liste");
+      if (!essai && /@equipe\.papiers-demarches\.fr$/i.test((await sb.auth.getSession()).data?.session?.user?.email || "")) { essai = true; FenetreTest.habiller("traducteur", document.querySelector(".depot-top")); }
+    }
     catch (e) {
       if (e.code === 401) { await sb.auth.signOut({ scope: "local" }); return connexion(); }
       if (e.code === 400) { await sb.auth.signOut({ scope: "local" }); return connexion("Ce compte n'a pas d'espace traducteur, ou le partenariat est arrêté."); }
@@ -307,7 +340,11 @@
       $("button").onclick = () => espace(); return;
     }
     const s = JSON.stringify(d); if (!force && s === charge) return;
-    const premier = !charge; charge = s; if (premier && !vu()) ouverts.add("aide"); dessiner(d);
+    const premier = !charge; charge = s; if (premier && !vu()) ouverts.add("aide");
+    if (premier && location.hash === "#discussion") ouverts.add("discussion");
+    const vise = premier && clients(d.demandes).find(c => c.ts.some(t => "#" + t.id === location.hash)); // lien d'un e-mail
+    if (vise) { ouverts.add(vise.cle); if (vise.rang === 2) ouverts.add("finis"); else if (rang(vise.ts.find(t => "#" + t.id === location.hash)) === 2) ouverts.add(vise.cle + "-f"); }
+    dessiner(d, premier);
     if (premier && location.hash === "#discussion") $("#discussion").scrollIntoView();
     if (premier && /^#[0-9a-f-]{36}$/.test(location.hash)) document.getElementById("d-" + location.hash.slice(1))?.scrollIntoView();
   }

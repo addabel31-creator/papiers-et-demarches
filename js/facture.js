@@ -14,14 +14,12 @@ const FactureTrad = (() => {
     return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Facture ${e(f.numero)}</title><style>
 *{box-sizing:border-box}body{margin:0;background:#eef2f1;color:#131820;font:16px/1.5 Arial,Helvetica,sans-serif}
 .f{max-width:760px;margin:20px auto;background:#fff;padding:40px;overflow-wrap:anywhere}
-.b{max-width:760px;margin:20px auto 0;padding:0 16px;display:flex;flex-wrap:wrap;gap:10px}.b button{font:inherit;font-weight:700;min-height:48px;padding:0 20px;border-radius:10px;border:1px solid #0b6b61;background:#0b6b61;color:#fff}.b button+button{background:#fff;color:#0b6b61}
 .h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:20px;border-bottom:3px solid #0b6b61;padding-bottom:20px}h1{font-size:30px;margin:0;color:#0b6b61}.h p,.d p{margin:0}
 .d{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin:26px 0}.k{font-size:13px;color:#59626f;margin-bottom:4px!important}
 table{width:100%;border-collapse:collapse;margin:10px 0 0}th{text-align:left;font-size:13px;color:#59626f;padding:8px 0;border-bottom:1px solid #cfd8d6}td{padding:12px 0;vertical-align:top;border-bottom:1px solid #e4e9e8}td+td,th+th{text-align:right;white-space:nowrap;padding-left:16px}.t td{border:0;padding:4px 0}.t tr:last-child td{font-size:20px;font-weight:700;padding-top:10px}
 .v{margin-top:28px;padding:16px;background:#f3f6f5}.v p{margin:0}.m{font-size:13px;color:#59626f;margin-top:22px}.x{background:#8a5a00;color:#fff;text-align:center;font-weight:700;padding:8px}
 @media(max-width:560px){.f{padding:22px 18px;margin:16px 0}.d{grid-template-columns:1fr;gap:18px}}
-@media print{body{background:#fff}.b{display:none}.f{margin:0;padding:0;max-width:none}@page{margin:18mm}}</style></head><body>
-<div class="b"><button onclick="print()">Imprimer ou enregistrer en PDF</button><button onclick="close()">Fermer</button></div>
+@media print{body{background:#fff}.f{margin:0;padding:0;max-width:none}@page{margin:18mm}}</style></head><body>
 <div class="f">${c.test ? `<p class="x">Facture d'essai, sans valeur</p>` : ""}<div class="h"><div><h1>Facture</h1><p>n° ${e(f.numero)}</p></div><div><p>Émise le ${e(jour(f.emise_at))}</p><p>Prestation du ${e(jour(c.prestation_at))}</p></div></div>
 <div class="d"><div><p class="k">De</p><p><strong>${e(m.nom)}</strong><br>${br(m.adresse)}<br>SIRET ${e(siret(m.siret))}${m.num_tva ? `<br>TVA ${e(m.num_tva)}` : ""}</p></div><div><p class="k">Pour</p><p><strong>${e(a.nom)}</strong><br>${br(a.adresse)}<br>SIRET ${e(siret(a.siret))}</p></div></div>
 <table><tr><th>Prestation</th><th>Montant${m.tva ? " HT" : ""}</th></tr><tr><td>${e(c.objet)}${detail(c.lignes) ? `<br>${e(detail(c.lignes))}` : ""}</td><td>${eur(c.ht)}</td></tr></table>
@@ -30,10 +28,15 @@ ${m.tva ? "" : `<p>TVA non applicable, article 293 B du Code général des impô
 <div class="v"><p class="k">Paiement par virement, à réception de la facture</p><p>Titulaire : <strong>${e(m.titulaire)}</strong><br>IBAN : <strong>${e(par(m.iban, 4))}</strong></p></div>
 <p class="m">Pas d'escompte pour paiement anticipé. En cas de retard : pénalités au taux de trois fois l'intérêt légal et indemnité forfaitaire de 40 € pour frais de recouvrement.</p></div></body></html>`;
   }
+  // Dans la page même : une fenêtre vide s'affiche en tout petit sur téléphone
   function ouvrir(f) {
-    const w = window.open("", "_blank");
-    if (!w) return false;
-    w.document.write(html(f)); w.document.close(); return true;
+    const d = document.createElement("dialog"); d.className = "fac-dialog"; d.setAttribute("aria-label", "Facture " + f.numero);
+    d.innerHTML = `<div class="fac-barre"><button type="button" class="btn btn-primary btn-sm" data-pdf>Télécharger en PDF</button><button type="button" class="btn btn-ghost btn-sm" data-fermer>Fermer</button></div><iframe title="Facture ${e(f.numero)}" sandbox="allow-same-origin allow-modals"></iframe>`;
+    const vue = d.querySelector("iframe"); vue.srcdoc = html(f);
+    d.querySelector("[data-pdf]").onclick = () => { let b; try { b = pdf(f); } catch { return vue.contentWindow.print(); } enregistrer(b, "Facture " + f.numero + ".pdf"); };
+    d.querySelector("[data-fermer]").onclick = () => d.close();
+    d.addEventListener("close", () => d.remove());
+    document.body.appendChild(d); d.showModal(); return true;
   }
   /* ---------- Vrai fichier PDF, fabriqué dans l'appareil (texte net, une page A4) ---------- */
   const LARG = "278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833 556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584".split(" ").map(Number);
