@@ -28,7 +28,7 @@ const Simulation = (() => {
       { qui: "conseiller", titre: "Il relit et envoie au client", quoi: "Ouvrez la traduction, puis touchez « Envoyer au client ». Un gérant ou vous-même pouvez aussi le faire.", prevenu: "Le client.", fait: apres("terminée"), vers: dossier },
       { qui: "conseiller", titre: "Il remercie le traducteur", quoi: "Un seul appui : « Remercier et demander la facture ». Allez voir aussi chez le client : sa traduction est arrivée.", prevenu: "Le traducteur, par e-mail.", fait: !!d.merci || !!d.facture, vers: dossier },
       { qui: "traducteur", titre: "Il facture en un clic", quoi: "Ses coordonnées sont déjà remplies : vérifiez-les, puis touchez « Envoyer ma facture ».", prevenu: "Les gérants.", fait: !!d.facture },
-      { qui: "gerant", titre: "Il paie le traducteur", quoi: "Dans « Traducteurs à payer », ouvrez la facture, puis touchez « Noter payé ».", prevenu: "Le traducteur le voit dans son espace.", fait: !!d.regle, vers: "admin/outils/traducteurs" },
+      { qui: "gerant", titre: "Il paie le traducteur", quoi: "Dans « Traducteurs à payer », ouvrez la facture, puis touchez « Noter payé ».", prevenu: "Le traducteur, par e-mail.", fait: !!d.regle, vers: "admin/outils/traducteurs" },
     ];
   }
   function html(d) {

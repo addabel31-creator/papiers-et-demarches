@@ -333,8 +333,8 @@ const Traduction = (() => {
     box.querySelectorAll("[data-facpdf]").forEach(b => b.onclick = () => FactureTrad.telecharger(fac[b.dataset.facpdf]));
     box.querySelector("[data-ajout]")?.addEventListener("click", () => proposer(null, refaire));
     box.querySelectorAll("[data-du]").forEach(b => b.onclick = agir(b, async () => {
-      if (!confirm("sans" in b.dataset ? "Sa facture n'est pas encore arrivée. Noter quand même ce traducteur comme payé ?" : "Noter ce traducteur comme payé ?")) return;
-      await rpc("traduction_payer", { p_id: b.dataset.du, p_paye: true, p_iban: fac[b.dataset.du]?.contenu?.emetteur?.iban || null }); toast("Noté comme payé"); await refaire();
+      if (!confirm("sans" in b.dataset ? "Sa facture n'est pas encore arrivée. Noter quand même ce traducteur comme payé ?" : "Avez-vous fait le virement ? Le traducteur recevra un e-mail de confirmation.")) return;
+      await rpc("traduction_payer", { p_id: b.dataset.du, p_paye: true, p_iban: fac[b.dataset.du]?.contenu?.emetteur?.iban || null }); toast("Noté comme payé : le traducteur est prévenu par e-mail"); await refaire();
     }));
     box.querySelectorAll("[data-trfiche]").forEach(b => b.onclick = () => fiche(b.dataset.trfiche));
     box.querySelector("[data-comparer]")?.addEventListener("click", () => Partenaire.comparer(ps, fiche));

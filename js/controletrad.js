@@ -7,7 +7,7 @@
 const ControleTrad = (() => {
   const { euros, rpc, agir } = Traduction.outils;
   const quand = (iso) => iso ? new Date(iso).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
-  const GENRES = { invitation: "Invitation", demande: "Nouvelle demande", payee: "Client payé", message: "Message", facture: "Facture demandée", correction: "Correction", discussion: "Message", annulee: "Demande annulée", "mot de passe": "Mot de passe" };
+  const GENRES = { invitation: "Invitation", demande: "Nouvelle demande", payee: "Client payé", message: "Message", facture: "Facture demandée", reglee: "Facture réglée", correction: "Correction", discussion: "Message", annulee: "Demande annulée", "mot de passe": "Mot de passe" };
   const TON = { bon: ["ok", "circle-check"], attente: ["warn", "clock"], probleme: ["err", "triangle-alert"], neutre: ["muted", "circle"] };
   const ETAPES = { "consentement": "attend l'accord du client", "à chiffrer": "attend le prix du traducteur", "chiffrée": "prix donné, devis à faire ou à accepter", "refusée": "refusée par le traducteur", "commandée": "client payé, à commencer", "en cours": "traduction en cours", "faite": "rendue, à relire", "terminée": "envoyée au client", "annulée": "annulée" };
   const fiche = (x) => "#/admin/outils/traducteurs?f=" + x.partenaire;
