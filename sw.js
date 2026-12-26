@@ -1,17 +1,27 @@
-/* v7 20261217223800 — Rend l'appli installable, et affiche les alertes (nouveaux messages).
+/* v9 20261226233500 — Rend l'appli installable, et affiche les alertes (nouveaux messages).
    Il ne garde rien en mémoire : chaque page vient toujours du site à jour. */
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil((async () => { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); await self.clients.claim(); })()));
+// Réseau coupé : la page propose de réessayer, et revient toute seule dès que le site répond
+const coupure = () => new Response(`<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Connexion coupée</title>
+<body style="font-family:sans-serif;margin:0;padding:48px 24px;text-align:center;color:#1b2b29;line-height:1.5"><h1 style="color:#0b6b61;font-size:26px">Connexion coupée</h1>
+<p style="font-size:18px">Votre appareil n'arrive pas à joindre le site.<br>Vérifiez le Wi-Fi ou les données mobiles.</p>
+<button id="b" style="font:700 18px sans-serif;min-height:52px;padding:0 28px;border:0;border-radius:12px;background:#0b6b61;color:#fff">Réessayer</button>
+<p id="i" role="status" style="color:#5b6b69">La page reviendra toute seule dès que la connexion est rétablie.</p>
+<script>const essai=async()=>{try{await fetch(${JSON.stringify(self.registration.scope + "version.txt")},{cache:"no-store"});location.reload();return true}catch{return false}};
+b.onclick=async()=>{b.disabled=true;b.textContent="Un instant…";if(!await essai()){b.disabled=false;b.textContent="Réessayer";i.textContent="Toujours pas de connexion. Essayez de passer du Wi-Fi aux données mobiles."}};
+addEventListener("online",essai);setInterval(essai,5000)</script></body></html>`, { headers: { "Content-Type": "text/html; charset=utf-8" } });
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin) return;
   // La page elle-même et le numéro de version : toujours redemandés au site, jamais une copie ancienne
   const fresh = req.mode === "navigate" || /\/(version\.txt|sw\.js)$/.test(url.pathname) || /\.(?:html|js|css|webmanifest)$/.test(url.pathname);
-  const get = fresh ? fetch(url.href, { cache: "no-store", credentials: "same-origin" }) : fetch(req);
-  e.respondWith(get.catch(() => req.mode === "navigate"
-    ? new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><body style='font-family:sans-serif;padding:32px;text-align:center'><h1 style='color:#0b6b61'>Pas de connexion</h1><p>Vérifiez votre connexion internet, puis réessayez.</p>", { headers: { "Content-Type": "text/html; charset=utf-8" } })
-    : Response.error()));
+  const get = () => fresh ? fetch(url.href, { cache: "no-store", credentials: "same-origin" }) : fetch(req);
+  // Au réveil du téléphone, le réseau met parfois un instant à revenir : un deuxième essai avant de renoncer
+  // Adresse sans « / » à la fin : le site renvoie vers la bonne. Le navigateur refuse une page déjà redirigée, on lui donne donc la nouvelle adresse
+  const suivre = (r) => req.mode === "navigate" && r.redirected ? Response.redirect(r.url) : r;
+  e.respondWith(get().catch(() => new Promise(r => setTimeout(r, 1500)).then(get)).then(suivre).catch(() => req.mode === "navigate" ? coupure() : Response.error()));
 });
 
 /* ---- Alertes : nouveau message, nouvelle demande ----
