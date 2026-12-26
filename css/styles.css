@@ -2092,3 +2092,31 @@ body:has(.main-nav.open) .install-bar { display: none; }
   .staff-header .main-nav.open > a { padding: 11px 10px; }
   html:has(.main-nav.open) { overflow: hidden; }
 }
+
+/* Rappels de renouvellement */
+.rn-liste { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
+.rn-item { border: 1px solid var(--rule); border-radius: 12px; padding: 12px 14px; background: var(--paper); display: grid; gap: 10px; }
+.rn-item.rn-du, .rn-item.rn-vise { border-color: var(--accent); background: var(--accent-soft); }
+.rn-txt { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.rn-txt > .small, .rn-qui { flex-basis: 100%; }
+.rn-nom { font-weight: 700; }
+.rn-qui + .rn-nom { font-weight: 400; }
+.rn-date { white-space: nowrap; }
+.rn-acts { margin: 0; gap: 8px; }
+.rn-titre { margin: 18px 0 8px; font-size: 1.05rem; }
+.rn-calc { margin-top: 20px; }
+.rn-calc summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent-ink); font-weight: 600; }
+.rn-dates { border: 1px solid var(--rule); border-radius: 12px; padding: 10px 14px 12px; margin: 0; display: grid; gap: 8px; min-width: 0; }
+.rn-dates[hidden] { display: none; }
+.rn-dates legend { font-weight: 700; padding: 0 4px; }
+.rn-ligne { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 10px; }
+.rn-ligne input { width: 100%; min-width: 0; }
+.rn-form > .field { margin: 0; min-width: 0; }
+.rn-form .field input, .rn-form .field select { width: 100%; min-width: 0; }
+.rn-bande { margin: 12px 18px; }
+.rn-bande > div, .rn-alerte > span { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.rn-bande .btn-row { margin: 6px 0 0; }
+.rn-alerte { margin-bottom: 16px; text-decoration: none; color: inherit; align-items: center; border-color: var(--accent); background: var(--accent-soft); }
+.rn-compte { margin-top: 16px; }
+@media (max-width: 760px) { .rn-bande { margin: 12px; } }
+@media (max-width: 480px) { .rn-form > .btn-row { flex-direction: column-reverse; align-items: stretch; position: sticky; bottom: -1px; background: var(--paper); padding-top: 8px; } .rn-form > .btn-row .btn { width: 100%; justify-content: center; } }

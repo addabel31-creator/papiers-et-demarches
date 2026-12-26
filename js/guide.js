@@ -149,6 +149,8 @@ const Guide = (() => {
     ["Ce que reçoit le client", [
       [[C, G], "Est-il prévenu quand je lui écris ?", "Oui, sur son téléphone s'il a activé les alertes. S'il n'a pas lu au bout de 10 minutes, il reçoit aussi un e-mail, au plus un par heure pour chaque dossier. Votre message n'est jamais recopié dedans."],
       [[C, G], "Qui reçoit les rappels d'un appel prévu ?", "Le conseiller qui a proposé l'appel : 12 heures, 1 heure et 15 minutes avant. Le client : la veille à 19 heures, puis 1 heure avant."],
+      [[C, G], "Un client demande un renouvellement trop tôt. Que faire ?", "Dans son dossier, touchez « Trop tôt : programmer un rappel ». Choisissez le document et sa date d'expiration : les dates de rappel se proposent toutes seules. Le dossier passe « En attente » et garde ses documents."],
+      [[C, G], "Comment part un rappel de renouvellement ?", "Tout seul, à partir de 9 heures, aux dates choisies : sur le compte du client, par e-mail, et sur son téléphone s'il a activé les alertes. Vous recevez une alerte en même temps. La liste complète est dans « Outils », puis « Renouvellements à venir »."],
       [[C, G], "Que change « Commencer le travail » ?", "Le client est prévenu, et il ne peut plus demander de remboursement. Touchez ce bouton seulement quand vous commencez vraiment."],
     ]],
   ];

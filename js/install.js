@@ -14,8 +14,10 @@
   const ICON = ROOT + "assets/icons/" + (STAFF ? "conseiller" : "icon") + "-192.png";
   const NAME = STAFF ? "P&amp;D Conseiller" : "Papiers &amp; Démarches";
   if ("serviceWorker" in navigator) {
-    let reloading = false;
-    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloading && sessionStorage.getItem("pd_sw_reloaded") !== "20261217192500") { reloading = true; try { sessionStorage.setItem("pd_sw_reloaded", "20261217192500"); } catch {} location.reload(); } });
+    // Une nouvelle version remplace l'ancienne : on recharge une fois. Jamais à la toute première visite, ni pendant une saisie.
+    let reloading = !navigator.serviceWorker.controller;
+    const occupe = () => !!document.querySelector("dialog[open]") || [...document.querySelectorAll("textarea, input:not([type=checkbox]):not([type=radio]):not([type=hidden])")].some(i => i.value !== i.defaultValue);
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloading && !occupe() && sessionStorage.getItem("pd_sw_reloaded") !== "20261217192500") { reloading = true; try { sessionStorage.setItem("pd_sw_reloaded", "20261217192500"); } catch {} location.reload(); } });
     navigator.serviceWorker.register(ROOT + "sw.js", { scope: ROOT || "./", updateViaCache: "none" }).then(r => r.update()).catch(() => {});
   }
 

@@ -296,10 +296,12 @@ Views.compte = (el, [tab], query) => {
   const tabs = { profil: ico("user-round") + " Mon profil", chat: ico("message-circle") + " Mes conversations", documents: ico("folder-open") + " Mes documents" };
   if (!tabs[tab]) tab = "profil";
   el.innerHTML = pageHead({ title: "Bonjour " + esc(me.first || me.name), sub: "Votre profil, vos conversations et vos documents sont ici." }) + `<div class="page-body">
+    <div data-rn-alerte></div>
     <div class="with-side">
     <nav class="side-nav">${Object.entries(tabs).map(([k, v]) => `<button class="${k === tab ? "active" : ""}" data-tab="${k}">${v}<span class="nav-dot" data-acc-dot="${k}" hidden></span></button>`).join("")}<button data-logout>${ico("log-out")} Déconnexion</button></nav>
     <section id="pane"></section></div></div>`;
   accResume(el, me);
+  if (tab !== "documents") Renouv.alerte(el.querySelector("[data-rn-alerte]"));
   el.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => location.hash = "#/compte/" + b.dataset.tab);
   el.querySelector("[data-logout]").onclick = async () => { try { await Store.logout(); } catch (e) { console.error(e); } location.hash = "#/"; };
   const pane = el.querySelector("#pane");
@@ -309,7 +311,8 @@ Views.compte = (el, [tab], query) => {
   if (tab === "documents") {
     pane.innerHTML = `<div class="card"><h2>${ico("folder-open")} Mes documents</h2>
       <p class="muted">Les documents envoyés par votre conseiller sont ici. Touchez « Ouvrir » pour les voir, « Télécharger » pour les garder.</p>
-      <div id="accDocs"><p class="muted">Chargement…</p></div></div>`;
+      <div id="accDocs"><p class="muted">Chargement…</p></div></div><div data-rn-compte></div>`;
+    Renouv.compte(pane.querySelector("[data-rn-compte]"));
     accData(me).then(d => {
       const box = pane.querySelector("#accDocs"); if (!box) return;
       if (!d.docs.length) {

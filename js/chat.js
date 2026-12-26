@@ -687,7 +687,7 @@ const Chat = (() => {
         <button class="btn btn-primary" aria-label="Envoyer">${ico("send")}</button></form>
         ${staff ? `<p class="chat-tip small muted">${ico("paperclip")} Envoyez au client un PDF ou la photo d'un courrier (une photo est redressée comme un scan).</p>` : `<p class="chat-tip small muted">${ico("camera")} Un papier ? Prenez-le en photo, même de travers : il sera redressé comme un scan. ${ico("paperclip")} Un fichier déjà sur votre téléphone (PDF, photo, Word) ? Joignez-le.</p>`}`;
     if (c.status === "demande") return staff ? "" : `<div class="notice">${ico("clock")}<p><strong>Votre demande est envoyée.</strong> Un conseiller va ouvrir la conversation ; vous pourrez alors échanger ici. Vous pouvez fermer cette page, votre demande est gardée.</p></div>`;
-    return staff ? "" : `<div class="notice">${ico("lock")}<p><strong>Votre dossier a été clôturé par votre conseiller.</strong> Vous n'avez plus accès à cette conversation pour écrire ; vous pouvez seulement la relire.<br>Pour une nouvelle démarche, envoyez une nouvelle demande : un conseiller l'étudiera et vous dira s'il peut la prendre en charge.</p></div>
+    return staff ? "" : `<div class="notice" data-clos>${ico("lock")}<p><strong>Votre dossier a été clôturé par votre conseiller.</strong> Vous n'avez plus accès à cette conversation pour écrire ; vous pouvez seulement la relire.<br>Pour une nouvelle démarche, envoyez une nouvelle demande : un conseiller l'étudiera et vous dira s'il peut la prendre en charge.</p></div>
       <a class="btn btn-ghost" href="#/chat/nouveau">${ico("plus")} Faire une nouvelle demande</a>`;
   }
 
@@ -1020,6 +1020,11 @@ const Chat = (() => {
       if (typeof Alertes !== "undefined") Alertes.wire(el);
       if (!document.hidden) sb.rpc("chat_seen", { p_chat: c.id }).then(() => {}, () => {}); // lu : pas d'e-mail de rappel
       fillDocs(el);
+      if (c.status === "fermé") {
+        el.querySelector(".chat-thread")?.insertAdjacentHTML("beforebegin", "<div data-rn-bande></div>");
+        Renouv.bande(el, c, () => render(true));
+      }
+      if (chats.some(x => x.status === "fermé")) Renouv.badges(el);
       if (scroll) toBottom(el); else back();
     };
     await render(true);
@@ -1277,6 +1282,7 @@ const Chat = (() => {
           const acts = [], moi = discret(c.client); // administrateur : confier d'abord, prendre soi-même seulement s'il le veut
           if (moi && !c.owner) acts.push(pickTo("Confier à…", "users"));
           if (c.status === "demande" && !c.owner) acts.push(`<button class="btn ${moi ? "btn-ghost" : "btn-primary"} btn-sm" data-own="accept">${ico("check")} ${moi ? "M'en occuper moi-même" : "Accepter la demande"}</button>`);
+          if (c.status !== "fermé" && canAct) acts.push(`<button class="btn btn-ghost btn-sm" data-trop-tot>${ico("alarm-clock")} Trop tôt : programmer un rappel</button>`);
           if (c.status === "demande" && canAct) acts.push(`<button class="btn btn-ghost btn-sm" data-st="fermé">${ico("x")} Refuser</button>`);
           if (c.status !== "demande" && !c.owner) acts.push(`<button class="btn ${moi ? "btn-ghost" : "btn-primary"} btn-sm" data-own="take">${ico("hand")} ${moi ? "M'en occuper moi-même" : "Prendre ce dossier"}</button>`);
           if (c.owner && !mineOwn && gerant) acts.push(`<button class="btn btn-ghost btn-sm" data-own="retake">${ico("hand")} Reprendre le dossier</button>`);
@@ -1319,7 +1325,7 @@ const Chat = (() => {
           } else {
             body = `${thread(c, true, name(c.client))}
               ${c.status === "ouvert" && c.readOnly ? `<div class="notice owner-ro">${ico("lock")}<p>Dossier suivi par ${pc(c.owner)}<strong>${esc(ownerName(c))}</strong> : seul ce conseiller peut lui parler. Le gérant peut superviser ou réattribuer.</p></div>`
-              : c.status === "ouvert" ? composer(c, true) : `<p class="small muted chat-hint">${c.status === "demande" ? "Acceptez la demande pour répondre au client : il pourra alors vous écrire et vous envoyer ses documents." : "Dossier clôturé : le client ne peut plus écrire ici, il peut seulement relire. S'il revient, il doit faire une nouvelle demande, que vous accepterez ou non."}</p>`}`;
+              : c.status === "ouvert" ? composer(c, true) : `<p class="small muted chat-hint" data-clos>${c.status === "demande" ? "Acceptez la demande pour répondre au client : il pourra alors vous écrire et vous envoyer ses documents." : "Dossier clôturé : le client ne peut plus écrire ici, il peut seulement relire. S'il revient, il doit faire une nouvelle demande, que vous accepterez ou non."}</p>`}`;
           }
           right = `<div class="card chat-box fiche">
             <div class="fiche-head">
@@ -1336,6 +1342,7 @@ const Chat = (() => {
             <div class="dem-sel"><div class="dem-sel-titre">${ico("folder-open")} <strong>${esc(c.topic)}</strong> ${stBadge(c.status)} ${choisiHtml(c)}</div>
               <span class="small muted">Demande du ${esc(new Date(c.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }))} · ${c.owner ? "Responsable : " + pc(c.owner) : ""}${esc(ownerName(c))}</span></div>
             <div class="btn-row chat-actions">${actions}${typeof Equipe !== "undefined" && !gerant && !c.readOnly ? `<button class="btn btn-ghost btn-sm" data-ask-gerant>${ico("shield-question")} Demander à mon gérant</button>` : ""}${typeof Equipe !== "undefined" && !admin ? `<button class="btn btn-ghost btn-sm" data-ask>${ico("message-circle-question")} Demander l'avis d'un collègue</button>` : ""}${gerant && !admin && typeof Support !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-montrer>${ico("hand-helping")} Demander à l'administrateur</button>` : ""}${typeof Sauvegarde !== "undefined" ? `<button class="btn btn-ghost btn-sm" data-dossier-zip title="Conversation, documents et paiements dans un fichier .zip">${ico("download")} Télécharger le dossier</button>` : ""}</div>
+            <div data-rn-bande></div>
             <div class="segs" role="tablist">${seg}</div>
             ${body}
           </div>`;
@@ -1397,6 +1404,9 @@ const Chat = (() => {
         b.closest("details")?.removeAttribute("open");
         supprimer(c, b.dataset.wipe === "client", name(c.client));
       });
+      const tt = pane.querySelector("[data-trop-tot]");
+      if (tt && c) tt.onclick = () => Renouv.ouvrir({ client: c.client, chat: c.id, fini: () => draw(true) });
+      if (c?.status === "fermé") Renouv.bande(pane, c, () => draw(false));
       pane.querySelectorAll("[data-st]").forEach(b => b.onclick = async () => {
         const st = b.dataset.st;
         if (st === "fermé" && !confirm(c.status === "demande" ? "Refuser cette demande ? Le client pourra en faire une nouvelle." : "Clôturer ce dossier ? Le client verra que son dossier est clôturé et ne pourra plus écrire dans cette conversation.")) return;

@@ -11,7 +11,7 @@ const Outils = (() => {
     { id: "annuaire", label: "Annuaire des administrations", icon: "map-pin", desc: "Adresse, téléphone et horaires d'une mairie, préfecture, CAF, CPAM…" },
     { id: "cerfa", label: "Formulaires CERFA", icon: "file-text", desc: "Trouver le bon formulaire et le télécharger." },
     { id: "cv", label: "Générateur de CV", icon: "file-user", desc: "Un CV propre et imprimable pour un client." },
-    { id: "delais", label: "Rappel de renouvellement", icon: "alarm-clock", desc: "Quand déposer la demande de renouvellement d'un titre." },
+    { id: "delais", label: "Renouvellements à venir", icon: "alarm-clock", desc: "Titres, passeports, permis… qui expirent : le client est prévenu tout seul aux dates choisies." },
   ];
 
   function mount(pane, sub, query) {
@@ -33,7 +33,8 @@ const Outils = (() => {
     else if (t.id === "cv") toolCV(box, query);
     else if (t.id === "avocats") toolContacts(box, "avocat");
     else if (t.id === "traducteurs") toolContacts(box, "traducteur", query);
-    else ({ annuaire: toolAnnuaire, cerfa: toolCerfa, delais: toolDelais })[t.id](box);
+    else if (t.id === "delais") Renouv.liste(box, query);
+    else ({ annuaire: toolAnnuaire, cerfa: toolCerfa })[t.id](box);
     // Les liens « Écrire à ce service » de l'annuaire restent dans l'espace conseiller
     box.querySelectorAll('a[href^="#/courrier"]').forEach(a => a.setAttribute("href", a.getAttribute("href").replace("#/courrier", "#/admin/outils/courrier")));
     if (window.lucide) lucide.createIcons();

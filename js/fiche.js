@@ -69,6 +69,7 @@ const FicheClient = (() => {
         <div class="btn-row"><button class="btn btn-primary">${ico("save")} Enregistrer la fiche</button>
           <span class="small muted" id="ficheMaj">${fi.updated_at ? `Modifiée par ${esc(prenom(fi.updated_by))}, le ${esc(quand(fi.updated_at))}` : "Pas encore remplie."}</span></div>
       </form>
+      <section class="fiche-sec"><h3>${ico("alarm-clock")} Documents à renouveler</h3><p class="small muted" style="margin:0 0 10px">Le client voit ces rappels sur son compte.</p><div data-rn-fiche></div></section>
       <section class="fiche-sec stack"><h3>${ico("message-square-text")} Commentaires de l'équipe</h3>
         <form id="ficheN" class="fiche-note-add"><label for="fnBody" class="sr-only">Nouveau commentaire</label>
           <textarea id="fnBody" rows="2" maxlength="4000" placeholder="Ex. : rendez-vous CAF le 12, attend son avis d'imposition"></textarea>
@@ -76,6 +77,7 @@ const FicheClient = (() => {
         <ul class="fiche-notes">${(notes || []).map(n => `<li><div class="small muted"><strong>${esc(prenom(n.author))}</strong> · ${esc(quand(n.created_at))}</div>
           <p>${esc(n.body)}</p>${n.author === Store.me()?.id || Store.isGerant() ? `<button type="button" class="btn btn-ghost btn-sm" data-del-note="${esc(n.id)}">${ico("trash-2")} Effacer</button>` : ""}</li>`).join("") || `<li class="muted small">Aucun commentaire.</li>`}</ul>
       </section>`;
+    Renouv.fiche(body.querySelector("[data-rn-fiche]"), cid);
     body.querySelectorAll("[data-x-go]").forEach(a => a.addEventListener("click", fermer));
     if (typeof Adresse !== "undefined") Adresse.brancher(body.querySelector("#ff_address"), (a) => { body.querySelector("#ff_address").value = a.libelle; });
     body.querySelector("#ficheF").onsubmit = async (e) => {
