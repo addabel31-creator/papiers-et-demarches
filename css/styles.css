@@ -2119,4 +2119,12 @@ body:has(.main-nav.open) .install-bar { display: none; }
 .rn-alerte { margin-bottom: 16px; text-decoration: none; color: inherit; align-items: center; border-color: var(--accent); background: var(--accent-soft); }
 .rn-compte { margin-top: 16px; }
 @media (max-width: 760px) { .rn-bande { margin: 12px; } }
-@media (max-width: 480px) { .rn-form > .btn-row { flex-direction: column-reverse; align-items: stretch; position: sticky; bottom: -1px; background: var(--paper); padding-top: 8px; } .rn-form > .btn-row .btn { width: 100%; justify-content: center; } }
+@media (max-width: 480px) { .rn-form > .btn-row { flex-direction: column-reverse; align-items: stretch; position: sticky; bottom: -22px; margin-bottom: -22px; padding: 8px 0 22px; background: var(--paper); } .rn-form > .btn-row .btn { width: 100%; justify-content: center; } }
+.rn-client > [hidden] { display: none; }
+.rn-trouves { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+.rn-trouves li + li { border-top: 1px solid var(--rule); }
+.rn-trouves button { width: 100%; min-height: 48px; padding: 8px 14px; border: 0; background: var(--paper); color: inherit; font: inherit; text-align: start; cursor: pointer; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.rn-trouves button:hover, .rn-trouves button:focus-visible { background: var(--accent-soft); }
+.rn-choisi { display: flex; align-items: center; gap: 10px; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 12px; padding: 8px 12px; }
+.rn-choisi > span { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.rn-client [data-trouves] { margin-top: 6px; }

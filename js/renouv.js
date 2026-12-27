@@ -48,12 +48,44 @@ const Renouv = (() => {
   };
 
   /* ---------- Fenêtre : programmer ou modifier ---------- */
+  // Recherche d'un client : sans accents, mots dans n'importe quel ordre, téléphone avec ou sans espaces
+  const plat = (x) => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const chiffres = (x) => String(x || "").trim().replace(/^(\+|00)\s*33[\s.]*(\(0\))?/, "0").replace(/\D/g, "").replace(/^33(?=\d{9}$)/, "0");
+  const correspond = (u, q) => {
+    const texte = plat(u.name + " " + u.email), n = chiffres(q);
+    return plat(q).split(/\s+/).filter(Boolean).every(m => texte.includes(m)) || (/^[\d\s.+()-]+$/.test(q) && n.length >= 2 && chiffres(u.phone).includes(n));
+  };
+  // Branche la recherche ; rend une fonction qui donne le client choisi
+  function chercheClient(f, tous) {
+    const MAX = 6, I = f.$("#rnC"), L = f.$("[data-trouves]"), C = f.$("[data-choisi]"); let id = "";
+    const detail = (u) => [u.phone, u.email].filter(Boolean).map(esc).join(" · ");
+    const montrer = () => {
+      const q = I.value.trim(), v = q ? tous.filter(u => correspond(u, q)) : [];
+      L.innerHTML = !q ? `<span class="small muted">${tous.length ? `Tapez quelques lettres pour chercher parmi ${tous.length} client${tous.length > 1 ? "s" : ""}.` : "Vous ne suivez encore aucun client."}</span>`
+        : !v.length ? `<span class="small muted">Aucun client trouvé. Vérifiez l'écriture du nom.</span>`
+        : `<ul class="rn-trouves">${v.slice(0, MAX).map(u => `<li><button type="button" data-c="${esc(u.id)}"><strong>${esc(u.name)}${u.test ? " (test)" : ""}</strong><span class="small muted">${detail(u)}</span></button></li>`).join("")}</ul>${v.length > MAX ? `<span class="small muted">Et ${v.length - MAX} autre${v.length - MAX > 1 ? "s" : ""} : ajoutez des lettres pour préciser.</span>` : ""}`;
+      L.querySelectorAll("[data-c]").forEach(b => b.onclick = () => prendre(b.dataset.c));
+    };
+    const prendre = (x) => {
+      const u = tous.find(t => t.id === x); id = x; f.dire("");
+      I.hidden = L.hidden = true; C.hidden = false;
+      C.innerHTML = `<span><strong>${esc(u.name)}${u.test ? " (test)" : ""}</strong><span class="small muted">${detail(u)}</span></span><button type="button" class="btn btn-ghost btn-sm">Changer</button>`;
+      const b = C.querySelector("button"); b.focus();
+      b.onclick = () => { id = ""; C.hidden = true; I.hidden = L.hidden = false; I.focus(); I.select(); };
+    };
+    I.oninput = montrer;
+    I.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); const b = L.querySelectorAll("[data-c]"); if (b.length === 1) b[0].click(); } };
+    montrer(); I.focus();
+    return () => id;
+  }
   // { client, chat (dossier mis en attente), r (rappel à modifier), choix (clients proposés), fini }
   function ouvrir({ client, chat, r, choix, fini }) {
     const { fenetre, ERR } = Traduction.outils, eq = equipe();
     const f = fenetre(`<form class="stack rn-form" novalidate><h3>${r ? "Modifier le rappel" : chat ? "Trop tôt : programmer un rappel" : "Ajouter un rappel"}</h3>
       ${chat ? `<p class="small muted" style="margin:0">Le dossier passe « En attente » et ses documents restent dedans. Le client reçoit un message qui lui explique, puis il est prévenu aux dates choisies.</p>` : ""}
-      ${choix ? `<div class="field"><label for="rnC">Client</label><select id="rnC"><option value="">Choisir…</option>${choix.map(u => `<option value="${esc(u.id)}">${esc(u.name)}${u.test ? " (test)" : ""}</option>`).join("")}</select></div>` : ""}
+      ${choix ? `<div class="field rn-client"><label for="rnC">Client</label>
+        <input id="rnC" type="search" autocomplete="off" placeholder="Nom, téléphone ou e-mail"><div data-trouves aria-live="polite"></div>
+        <div class="rn-choisi" data-choisi hidden></div></div>` : ""}
       <div class="field"><label for="rnD">Quel document ?</label><select id="rnD"><option value="">Choisir…</option>${DOCS.map(d => `<option value="${d[0]}" ${r?.doc === d[0] ? "selected" : ""}>${esc(d[1])}</option>`).join("")}</select></div>
       <div class="field" data-nom ${r?.doc === "autre" ? "" : "hidden"}><label for="rnN">Nom du document</label><input id="rnN" maxlength="80" autocomplete="off" value="${esc(r?.nom || "")}"></div>
       <div class="field"><label for="rnE">Date d'expiration</label><input type="date" id="rnE" min="${auj()}" value="${esc(r?.expire || "")}"><span class="small muted">Elle est écrite sur le document.</span></div>
@@ -62,6 +94,7 @@ const Renouv = (() => {
         <span class="small muted">${eq ? "Dates proposées : vous pouvez les changer, ou en vider une pour la retirer." : "Vous pouvez changer ces dates."}</span></fieldset>
       ${ERR}
       <div class="btn-row"><button type="button" class="btn btn-ghost" data-x>Annuler</button><button class="btn btn-primary">${ico("alarm-clock")} <span>${r ? "Enregistrer" : chat ? "Mettre en attente" : "Enregistrer le rappel"}</span></button></div></form>`);
+    const choisi = choix ? chercheClient(f, choix) : null;
     const D = f.$("#rnD"), E = f.$("#rnE"), R = [...f.d.querySelectorAll("[data-r]")];
     const poser = (v) => { R.forEach((i, k) => { i.value = v[k] || ""; i.min = auj(); i.max = E.value; }); f.$("[data-dates]").hidden = false; };
     const maj = () => {
@@ -72,8 +105,8 @@ const Renouv = (() => {
     if (r) { const v = r.rappels.filter(d => d >= auj()); poser(v.length ? v : proposer(r.doc, r.expire)); }
     f.$("form").onsubmit = async (e) => {
       e.preventDefault(); f.dire("");
-      const cl = choix ? f.$("#rnC").value : client, b = f.$("form .btn-primary");
-      if (choix && !cl) return f.dire("Choisissez le client");
+      const cl = choix ? choisi() : client, b = f.$("form .btn-primary");
+      if (choix && !cl) return f.dire("Cherchez le client, puis touchez son nom");
       if (!D.value) return f.dire("Choisissez le document");
       if (D.value === "autre" && f.$("#rnN").value.trim().length < 2) return f.dire("Écrivez le nom du document");
       if (!E.value) return f.dire("Indiquez la date d'expiration");
@@ -154,7 +187,6 @@ const Renouv = (() => {
   async function liste(box, query) {
     let q = "", rs = [];
     const S = Store.s, qui = (r) => S.users.find(u => u.id === r.client)?.name || "Client";
-    const plat = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     box.innerHTML = `<p class="muted" style="margin-top:0">Chaque client est prévenu tout seul, sur son compte et par e-mail. Le conseiller qui le suit reçoit une alerte en même temps.</p>
       <div class="btn-row rn-tete"><button type="button" class="btn btn-primary btn-sm" data-plus>${ico("plus")} Ajouter un rappel</button></div>
       <div class="search-box" style="margin:12px 0">${ico("search")}<label for="rnQ" class="sr-only">Rechercher un client ou un document</label><input id="rnQ" placeholder="Rechercher un client ou un document" autocomplete="off"></div>
@@ -173,7 +205,7 @@ const Renouv = (() => {
     box.querySelector("#rnQ").oninput = (e) => { q = e.target.value.trim(); dessiner(); };
     box.querySelector("[data-plus]").onclick = async () => {
       // Seulement les clients que cette personne suit (les gérants : tous)
-      const { data } = await sb.from("chats").select("client");
+      const { data } = await (Store.isGerant() || Store.isAdmin() ? sb.from("chats").select("client") : sb.from("chats").select("client").eq("owner", Store.me().id));
       const ids = new Set((data || []).map(c => c.client));
       ouvrir({ choix: S.users.filter(u => (!u.role || u.role === "client") && ids.has(u.id)).sort((a, b) => a.name.localeCompare(b.name)), fini: relire });
     };
